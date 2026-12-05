@@ -18,3 +18,7 @@ A language defined by equations. See `README.md` for the layout.
 ## Writing
 
 - No compatibility with earlier syntax: when a form changes, the spec and the examples change with it.
+
+## Workflow
+
+- Early, fast-moving stage: commit and push straight to `main`. CI must stay green.
