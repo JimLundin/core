@@ -1,0 +1,6 @@
+name = "reference"
+defaultTargets = ["Reference"]
+
+[[lean_lib]]
+name = "Reference"
+roots = ["Calculus", "Interp", "Rules", "Staging", "Tests"]

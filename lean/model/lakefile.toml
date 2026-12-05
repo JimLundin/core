@@ -1,0 +1,6 @@
+name = "model"
+defaultTargets = ["Model"]
+
+[[lean_lib]]
+name = "Model"
+roots = ["Core", "Laws", "Examples", "Effects", "Sugar"]
