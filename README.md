@@ -25,6 +25,7 @@ lean/                the reference interpreter (Lake package `reference`)
     Confluence.lean  the order in which steps are taken does not matter
     Staging.lean     running early does not change the result
     Effects.lean     requests, sequencing and handlers as core terms; E1–E6, M1, H1–H3, F1
+    Host.lean        the host: answers input, print, read and write, and runs a program on it
     Recursion.lean   the uses of a definition's own name: smaller (R1), or a request between (R2)
     Check.lean       the check before a term runs: R1 or R2
     Tests.lean       programs and what they run to; types as maps
@@ -50,7 +51,7 @@ The READMEs in `lean/` and `lean/model/` map each equation to the theorem that p
 CI (`.github/workflows/ci.yml`) runs on every push and pull request. The `lean` job runs once per package with `leanprover/lean-action`:
 
 - `lake build --wfail`: the build fails on any warning.
-- `lake test` in `lean/`: runs every `core-runs` example in `spec/core.md` on the reference interpreter.
+- `lake test` in `lean/`: runs every `core-runs` example in `spec/core.md` on the reference interpreter, including host runs checked against given inputs and files and the lines they print and files they write.
 - `lake lint`: the lint driver in `lean/lint` runs the environment linters of [Batteries](https://github.com/leanprover-community/batteries) on every declaration of the package: `simpNF`, `unusedArguments`, `synTaut`, `unusedHavesSuffices`, `impossibleInstance`, `nonClassInstance` and `simpComm`. `docBlame`, which asks for a doc comment on every definition, is left out because this project has no comments. Batteries is a dependency of `lean/lint` only; the libraries do not import it.
 - `leanchecker`: the kernel checks every declaration again.
 - An axiom audit: no theorem may rest on an axiom other than `propext`, `Classical.choice` and `Quot.sound`, so neither `sorry` nor `native_decide` gets through.

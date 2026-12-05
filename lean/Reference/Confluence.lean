@@ -566,6 +566,7 @@ inductive Par : Raw → Raw → Prop where
   | int : Par .int .int
   | unitMap : Par .unitMap .unitMap
   | op (o : Op) : Par (.op o) (.op o)
+  | host (h : HostOp) : Par (.host h) (.host h)
   | input : Par .input .input
   | reply (a : Atom) (n : Nat) : Par (.reply a n) (.reply a n)
   | fn {b b' : Raw} : Par b b' → Par (.fn b) (.fn b')
@@ -605,6 +606,7 @@ theorem par_refl (t : Raw) : Par t t := by
   | int => exact .int
   | unitMap => exact .unitMap
   | op o => exact .op o
+  | host h => exact .host h
   | input => exact .input
   | reply a n => exact .reply a n
 

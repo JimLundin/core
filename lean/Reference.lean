@@ -2,6 +2,7 @@ import Reference.Calculus
 import Reference.Check
 import Reference.Confluence
 import Reference.Effects
+import Reference.Host
 import Reference.Interp
 import Reference.Parse
 import Reference.Recursion

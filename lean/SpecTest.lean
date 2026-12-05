@@ -72,6 +72,62 @@ def checkLine (globals : List (String × Raw)) (prev : Option Raw) (toks : Array
     if actual == want then return some actual
     else throw s!"runs to {repr actual}, expected {repr want}"
 
+def clauseWords : List String := ["input", "file", "prints", "wrote"]
+
+def isClause (toks : Array Tok) : Bool :=
+  match toks[0]? with
+  | some (Tok.ident w) => clauseWords.contains w
+  | _ => false
+
+def textArg (toks : Array Tok) (i : Nat) : Except String String :=
+  match toks[i]? with
+  | some (Tok.text t) => .ok t
+  | _ => .error "expected a text in double quotes"
+
+def fileArg (toks : Array Tok) : Except String (String × String) := do
+  let p ← textArg toks 1
+  if toks[2]? != some (Tok.sym "=") || toks.size != 4 then throw "write it as: \"path\" = \"text\""
+  return (p, ← textArg toks 3)
+
+structure Given where
+  world : World
+  prints : List String
+  wrote : List (String × String)
+
+def given (globals : List (String × Raw)) (g : Given) (toks : Array Tok) : Except String Given :=
+  match toks[0]? with
+  | some (Tok.ident "input") => do
+    match ← runTerm (← term globals [] (toks.extract 1 toks.size)) with
+    | .lit n => return { g with world.inputs := g.world.inputs ++ [n] }
+    | v => throw s!"the input is an Int, and {repr v} is not one"
+  | some (Tok.ident "file") => do
+    let (p, t) ← fileArg toks
+    return { g with world := g.world.put p t }
+  | some (Tok.ident "prints") => do
+    if toks.size != 2 then throw "write it as: prints \"line\""
+    return { g with prints := g.prints ++ [← textArg toks 1] }
+  | some (Tok.ident "wrote") => do
+    let f ← fileArg toks
+    return { g with wrote := g.wrote ++ [f] }
+  | _ => throw "a host run lists input, file, prints and wrote"
+
+def finished : Raw → Raw
+  | .app .first v => v
+  | r => r
+
+def checkHost (globals : List (String × Raw)) (toks : Array Tok) (clauses : List (Array Tok)) :
+    Except String Unit := do
+  let some (lhs, rhs) := splitArrow (toks.extract 1 toks.size)
+    | throw "a host run is written: host term ⇒ result"
+  let want ← expected globals rhs
+  let g ← clauses.foldlM (given globals) ⟨⟨[], [], []⟩, [], []⟩
+  let some (r, w) := (← checked (← term globals [] lhs)).serve fuel fuel g.world
+    | throw s!"did not finish in {fuel} steps"
+  if finished r != want then throw s!"runs to {repr (finished r)}, expected {repr want}"
+  if w.printed != g.prints then throw s!"prints {repr w.printed}, expected {repr g.prints}"
+  for (p, t) in g.wrote do
+    if w.file p != some t then throw s!"{p} holds {repr (w.file p)}, expected {repr t}"
+
 def loadDefs (bs : List (List (List Char))) : Except String (List (String × Raw)) := do
   let mut globals : List (String × Raw) := []
   for b in bs do
@@ -99,14 +155,25 @@ def main (args : List String) : IO UInt32 := do
   let mut failed := 0
   for b in blocks "core-runs" lines do
     let mut prev : Option Raw := none
-    for line in b do
+    let mut rest := b
+    while !rest.isEmpty do
+      let line := rest.head!
+      rest := rest.tail
       match lex line with
       | .error e =>
         IO.eprintln s!"FAIL {chars line}\n  {e}"
         failed := failed + 1
       | .ok toks =>
         if toks.isEmpty then continue
-        match checkLine globals prev toks with
+        let result ←
+          if toks[0]? == some (Tok.ident "host") then do
+            let mut clauses : List (Array Tok) := []
+            while (rest.head?.bind fun l ↦ (lex l).toOption).any isClause do
+              clauses := clauses ++ (lex rest.head!).toOption.toList
+              rest := rest.tail
+            pure ((checkHost globals toks clauses).map fun _ ↦ none)
+          else pure (checkLine globals prev toks)
+        match result with
         | .ok p =>
           prev := p
           passed := passed + 1

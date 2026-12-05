@@ -16,6 +16,12 @@ inductive Op where
   | differ
   deriving DecidableEq, Repr
 
+inductive HostOp where
+  | print
+  | read
+  | write
+  deriving DecidableEq, Repr
+
 inductive Raw where
   | name : Nat → Raw
   | fn : Raw → Raw
@@ -36,6 +42,7 @@ inductive Raw where
   | input : Raw
   | reply : Atom → Nat → Raw
   | fnOf : Atom → Raw → Raw
+  | host : HostOp → Raw
   deriving DecidableEq, Repr
 
 def Raw.lift (c : Nat) : Raw → Raw

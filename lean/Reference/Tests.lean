@@ -1,4 +1,5 @@
 import Reference.Effects
+import Reference.Host
 import Reference.Check
 
 namespace Core
@@ -304,6 +305,29 @@ def deepBody : Raw :=
     (.name 1))
 
 example : deepBody.onSmallerParts = true := by decide
+
+example : World.answer ⟨[], [], []⟩ (.pair (.host .print) (Raw.ofText "hi")) (.fn (.name 0)) =
+    some (.app (.fn (.name 0)) .unit, ⟨[], [], ["hi"]⟩) := by decide
+
+example :
+    World.answer ⟨[], [("a", "xy")], []⟩ (.pair (.host .read) (Raw.ofText "a")) (.fn (.name 0)) =
+      some (.app (.fn (.name 0)) (Raw.ofText "xy"), ⟨[], [("a", "xy")], []⟩) := by decide
+
+example : World.answer ⟨[], [], []⟩ (.pair (.host .read) (Raw.ofText "a")) (.fn (.name 0)) =
+    some (.fail, ⟨[], [], []⟩) := by decide
+
+example : World.answer ⟨[], [], []⟩ (.pair (.host .print) (.lit 5)) (.fn (.name 0)) =
+    some (.fail, ⟨[], [], []⟩) := by decide
+
+example : World.answer ⟨[], [], []⟩ .input (.fn (.name 0)) = none := by decide
+
+example : Raw.serve 100 10 ⟨[3], [], []⟩ (ask (.app .first (.name 0))) =
+    some (.app .first (.lit 3), ⟨[], [], []⟩) := by decide
+
+example : Raw.serve 100 10 ⟨[], [], []⟩
+    (.app .second (.pair (.pair (.host .write) (.pair (Raw.ofText "a") (Raw.ofText "z")))
+      (.fn (.app .first (.name 0))))) =
+    some (.app .first .unit, ⟨[], [("a", "z")], []⟩) := by decide
 
 end Tests
 

@@ -28,7 +28,7 @@ There is one way a program runs, and compiling is the first part of it.
 - **One way to run.** A term is run until nothing more can run. There is no checker beside it. Input is a request to the host (section 11), so compiling is running before the host has answered anything; what cannot be decided is left in the residual program, inside the rest of the request it waits on.
 - **Any number of times.** A residual program can be run again when an answer arrives, and again after that. Answering a request is applying its `k` to the reply, an ordinary application, so running, answering and running again gives what answering first and running once gives. With every answer present at compile time, the whole program runs away to its result.
 - **A check is an application.** A type is a map that gives back what it accepts. Running a check at compile time has three outcomes: it gives the value back and disappears; it fails, which is a compile-time error; or it depends on an answer not yet there, and then it stays and the arrow around it names `Fail`.
-- **Shapes are always decided.** Whether a value is an `Int`, a pair or a given case is known at compile time, because every value comes from a literal, a case, a prelude operation that says what it gives, or the host's reply to an input request, which has the type the request names. That type is atomic, an `Int`; a pair or a case that comes in is asked for as a pair or a case of inputs, so which case it is is known. A value whose case is known only when the program runs arrives through a request that a handler of the program answers. Only a further condition on a value of known shape, such as small or trimmed, can be left for later. A request for an input is answered only with a value of its type.
+- **Shapes are always decided.** Whether a value is an `Int`, a pair or a given case is known at compile time, because every value comes from a literal, a case, a prelude operation that says what it gives, or the host's reply to an input request, which has the type the request names. That type is atomic, an `Int`; a pair or a case that comes in is asked for as a pair or a case of inputs, so which case it is is known. A value whose case is known only when the program runs arrives through a request: one a handler of the program answers, or one of the host's that gives more than an `Int`, as `Read` gives a text. Only a further condition on a value of known shape, such as small or trimmed, can be left for later. A request for an input is answered only with a value of its type.
 
 **Types as maps.** A type is a core term. Each gives back what it accepts and fails otherwise. `Int`, `Unit`, `Less` and `IntAdd` are maps of the prelude, which the end of this section lists; `First` and `Second` build the two cases of a sum. A comparison such as `Less` does not fail: it says whether it holds with a case, `First` or `Second`, around the pair it compared. `Holds` is the check made of it: it gives back the pair when the comparison holds, and has no arm for when it does not.
 
@@ -748,7 +748,7 @@ Host: Effect = {
 ```
 
 - `Input` asks for a value of type `T`, and the host answers with one. For now `T` is atomic: `Input <| Int` asks for an `Int`.
-- `Print` writes a line; `Read` gives the text of a file; `Write` replaces it.
+- `Print` writes a line; `Read` gives the text of a file; `Write` replaces it, or makes it when it is not there.
 
 More effects can be added later.
 
@@ -761,4 +761,39 @@ WithInput <| Int                       ⇒  Second <| (Input <| Int, x |> First 
   then input = 7                       ⇒  Finish <| 7
 Handle <| (AddTen, WithInput <| Int)   ⇒  fails
 Handle <| (Quiet, WithInput <| Small)  ⇒  fails
+```
+
+**Print, read and write.** Each is written with its argument, as `Print <| line`, `Read <| path` and `Write <| (path, text)`, and is performed like any operation. A line, a path and a text are `Text`s. `Print` and `Write` reply with `()`, and `Read` with the text of the file. Their replies are not known before they come, so what depends on one waits for the answer inside `k`. Reading a file that is not there fails, and so does an argument that is not a `Text`. A handler of the program can answer these operations itself, and then the host never sees them.
+
+`host t ⇒ r` runs `t` with the host answering its requests and says what it ends with: `r` when it finishes with `r`, `fails` when it fails, or the request it stopped at when the host has no answer for it. The lines under it give the host what it starts with and say what it must have done: `input v` is the next answer to an input request, `file "p" = "t"` is a file there at the start, `prints "line"` lists the lines printed, all of them and in order, and `wrote "p" = "t"` is what a file holds at the end.
+
+```core-defs
+Greet  = u |> Sequence <| (Perform <| (Read <| "name.txt"), name |> Perform <| (Print <| (Append <| ("Hello, ", name))))
+Copy   = (from, to) |> Sequence <| (Perform <| (Read <| from), t |> Perform <| (Write <| (to, t)))
+Digit  = d |> Second <| (IntAdd <| (48, d), First <| ())
+AddTwo = u |> Sequence <| (Perform <| (Input <| Int), a |> Sequence <| (Perform <| (Input <| Int), b |> Perform <| (Print <| (Digit <| (IntAdd <| (a, b))))))
+SumIn  = acc |> Sequence <| (Perform <| (Input <| Int), x |> { z |> Finish <| acc, n |> SumIn <| (IntAdd <| (acc, x)) } <| (Equal <| (x, 0)))
+```
+
+`Digit` gives the text of a number from 0 to 9. `SumIn` adds up inputs until a 0 comes.
+
+```core-runs
+host Greet <| ()                   ⇒  ()
+  file "name.txt" = "Ada"
+  prints "Hello, Ada"
+host Greet <| ()                   ⇒  fails
+host Copy <| ("a.txt", "b.txt")    ⇒  ()
+  file "a.txt" = "some text"
+  wrote "b.txt" = "some text"
+host AddTwo <| ()                  ⇒  ()
+  input 3
+  input 4
+  prints "7"
+host SumIn <| 0                    ⇒  12
+  input 5
+  input 7
+  input 0
+host WithInput <| Int              ⇒  Second <| (Input <| Int, x |> First <| x)
+host Perform <| (Print <| 5)       ⇒  fails
+Handle <| (Quiet, Perform <| (Print <| "hi"))   ⇒  ()
 ```

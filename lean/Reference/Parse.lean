@@ -1,4 +1,4 @@
-import Reference.Interp
+import Reference.Host
 import Reference.Check
 
 namespace Core
@@ -58,10 +58,10 @@ def preludeMaps : List (String × Raw) :=
    ("Less", .op .less), ("Greater", .op .greater), ("AtMost", .op .atMost),
    ("AtLeast", .op .atLeast), ("Equal", .op .equal), ("Differ", .op .differ)]
 
-def codePoints (t : String) : Raw :=
-  t.toList.foldr (fun c acc ↦ .app .second (.pair (.lit c.toNat) acc)) (.app .first .unit)
+def hostOps : List (String × HostOp) :=
+  [("Print", .print), ("Read", .read), ("Write", .write)]
 
-def lookup (x : String) : List (String × Raw) → Option Raw
+def lookup {α : Type} (x : String) : List (String × α) → Option α
   | [] => none
   | (y, t) :: rest => if y == x then some t else lookup x rest
 
@@ -129,9 +129,17 @@ partial def atom (cx : Ctx) (env : List String) (i : Nat) : Except String (Raw �
     match cx.toks[i + 1]?, cx.toks[i + 2]? with
     | some (.sym "<|"), some (.ident "Int") => return (.input, i + 3)
     | _, _ => throw "an input says its shape: Input <| Int"
-  | some (.ident x) => return (← resolve cx env x, i + 1)
+  | some (.ident x) =>
+    match lookup x hostOps with
+    | some h =>
+      match cx.toks[i + 1]? with
+      | some (.sym "<|") =>
+        let (v, j) ← atom cx env (i + 2)
+        return (.pair (.host h) v, j)
+      | _ => throw s!"an operation of the host is written with its argument: {x} <| v"
+    | none => return (← resolve cx env x, i + 1)
   | some (.num n) => return (.lit n, i + 1)
-  | some (.text t) => return (codePoints t, i + 1)
+  | some (.text t) => return (Raw.ofText t, i + 1)
   | some (.sym "(") =>
     match cx.toks[i + 1]? with
     | some (.sym ")") => return (.unit, i + 2)
