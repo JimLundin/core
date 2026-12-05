@@ -6,13 +6,13 @@ Build with `lake build`. The Lean version is in `lean-toolchain`.
 
 | File | Holds |
 |---|---|
-| `Reference/Calculus.lean` | written terms: the six elements, `Fail` for an application outside what a function accepts, integer literals, and the prelude's given maps; substitution |
-| `Reference/Subst.lean` | how lifting and substitution commute |
-| `Reference/Interp.lean` | what each prelude map gives; one step by the rules, holding back a definition that needs R2 inside a request's `k`; run until nothing more can run; supply an input |
+| `Reference/Calculus.lean` | written terms: the six elements, `Fail` for an application outside what a function accepts, integer literals, the prelude's given maps, the host's input operation, its replies and the continuation that waits for one; substitution of names and of replies |
+| `Reference/Subst.lean` | how lifting and substitution commute, for names and for replies |
+| `Reference/Interp.lean` | what each prelude map gives; one step by the rules, holding back a definition that needs R2 inside a request's `k`; run until nothing more can run; answer an input request |
 | `Reference/Rules.lean` | theorems that the interpreter obeys the equations |
 | `Reference/Reduce.lean` | the rules as a relation, one clause per rule, and the proof that every step of the interpreter is one of them |
 | `Reference/Confluence.lean` | the proof that the order in which steps are taken does not matter |
-| `Reference/Staging.lean` | the proof that running before all input is there does not change the result |
+| `Reference/Staging.lean` | the proof that running before a request is answered does not change the result |
 | `Reference/Effects.lean` | requests as data: finishing, performing, sequencing and handling as core terms, and the equations they obey |
 | `Reference/Recursion.lean` | the uses of a definition's own name, and whether they get smaller (R1) or have a request between (R2) |
 | `Reference/Check.lean` | the check a term passes before it runs: every definition that uses its own name obeys R1 or R2 |
@@ -22,15 +22,17 @@ Build with `lake build`. The Lean version is in `lean-toolchain`.
 
 ## The spec's examples
 
-`lake test` reads `../spec/core.md`, loads every block fenced as `core-defs`, and runs each line of every `core-runs` block on this interpreter. A line `t ⇒ r` passes when `t` and `r` run to the same term. Each side is run for at most 100000 steps; a side that can still step after that fails the line as "did not finish" instead of being compared. `Raw.runFinished` is the run that tells the two apart, and `runFinished_run` in `Reference/Rules.lean` shows that when it finishes it gives what `Raw.run` gives, and that nothing more can run. `fails` stands for failing, `refused` for a term the check of R1 and R2 refuses before it runs, `input Int` for an input not yet supplied that is known to be an `Int`, and `then input = v` supplies `v` to the residual of the line above; a `v` that is not a number is refused. The notation it reads is the core's: names, `|>`, `<|`, `( , )`, `{ , }`, `x = v |> body`, integers, texts in double quotes read as the list of their code points, with the given maps of the prelude by their names. The prelude's definitions are `core-defs` of the spec and are loaded with the rest.
+`lake test` reads `../spec/core.md`, loads every block fenced as `core-defs`, and runs each line of every `core-runs` block on this interpreter. A line `t ⇒ r` passes when `t` and `r` run to the same term. Each side is run for at most 100000 steps; a side that can still step after that fails the line as "did not finish" instead of being compared. `Raw.runFinished` is the run that tells the two apart, and `runFinished_run` in `Reference/Rules.lean` shows that when it finishes it gives what `Raw.run` gives, and that nothing more can run. `fails` stands for failing, `refused` for a term the check of R1 and R2 refuses before it runs, and `then input = v` answers the input request the line above ran to with `v`; a `v` that is not a number is refused, and so is a line above that does not ask for an input. `Input <| Int` is the host's input operation. The notation it reads is the core's: names, `|>`, `<|`, `( , )`, `{ , }`, `x = v |> body`, integers, texts in double quotes read as the list of their code points, with the given maps of the prelude by their names. The prelude's definitions are `core-defs` of the spec and are loaded with the rest.
 
 A definition that uses its own name becomes a `define` of itself; any other is put in place where it is used. Every definition and every term of a line is checked as below before it runs, and one that fails the check is refused.
 
 A function applied outside what it accepts fails; nothing gets stuck. The only reason a term stops running is that it waits for input.
 
-An input is its own term, `Raw.input`, apart from the names a function binds, and it carries an atomic shape, `Atom.int`. A check on its shape is decided at once: `Int` gives the input back, and anything that needs a pair, a case or `()` fails. Every prelude map other than `Int`, `Unit`, `First` and `Second` is one term, `Raw.op`, with its `Op`. It sees its argument only through `Raw.view`: the integers and inputs at the top of it or of its two parts. `Op.eval` decides it from that view, and gives an integer, or for a comparison the pair it was given under `First` when it holds and under `Second` when it does not; on anything but two Ints it fails. A map whose argument is two Ints or inputs, with an input among them, waits; anything else is decided at once. Integers are Lean's `Int`, which has no bound. `Raw.supply` fills an input with `Raw.fill`; lifting and substitution leave inputs alone. A definition that uses its own name is one form, as D says.
+An input is a request like any other: `Second <| (Input <| Int, k)`, with `Raw.input` the operation `Input <| Int`. Its reply has the operation's reply type, `Atom.int`. When `Raw.input` is paired with a function `fn b`, the pair steps to `fnOf .int (b.hold .int)`: the name `k` binds becomes a reply, `Raw.reply`, which lives apart from the names a function binds and is moved only by `liftReply` and `substReply`; lifting and substitution of names leave it alone. `fnOf` applied to a number or a reply puts it in for the reply, and applied to anything else fails, since it is not an `Int`. A check on a reply's shape is decided at once from that type: `Int` gives the reply back, and anything that needs a pair, a case or `()` fails. Every prelude map other than `Int`, `Unit`, `First` and `Second` is one term, `Raw.op`, with its `Op`. It sees its argument only through `Raw.view`: the integers and replies at the top of it or of its two parts. `Op.eval` decides it from that view, and gives an integer, or for a comparison the pair it was given under `First` when it holds and under `Second` when it does not; on anything but two Ints it fails. A map whose argument is two Ints or replies, with a reply among them, waits; anything else is decided at once. Integers are Lean's `Int`, which has no bound. `Raw.answer` answers an input request by applying its `k` to the value. A definition that uses its own name is one form, as D says.
 
-A definition is used once its value is a value. A definition whose value and body are values is itself a value: it can be passed as an argument without being unfolded first. A check whose argument holds a definition not yet unfolded does not fail; the definition is unfolded first, as with an input that is not yet there.
+A definition is used once its value is a value. A definition whose value and body are values is itself a value: it can be passed as an argument without being unfolded first. A check whose argument holds a definition not yet unfolded does not fail; the definition is unfolded first, as with a reply that is not yet there.
+
+A function on a pair takes it apart once its first part is settled (`Raw.parts`): not a name, a definition or the input operation, unless it is the input operation with the continuation that waits for its reply. A handler therefore never takes a request's `k` before the reply's type is on it, and the order of steps still does not matter. `step_app_fnPair` and the effect theorems that take a request apart ask for a settled operation.
 
 ## The track, and what is shown about it
 
@@ -53,7 +55,7 @@ A term of the typed core (`model/Model/Core.lean`) is a stage-3 program in which
 | B | `step_app_block_first`, `step_app_block_second` |
 | E | `step_app_eta`, by way of `lift_subst` |
 | a check | `check_int`, `check_int_fails` |
-| the prelude's maps | `prelude_ints`; `prelude_waits` for an input among Ints |
+| the prelude's maps | `prelude_ints`; `prelude_waits` for a reply among Ints |
 
 `Reference/Reduce.lean` gives the rules as the relation `Red`, and `stepIn_sound` and `step_sound` show that every step of the interpreter is one of its clauses. `Red` allows every rule anywhere in a term, including inside a definition and inside a function; the interpreter picks one of those steps. Inside the `k` of a request, `Raw.stepIn true`, it does not unfold a definition that needs R2; that leaves a step out and adds none, so `Red`, confluence and staging are unchanged.
 
@@ -66,20 +68,19 @@ A term of the typed core (`model/Model/Core.lean`) is a stage-3 program in which
 | every term has one result of using every rule it shows at once, and any `Par` step can be continued to it | `Raw.dev`, `par_dev` |
 | filling a slot with a value commutes with `Par` | `par_subst`, `par_lift` |
 | applying a function commutes with filling a slot and with `Par` | `apply_subst`, `apply_lift`, `par_apply` |
-| a prelude map sees only literals and inputs, which lifting, substitution and `Par` leave alone, and gives literals or a failure | `view_lift`, `view_subst`, `par_view`, `eval_const` |
+| a prelude map sees only literals and replies, which lifting, substitution and `Par` leave alone, and gives literals or a failure | `view_lift`, `view_subst`, `par_view`, `eval_const` |
+| putting in a reply commutes with lifting, substitution and applying a map, and leaves what the rules look at unchanged | `liftReply_substReply_lo`, `substReply_substReply`, `subst_substReply`, `apply_substReply`; `isValue_substReply`, `waits_substReply`, `top_substReply`, `hd_substReply` |
+| giving a request's `k` the reply type is a step that commutes with the rest | `Par.wrap`, `par_hold`, `par_substReply`, `par_parts` |
 
 Failing needs no special order. `(Fail, t)` fails at once whatever `t` does, and every term reached from it can still fail in one step.
 
 ## Running early, in `Reference/Staging.lean`
 
-The statement: run, supply an input, run again equals supply the input, then run. An Int input is supplied with a number.
+The statement: in any context, run, then go on in the context, gives what going on in the context directly gives. Answering a request is applying its `k` to the reply, and the context is any one in which every rule is still a step, so staging follows from confluence.
 
 | Statement | Theorem |
 |---|---|
-| filling an input commutes with lifting, substitution and applying a map, and leaves what the rules look at unchanged | `fill_lift`, `fill_subst`, `apply_fill`; `isValue_fill`, `waits_fill`, `top_fill`, `hd_fill` |
-| a prelude map decided before an input is supplied is decided the same way after | `eval_fill`, `eval_view_fill` |
-| a rule used before an input is supplied is still a step after it is supplied, for every rule | `par_fill`, `red_fill`, `reds_fill` |
-| the two ways of running reach results that run on to a common term, whatever the number of steps on each side | `staging` |
+| in any context in which every rule is still a step, the two ways of running reach results that run on to a common term, whatever the number of steps on each side | `staging` |
 | when nothing more can run on either result, they are equal | `staging_normal` |
 | a result built only of numbers, `()`, pairs and cases is one on which nothing more can run | `data_normal`, `staging_data` |
 
@@ -103,7 +104,7 @@ A run is a sum: `First <| v` when it has finished, or `Second <| (o, k)` when it
 
 `IsRun` is a run written out: finished with a value, or a request whose `k` is a function whose body is again a run. E5 and E6 are proved by induction on it. Each step under `k` is a step of `Red` inside a function, so the results are terms, not functions compared at every argument.
 
-The interpreter has no "otherwise" of its own. A comparison gives a case, and `test` is the spec's `Test`: it finishes with the pair when the comparison holds and performs `Fail` when it does not. `otherwise_test_holds` and `otherwise_test_fails` show that `handle` with `otherwise b` gives the pair in the first case and `b` in the second. The term `Fail` is left only for an application outside what a function accepts, a program that is wrong; nothing catches it, and it leaves through applications and pairs at once. `Tests.lean` checks that the terms run as the spec's examples do.
+The interpreter has no "otherwise" of its own. A comparison gives a case, and `test` is the spec's `Test`: it finishes with the pair when the comparison holds and performs `Fail` when it does not. `otherwise_test_holds` and `otherwise_test_fails` show that `handle` with `otherwise b` gives the pair in the first case and `b` in the second. The term `Fail` is left only for an application outside what a function accepts, a program that is wrong; nothing catches it, and it leaves through applications and pairs at once. `Tests.lean` checks that the terms run as the spec's examples do, including programs that ask for input, are answered before or after running, and decide a reply's shape at once.
 
 ## Recursion, in `Reference/Recursion.lean` and `Reference/Check.lean`
 
@@ -123,7 +124,8 @@ The check is a syntactic test, not a proof that a run finishes. `Tests.lean` che
 
 ## Not yet in the interpreter
 
-- A check left in a residual, such as `Small <| input Int`, is still a check made with `Holds`: when the input is supplied outside it, it fails as a wrong program. Turning a check left for run time into a `Fail` request, as the spec's arrow that names `Fail` says, belongs to elaboration.
+- Print, read and write are named in the spec's host but not yet operations of the interpreter.
+- A check left in a residual, such as `Small` on a reply, is still a check made with `Holds`: when the reply is a number outside it, it fails as a wrong program. Turning a check left for run time into a `Fail` request, as the spec's arrow that names `Fail` says, belongs to elaboration.
 
 ## How the model connects
 

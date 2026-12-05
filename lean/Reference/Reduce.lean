@@ -9,9 +9,11 @@ inductive Red : Raw → Raw → Prop where
   | failArg {f : Raw} : Red (.app f .fail) .fail
   | failLeft {v : Raw} : Red (.pair .fail v) .fail
   | failRight {u : Raw} : Red (.pair u .fail) .fail
+  | wrap {b : Raw} : Red (.pair .input (.fn b)) (.pair .input (.fnOf .int (b.hold .int)))
   | unfold {v b : Raw} : v.isValue = true → Red (.define v b) (b.subst 0 (.define v v))
   | inFn {b b' : Raw} : Red b b' → Red (.fn b) (.fn b')
   | inFnPair {b b' : Raw} : Red b b' → Red (.fnPair b) (.fnPair b')
+  | inFnOf {a : Atom} {b b' : Raw} : Red b b' → Red (.fnOf a b) (.fnOf a b')
   | inBlockLeft {f f' g : Raw} : Red f f' → Red (.block f g) (.block f' g)
   | inBlockRight {f g g' : Raw} : Red g g' → Red (.block f g) (.block f g')
   | inPairLeft {u u' v : Raw} : Red u u' → Red (.pair u v) (.pair u' v)
@@ -32,32 +34,37 @@ theorem stepIn_sound (asked : Bool) (t : Raw) : ∀ t', t.stepIn asked = some t'
     rename_i hv; subst h; simp only [Bool.and_eq_true] at hv
     exact Red.inAppFn (Red.unfold hv.1.1.1)
   case case9 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inAppArg (ih _ hy)
-  case case10 => subst h; exact Red.inAppArg Red.failLeft
-  case case11 => rename_i hs ih; subst h; exact Red.inAppArg (Red.inPairLeft (ih _ hs))
-  case case12 =>
+  case case11 | case15 | case18 =>
+    rename_i hs ih; subst h; exact Red.inAppArg (Red.inPairLeft (ih _ hs))
+  case case12 => subst h; exact Red.inAppArg Red.wrap
+  case case13 =>
     rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inAppArg (Red.inPairRight (Red.inFn (ih _ hy)))
-  case case13 => subst h; exact Red.inAppArg Red.failLeft
-  case case14 => rename_i hs ih; subst h; exact Red.inAppArg (Red.inPairLeft (ih _ hs))
-  case case15 =>
+  case case16 =>
+    rename_i ih; obtain ⟨y, hy, rfl⟩ := h
+    exact Red.inAppArg (Red.inPairRight (Red.inFnOf (ih _ hy)))
+  case case19 =>
     rename_i ih; obtain ⟨y, hy, rfl⟩ := h
     exact Red.inAppArg (Red.inPairRight (Red.inFnPair (ih _ hy)))
-  case case16 =>
-    rename_i f v _ _ _ _ _ r hr
+  case case20 =>
+    rename_i f v _ _ _ _ _ _ r hr
     subst h
     by_cases hfv : (f.isValue && v.isValue) = true
     · simp only [hfv, ite_true] at hr
       simp only [Bool.and_eq_true] at hfv
       exact Red.apply hfv.1 hfv.2 hr
     · simp [hfv] at hr
-  case case17 => rename_i hs ih; subst h; exact Red.inAppFn (ih _ hs)
-  case case18 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inAppArg (ih _ hy)
-  case case19 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inFn (ih _ hy)
-  case case20 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inFnPair (ih _ hy)
-  case case21 => rename_i hs ih; subst h; exact Red.inBlockLeft (ih _ hs)
-  case case22 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inBlockRight (ih _ hy)
-  case case23 => rename_i hs ih; subst h; exact Red.inPairLeft (ih _ hs)
-  case case24 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inPairRight (ih _ hy)
-  case case25 => cases h
+  case case21 => rename_i hs ih; subst h; exact Red.inAppFn (ih _ hs)
+  case case22 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inAppArg (ih _ hy)
+  case case23 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inFn (ih _ hy)
+  case case24 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inFnPair (ih _ hy)
+  case case25 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inFnOf (ih _ hy)
+  case case26 => rename_i hs ih; subst h; exact Red.inBlockLeft (ih _ hs)
+  case case27 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inBlockRight (ih _ hy)
+  case case28 => subst h; exact Red.wrap
+  case case29 => rename_i hs ih; subst h; exact Red.inPairLeft (ih _ hs)
+  case case30 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inPairRight (ih _ hy)
+  case case31 => cases h
+  case case10 | case14 | case17 => subst h; exact Red.inAppArg Red.failLeft
   all_goals
     subst h
     first

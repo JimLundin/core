@@ -20,15 +20,15 @@ There is one way a program runs, and compiling is the first part of it.
        |  desugar
 2. core term                six elements, no types; every check is an application  T <| v
        |  run with what is known       rules D, B, S, E
-3. residual program         everything that could be decided has been
-       |  run with more input          the same rules
+3. residual program         everything that could be decided has been; it waits on a request
+       |  answer it, run again         the same rules
 4. result
 ```
 
-- **One way to run.** A term is run until nothing more can run. There is no checker beside it. Compiling is running with some input missing; what cannot be decided is left in the residual program.
-- **Any number of times.** A residual program can be run again when more input arrives, and again after that. Running, supplying input and running again gives what supplying the input first and running once gives. With all input present at compile time, the whole program runs away to its result.
-- **A check is an application.** A type is a map that gives back what it accepts. Running a check at compile time has three outcomes: it gives the value back and disappears; it fails, which is a compile-time error; or it depends on input not yet there, and then it stays and the arrow around it names `Fail`.
-- **Shapes are always decided.** Whether a value is an `Int`, a pair or a given case is known at compile time, because every value comes from a literal, a case, a prelude operation that says what it gives, or an input, which says its shape. An input's shape is atomic, an `Int`; a pair or a case that comes in is written as a pair or a case of inputs, so which case it is is known. A value whose case is known only when the program runs arrives through a request. Only a further condition on a value of known shape, such as small or trimmed, can be left for later. An input is supplied only with a value of its shape.
+- **One way to run.** A term is run until nothing more can run. There is no checker beside it. Input is a request to the host (section 11), so compiling is running before the host has answered anything; what cannot be decided is left in the residual program, inside the rest of the request it waits on.
+- **Any number of times.** A residual program can be run again when an answer arrives, and again after that. Answering a request is applying its `k` to the reply, an ordinary application, so running, answering and running again gives what answering first and running once gives. With every answer present at compile time, the whole program runs away to its result.
+- **A check is an application.** A type is a map that gives back what it accepts. Running a check at compile time has three outcomes: it gives the value back and disappears; it fails, which is a compile-time error; or it depends on an answer not yet there, and then it stays and the arrow around it names `Fail`.
+- **Shapes are always decided.** Whether a value is an `Int`, a pair or a given case is known at compile time, because every value comes from a literal, a case, a prelude operation that says what it gives, or the host's reply to an input request, which has the type the request names. That type is atomic, an `Int`; a pair or a case that comes in is asked for as a pair or a case of inputs, so which case it is is known. A value whose case is known only when the program runs arrives through a request that a handler of the program answers. Only a further condition on a value of known shape, such as small or trimmed, can be left for later. A request for an input is answered only with a value of its type.
 
 **Types as maps.** A type is a core term. Each gives back what it accepts and fails otherwise. `Int`, `Unit`, `Less` and `IntAdd` are maps of the prelude, which the end of this section lists; `First` and `Second` build the two cases of a sum. A comparison such as `Less` does not fail: it says whether it holds with a case, `First` or `Second`, around the pair it compared. `Holds` is the check made of it: it gives back the pair when the comparison holds, and has no arm for when it does not.
 
@@ -52,13 +52,13 @@ Nat   = { z |> First <| (Unit <| z), n |> Second <| (Nat <| n) }
 NatAdd = (a, b) |> { z |> b, n |> Succ <| (NatAdd <| (n, b)) } <| a
 ```
 
-`t ⇒ r` says that `t` runs to what `r` runs to. `fails` means it fails. `input Int` is an input not yet supplied, known to be an `Int`, and `then input = v` supplies the number `v` to the residual on the line above and runs it again.
+`t ⇒ r` says that `t` runs to what `r` runs to. `fails` means it fails. `WithInput <| f` asks the host for an `Int` and finishes with `f` of it; it is defined with the effects below. `then input = v` answers the request of the residual on the line above with the number `v` and runs the rest.
 
 ```core-runs
 Nat <| Two                   ⇒  Two
 Nat <| (Succ <| 7)           ⇒  fails
 NatAdd <| (Two, Two)         ⇒  Succ <| (Succ <| Two)
-Nat <| input Int             ⇒  fails
+WithInput <| Nat             ⇒  Second <| (Input <| Int, x |> {} <| ())
 ```
 
 A product of maps works part by part; a sum of maps is a block; an arrow wraps a function so that what goes in and what comes out are both checked; a type computed from a value is a function that gives a map.
@@ -67,11 +67,11 @@ A product of maps works part by part; a sum of maps is a block; an arrow wraps a
 Small <| 3                                                ⇒  3
 Small <| 30                                               ⇒  fails
 Small <| ()                                               ⇒  fails
-Small <| input Int                                        ⇒  ((a, b) |> a) <| (Holds <| (Less <| (input Int, 10)))
-  then input = 3                                          ⇒  3
+WithInput <| Small                                        ⇒  Second <| (Input <| Int, x |> Finish <| (((a, b) |> a) <| (Holds <| (Less <| (x, 10)))))
+  then input = 3                                          ⇒  Finish <| 3
   then input = 30                                         ⇒  fails
 PairOf <| (Int, Small) <| (7, 3)                          ⇒  (7, 3)
-PairOf <| (Int, Small) <| (input Int, 3)                  ⇒  (input Int, 3)
+WithInput <| (x |> PairOf <| (Int, Small) <| (x, 3))      ⇒  Second <| (Input <| Int, x |> First <| (x, 3))
 PairOf <| (Int, Small) <| (7, 30)                         ⇒  fails
 EitherOf <| (Int, Unit) <| (Second <| ())                 ⇒  Second <| ()
 Tuple <| Three <| (1, (2, (3, ())))                       ⇒  (1, (2, (3, ())))
@@ -80,14 +80,14 @@ ArrowOf <| (Int, Small) <| (x |> IntAdd <| (x, 1)) <| 2   ⇒  3
 ArrowOf <| (Int, Small) <| (x |> IntAdd <| (x, 1)) <| 20  ⇒  fails
 ```
 
-The shape of an input decides a check on its shape at once: `Int <| input Int` is the input, and a sum's block applied to it fails. A check that needs the number itself, as `Less` does, waits for it.
+The type of the reply decides a check on its shape at once: in the rest of the request, `Int <| x` is `x`, and a sum's block applied to `x` fails. A failure decided there is a compile-time error, since every answer meets it. A check that needs the number itself, as `Less` does, waits for the answer.
 
-A function whose argument waits for input is still run inside: what its body can decide without the argument is decided.
+A function whose argument waits for an answer is still run inside: what its body can decide without the argument is decided.
 
 ```core-runs
-(x |> IntAdd <| (1, 2)) <| (Small <| input Int)   ⇒  (x |> 3) <| (((a, b) |> a) <| (Holds <| (Less <| (input Int, 10))))
-  then input = 5                                  ⇒  3
-  then input = 30                                 ⇒  fails
+WithInput <| (n |> (x |> IntAdd <| (1, 2)) <| (Small <| n))   ⇒  Second <| (Input <| Int, n |> Finish <| ((x |> 3) <| (((a, b) |> a) <| (Holds <| (Less <| (n, 10))))))
+  then input = 5                                              ⇒  Finish <| 3
+  then input = 30                                             ⇒  fails
 ```
 
 ### Core
@@ -267,9 +267,10 @@ Perform     = o |> Second <| (o, Finish)
 Sequence    = (c, rest) |> { v |> rest <| v, (o, k) |> Second <| (o, w |> Sequence <| (k <| w, rest)) } <| c
 Handle      = (h, c) |> { v |> h <| (First <| v), (o, k) |> h <| (Second <| (o, w |> Handle <| (h, k <| w))) } <| c
 HandleFirst = (h, c) |> { v |> h <| (First <| v), (o, k) |> { e |> h <| (Second <| (e, w |> HandleFirst <| (h, k <| w))), f |> Second <| (f, w |> HandleFirst <| (h, k <| w)) } <| o } <| c
+WithInput   = f |> Sequence <| (Perform <| (Input <| Int), x |> Finish <| (f <| x))
 ```
 
-`Finish` gives a finished run and `Perform` is E1. `Sequence` is E2: a finished run goes on with `rest`, and a request takes `rest` into its `k`. `Handle` is H1 and H2 for a handler that answers every operation. `HandleFirst` is H1 to H3 for a row `E, F`: it answers the operations of `First`, which are E's, and passes those of `Second` on without their tag, so the row that is left is F. A handler is given the run itself, so it is a block: an arm for the finished value, then one for a request. Where a row is left, what a handler gives is a run of that row, as `k` is.
+`Finish` gives a finished run and `Perform` is E1. `WithInput` performs the host's `Input` (section 11) and finishes with `f` of the reply. `Sequence` is E2: a finished run goes on with `rest`, and a request takes `rest` into its `k`. `Handle` is H1 and H2 for a handler that answers every operation. `HandleFirst` is H1 to H3 for a row `E, F`: it answers the operations of `First`, which are E's, and passes those of `Second` on without their tag, so the row that is left is F. A handler is given the run itself, so it is a block: an arm for the finished value, then one for a request. Where a row is left, what a handler gives is a run of that row, as `k` is.
 
 ```core-defs
 AddTen     = { v |> v, (o, k) |> k <| (IntAdd <| (o, 10)) }
@@ -288,8 +289,8 @@ Sequence <| (Finish <| 3, x |> Finish <| x)                    ⇒  Finish <| 3
 Sequence <| (Perform <| 1, x |> Finish <| x)                   ⇒  Perform <| 1
 Handle <| (AddTen, Finish <| 3)                                ⇒  3
 Handle <| (AddTen, AskTwice)                                   ⇒  23
-Handle <| (AddTen, Sequence <| (Perform <| input Int, x |> Finish <| x))   ⇒  (x |> x) <| (IntAdd <| (input Int, 10))
-  then input = 5                                               ⇒  15
+WithInput <| (n |> Handle <| (AddTen, Perform <| n))         ⇒  Second <| (Input <| Int, n |> Finish <| ((x |> x) <| (IntAdd <| (n, 10))))
+  then input = 5                                               ⇒  Finish <| 15
 HandleFirst <| (AddTenIn, AskThenSay)                          ⇒  Second <| (11, z |> First <| 11)
 Handle <| (Quiet, HandleFirst <| (AddTenIn, AskThenSay))       ⇒  11
 ```
@@ -386,7 +387,7 @@ Equal       (Int, Int)    First <| the pair when the two are the same, else Seco
 Differ      (Int, Int)    First <| the pair when the two are not the same, else Second <| the pair
 ```
 
-The comparisons, `Less` to `Differ`, never fail on two `Int`s: each gives back the pair it was given, as `First` when it holds and as `Second` when it does not, so a block can choose on it. A check is made of one with `Holds`, and a check on one number against a bound takes the number out of the pair, as `Small` does. An input is an `Int`, so a map that needs a number waits for it.
+The comparisons, `Less` to `Differ`, never fail on two `Int`s: each gives back the pair it was given, as `First` when it holds and as `Second` when it does not, so a block can choose on it. A check is made of one with `Holds`, and a check on one number against a bound takes the number out of the pair, as `Small` does. The reply to an input request is an `Int`, so a map that needs the number waits for the answer.
 
 ```core-runs
 IntSub <| (7, 10)                 ⇒  -3
@@ -402,9 +403,9 @@ Differ <| (4, 4)                  ⇒  Second <| (4, 4)
 Holds <| (Less <| (1, 2))         ⇒  (1, 2)
 Holds <| (Less <| (2, 1))         ⇒  fails
 IntMul <| (99999999999, 99999999999)   ⇒  9999999999800000000001
-Equal <| (input Int, 4)           ⇒  Equal <| (input Int, 4)
-  then input = 4                  ⇒  First <| (4, 4)
-  then input = 5                  ⇒  Second <| (5, 4)
+WithInput <| (n |> Equal <| (n, 4))   ⇒  Second <| (Input <| Int, n |> Finish <| (Equal <| (n, 4)))
+  then input = 4                      ⇒  Finish <| (First <| (4, 4))
+  then input = 5                      ⇒  Finish <| (Second <| (5, 4))
 ```
 
 **Defined in the core.** A list is `First <| ()` when it is empty and `Second <| (head, tail)` otherwise. `Left` takes the left of a pair. `Coin` is the sum of two `()`s. `Append` puts one list after another.
@@ -438,7 +439,7 @@ Append <| (Second <| (1, First <| ()), Second <| (2, First <| ()))   ⇒  Second
 Text <| "abc"                                                         ⇒  "abc"
 Text <| 3                                                             ⇒  fails
 Text <| (Second <| (-1, First <| ()))                                 ⇒  fails
-Text <| input Int                                                     ⇒  fails
+WithInput <| Text                                                     ⇒  Second <| (Input <| Int, x |> {} <| ())
 TextJoin <| (Second <| ("a ", Second <| ("b", First <| ())))         ⇒  "a b"
 TextLength <| "abc"                                                   ⇒  3
 TextFirst <| "abc"                                                    ⇒  "a"
@@ -732,3 +733,32 @@ A file is a module: a product of definitions, `Name = value`. Its leading names 
 - **A signature describes; it never changes what a body means.**
 
 - **No compatibility with earlier syntax, under any circumstances.** When a form changes, the old one stops being read. Nothing is kept to ease a transition.
+
+## 11. The host
+
+The host is what runs a program: the implementation, or the interface between the language and it. It is not part of the core. A program is a run (E3), finished or a request, and the host answers the requests that reach it with its own effects. These are given, as the integers are: their operations are values the interpreter knows, and nothing defines them in the core.
+
+```
+Host: Effect = {
+  Input: (T: Type) |> T
+  Print: (line: Text) |> ()
+  Read: (path: Text) |> Text
+  Write: (path: Text, text: Text) |> ()
+}
+```
+
+- `Input` asks for a value of type `T`, and the host answers with one. For now `T` is atomic: `Input <| Int` asks for an `Int`.
+- `Print` writes a line; `Read` gives the text of a file; `Write` replaces it.
+
+More effects can be added later.
+
+**Running early.** Input needs nothing of its own in the core. A program that needs input performs `Input`, and running it stops at that request with what could be decided already done inside `k`: that is the residual program. Answering is applying `k` to the reply, and the program runs on. Since the order in which steps are taken does not matter, answering a residual gives what answering the program before running it gives: running early is a statement about handling, and it follows from that order.
+
+**The reply has its type.** The reply to `Input <| Int` is an `Int`, and the host promises it. Inside the `k` of `(Input <| Int, k)` the reply is therefore known to be an `Int`, and a check on its shape is decided from that before the answer comes. In return that `k` takes only an `Int`: whoever answers the request, the host or a handler of the program, answering with anything else fails. So that no one takes `k` out first, `(a, b) |> body` takes a pair apart only when its first item cannot still become an operation of the host: not a name, and not a definition still to be unfolded.
+
+```core-runs
+WithInput <| Int                       ⇒  Second <| (Input <| Int, x |> First <| x)
+  then input = 7                       ⇒  Finish <| 7
+Handle <| (AddTen, WithInput <| Int)   ⇒  fails
+Handle <| (Quiet, WithInput <| Small)  ⇒  fails
+```

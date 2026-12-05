@@ -12,6 +12,7 @@ def Raw.wellFounded : Raw → Bool
     (!v.mentions 0 || v.asksBetween || v.asksAfterRunning) && v.wellFounded && b.wellFounded
   | .fn b => b.wellFounded
   | .fnPair b => b.wellFounded
+  | .fnOf _ b => b.wellFounded
   | .block f g => f.wellFounded && g.wellFounded
   | .app f v => f.wellFounded && v.wellFounded
   | .pair u v => u.wellFounded && v.wellFounded

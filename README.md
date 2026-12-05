@@ -19,7 +19,7 @@ lean/                the reference interpreter (Lake package `reference`)
   Reference/
     Calculus.lean    written terms: the six elements, Fail, "otherwise", the prelude maps; substitution
     Subst.lean       how lifting and substitution commute
-    Interp.lean      one step by the rules; run until nothing more can run; supply an input
+    Interp.lean      one step by the rules; run until nothing more can run; answer an input request
     Rules.lean       theorems that the interpreter obeys the equations (D, S, B, E, F1, checks)
     Reduce.lean      the rules as a relation; every interpreter step is one of them
     Confluence.lean  the order in which steps are taken does not matter

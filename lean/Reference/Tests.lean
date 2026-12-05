@@ -49,13 +49,17 @@ def oneTwoThreeList : Raw := cons (.lit 1) (cons (.lit 2) (cons (.lit 3) nil))
 
 example : (Raw.app sum oneTwoThreeList).run 400 = .lit 6 := by decide
 
-example : (Raw.app sum (cons (.input .int 0) oneTwoThreeList)).run 400 =
-    .app (.op .intAdd) (.pair (.input .int 0) (.lit 6)) := by decide
+def ask (body : Raw) : Raw := .app .second (.pair Raw.input (.fn body))
 
-example : (((Raw.app sum (cons (.input .int 0) oneTwoThreeList)).run 400).supply (.lit 10)).run 20 =
-    .lit 16 := by decide
+def asked (body : Raw) : Raw := .app .second (.pair Raw.input (.fnOf .int body))
 
-example : ((Raw.app sum (cons (.input .int 0) oneTwoThreeList)).supply (.lit 10)).run 400 =
+example : (ask (Raw.app sum (cons (.name 0) oneTwoThreeList))).run 400 =
+    asked (.app (.op .intAdd) (.pair (.reply .int 0) (.lit 6))) := by decide
+
+example : (((ask (Raw.app sum (cons (.name 0) oneTwoThreeList))).run 400).answer (.lit 10)).map
+    (·.run 20) = some (.lit 16) := by decide
+
+example : (Raw.app (.fn (Raw.app sum (cons (.name 0) oneTwoThreeList))) (.lit 10)).run 400 =
     .lit 16 := by decide
 
 def holds : Raw := .block (.fn (.name 0)) .noArms
@@ -87,19 +91,25 @@ example : (Raw.app small (.lit 3)).run 20 = .lit 3 := by decide
 
 example : (Raw.app small (.lit 30)).run 20 = .fail := by decide
 
-example : (Raw.app small (.input .int 0)).run 20 =
-    .app (.fnPair (.name 1)) (.app holds (.app (.op .less) (.pair (.input .int 0) (.lit 10)))) := by
-  decide
+example : (ask (Raw.app small (.name 0))).run 20 =
+    asked (.app (.fnPair (.name 1))
+      (.app holds (.app (.op .less) (.pair (.reply .int 0) (.lit 10))))) := by decide
 
-example : (((Raw.app small (.input .int 0)).run 20).supply (.lit 3)).run 20 = .lit 3 := by decide
+example : (((ask (Raw.app small (.name 0))).run 20).answer (.lit 3)).map (·.run 20) =
+    some (.lit 3) := by decide
 
-example : (((Raw.app small (.input .int 0)).run 20).supply (.lit 30)).run 20 = .fail := by decide
+example : (((ask (Raw.app small (.name 0))).run 20).answer (.lit 30)).map (·.run 20) =
+    some .fail := by decide
+
+example : ((ask (Raw.app small (.name 0))).run 20).answer .unit = none := by decide
+
+example : (Raw.app (.fnOf .int (.reply .int 0)) .unit).run 20 = .fail := by decide
 
 example : (Raw.app small .unit).run 20 = .fail := by decide
 
-example : (Raw.app nat (.input .int 0)).run 20 = .fail := by decide
+example : (ask (Raw.app nat (.name 0))).run 20 = asked .fail := by decide
 
-example : (Raw.app .unitMap (.pair (.input .int 0) (.lit 1))).run 20 = .fail := by decide
+example : (ask (Raw.app .unitMap (.pair (.name 0) (.lit 1)))).run 20 = asked .fail := by decide
 
 example : (Raw.app (pairOf .int small) (.pair (.lit 7) (.lit 3))).run 20 =
     .pair (.lit 7) (.lit 3) := by decide

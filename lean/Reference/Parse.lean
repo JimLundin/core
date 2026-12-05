@@ -125,10 +125,10 @@ partial def appRest (cx : Ctx) (env : List String) (f : Raw) (i : Nat) :
 
 partial def atom (cx : Ctx) (env : List String) (i : Nat) : Except String (Raw × Nat) := do
   match cx.toks[i]? with
-  | some (.ident "input") =>
-    match cx.toks[i + 1]? with
-    | some (.ident "Int") => return (.input .int 0, i + 2)
-    | _ => throw "an input says its shape: input Int"
+  | some (.ident "Input") =>
+    match cx.toks[i + 1]?, cx.toks[i + 2]? with
+    | some (.sym "<|"), some (.ident "Int") => return (.input, i + 3)
+    | _, _ => throw "an input says its shape: Input <| Int"
   | some (.ident x) => return (← resolve cx env x, i + 1)
   | some (.num n) => return (.lit n, i + 1)
   | some (.text t) => return (codePoints t, i + 1)

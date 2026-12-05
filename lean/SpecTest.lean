@@ -63,7 +63,8 @@ def checkLine (globals : List (String × Raw)) (prev : Option Raw) (toks : Array
     let some residual := prev | throw "a then line needs a check above it"
     let v ← term globals [] (lhs.extract 3 lhs.size)
     if !Atom.fits .int v then throw s!"the input is an Int, and {repr v} is not one"
-    let actual ← runTerm (residual.supply v)
+    let some answered := residual.answer v | throw "the line above does not ask for an input"
+    let actual ← runTerm answered
     if actual == want then return prev
     else throw s!"runs to {repr actual}, expected {repr want}"
   | _, _, _ =>

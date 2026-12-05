@@ -21,13 +21,13 @@ def Raw.waits : Raw → Bool
 
 inductive Val where
   | int : Int → Val
-  | input : Val
+  | reply : Val
   | other : Val
   deriving DecidableEq, Repr
 
 def Val.intLike : Val → Bool
   | .int _ => true
-  | .input => true
+  | .reply => true
   | .other => false
 
 inductive View where
@@ -37,7 +37,7 @@ inductive View where
 
 def Raw.val : Raw → Val
   | .lit n => .int n
-  | .input _ _ => .input
+  | .reply _ _ => .reply
   | _ => .other
 
 def Raw.view : Raw → View
@@ -67,14 +67,26 @@ def Raw.shapeKnown : Raw → Bool
   | .name _ => false
   | _ => true
 
+def Raw.settled : Raw → Bool
+  | .name _ => false
+  | .define _ _ => false
+  | .input => false
+  | _ => true
+
+def Raw.parts : Raw → Raw → Bool
+  | .input, .fnOf _ _ => true
+  | u, _ => u.settled
+
 def Raw.apply : Raw → Raw → Option Raw
   | .fn b, v => some (b.subst 0 v)
-  | .fnPair b, .pair u v => some ((b.subst 0 (v.lift 0)).subst 0 u)
+  | .fnPair b, .pair u v => if u.parts v then some ((b.subst 0 (v.lift 0)).subst 0 u) else none
   | .block f _, .app .first u => some (.app f u)
   | .block _ g, .app .second u => some (.app g u)
+  | .fnOf _ b, .lit n => some (b.substReply 0 (.lit n))
+  | .fnOf _ b, .reply a n => some (b.substReply 0 (.reply a n))
   | .op o, v => if v.waits then none else o.eval v.view
   | .int, .lit n => some (.lit n)
-  | .int, .input .int i => some (.input .int i)
+  | .int, .reply .int i => some (.reply .int i)
   | .unitMap, .unit => some .unit
   | .first, _ => none
   | .second, _ => none
@@ -104,7 +116,16 @@ def Raw.stepIn (asked : Bool) : Raw → Option Raw
       else
         match o.stepIn asked with
         | some o' => some (.app .second (.pair o' (.fn b)))
-        | none => (b.stepIn true).map fun b' ↦ .app .second (.pair o (.fn b'))
+        | none =>
+          match o with
+          | .input => some (.app .second (.pair o (.fnOf .int (b.hold .int))))
+          | _ => (b.stepIn true).map fun b' ↦ .app .second (.pair o (.fn b'))
+  | .app .second (.pair o (.fnOf a b)) =>
+      if o = .fail then some (.app .second .fail)
+      else
+        match o.stepIn asked with
+        | some o' => some (.app .second (.pair o' (.fnOf a b)))
+        | none => (b.stepIn true).map fun b' ↦ .app .second (.pair o (.fnOf a b'))
   | .app .second (.pair o (.fnPair b)) =>
       if o = .fail then some (.app .second .fail)
       else
@@ -120,10 +141,12 @@ def Raw.stepIn (asked : Bool) : Raw → Option Raw
         | none => (v.stepIn asked).map (.app f)
   | .fn b => (b.stepIn asked).map .fn
   | .fnPair b => (b.stepIn asked).map .fnPair
+  | .fnOf a b => (b.stepIn asked).map (.fnOf a)
   | .block f g =>
       match f.stepIn asked with
       | some f' => some (.block f' g)
       | none => (g.stepIn asked).map (.block f)
+  | .pair .input (.fn b) => some (.pair .input (.fnOf .int (b.hold .int)))
   | .pair u v =>
       match u.stepIn asked with
       | some u' => some (.pair u' v)
@@ -146,6 +169,8 @@ def Raw.runFinished : Nat → Raw → Option Raw
       | some t' => Raw.runFinished n t'
       | none => some t
 
-def Raw.supply (t : Raw) (input : Raw) : Raw := t.fill 0 input
+def Raw.answer : Raw → Raw → Option Raw
+  | .app .second (.pair .input k), v => if Atom.int.fits v then some (.app k v) else none
+  | _, _ => none
 
 end Core
