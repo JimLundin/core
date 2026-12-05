@@ -1,4 +1,4 @@
-import Rules
+import Reference.Rules
 
 namespace Core
 

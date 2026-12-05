@@ -15,27 +15,40 @@ A program is restated downwards (sugar, then elaboration, then effects) until on
 spec/
   core.md            the specification: the equations and the syntax
 lean/                the reference interpreter (Lake package `reference`)
-  Calculus.lean      written terms: the six elements, Fail, "otherwise", the prelude maps; substitution
-  Interp.lean        one step by the rules; run until nothing more can run; supply an input
-  Rules.lean         theorems that the interpreter obeys the equations (D, S, B, E, F1, checks)
-  Staging.lean       running early does not change the result (supply_S, supply_D, subst_subst_closed)
-  Reduce.lean        the rules as a relation; every interpreter step is one of them
-  Tests.lean         programs and what they run to; types as maps
-  Parse.lean         reads the spec's core notation
+  Reference.lean     imports every module of the library
+  Reference/
+    Calculus.lean    written terms: the six elements, Fail, "otherwise", the prelude maps; substitution
+    Interp.lean      one step by the rules; run until nothing more can run; supply an input
+    Rules.lean       theorems that the interpreter obeys the equations (D, S, B, E, F1, checks)
+    Staging.lean     running early does not change the result (supply_S, supply_D, subst_subst_closed)
+    Reduce.lean      the rules as a relation; every interpreter step is one of them
+    Tests.lean       programs and what they run to; types as maps
+    Parse.lean       reads the spec's core notation
   SpecTest.lean      lake test: runs the spec's examples
   model/             the typed model (Lake package `model`)
-    Core.lean        the grammar and the core's rules
-    Laws.lean        the two type laws as pairs of core functions that undo each other
-    Examples.lean    programs written in the core that Lean accepts
-    Effects.lean     runs, E1–E6, H1–H3, F1
-    Sugar.lean       lists, patterns, arms, and the other sugar that needs proof
+    Model.lean       imports every module of the library
+    Model/
+      Core.lean      the grammar and the core's rules
+      Laws.lean      the two type laws as pairs of core functions that undo each other
+      Examples.lean  programs written in the core that Lean accepts
+      Effects.lean   runs, E1–E6, H1–H3, F1
+      Sugar.lean     lists, patterns, arms, and the other sugar that needs proof
 ```
 
 The READMEs in `lean/` and `lean/model/` map each equation to the theorem that proves it.
 
 ## Building
 
-CI (`.github/workflows/lean.yml`) builds both packages on every push and pull request, and fails on any warning or `sorry`. It then runs `lake test` in `lean/`, which runs every `core-runs` example in `spec/core.md` on the reference interpreter.
+CI (`.github/workflows/lean.yml`) runs on every push and pull request, once per package, with `leanprover/lean-action`:
+
+- `lake build --wfail`: the build fails on any warning.
+- `lake test` in `lean/`: runs every `core-runs` example in `spec/core.md` on the reference interpreter.
+- `lake lint`: Lean's built-in linters (`builtinLint = true`).
+- `leanchecker`: the kernel checks every declaration again.
+- An axiom audit: no theorem may rest on an axiom other than `propext`, `Classical.choice` and `Quot.sound`, so neither `sorry` nor `native_decide` gets through.
+- The root module (`Reference.lean`, `Model.lean`) must import every module of its library, so that all of them are built and audited.
+
+Both lakefiles set `autoImplicit = false`, so every variable is bound where it is used, and turn on the extra linters (`linter.extra`). To run what CI runs, in each package: `lake build --wfail && lake test && lake lint`.
 
 Each Lean package pins its Lean version in `lean-toolchain`.
 

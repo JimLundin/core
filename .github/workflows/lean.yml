@@ -3,25 +3,48 @@ name: Lean
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
-    name: lake build (${{ matrix.package }})
+  lean:
+    name: ${{ matrix.package }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        package: [lean, lean/model]
+        include:
+          - package: lean
+            lib: Reference
+          - package: lean/model
+            lib: Model
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
     steps:
-      - uses: actions/checkout@v4
-      - name: No sorry
-        run: "! grep -rnw --include='*.lean' sorry ${{ matrix.package }}"
+      - uses: actions/checkout@v6
+
+      - name: No sorry in the source
+        run: "! grep -rnw --include='*.lean' --exclude-dir=.lake sorry ."
+
+      - name: The root module imports every module
+        env:
+          LIB: ${{ matrix.lib }}
+        run: |
+          diff <(find "$LIB" -name '*.lean' | sed 's/\.lean$//; s|/|.|g' | sort) \
+               <(sed -n 's/^import //p' "$LIB.lean" | sort)
+
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: ${{ matrix.package }}
           build-args: --wfail
-          test: false
-      - name: Run the spec's examples
-        if: matrix.package == 'lean'
-        working-directory: lean
-        run: lake test
+          lint: true
+          leanchecker: true
+          axiom-audit: true
+          axiom-audit-root: ${{ matrix.lib }}

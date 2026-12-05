@@ -1,4 +1,4 @@
-import Effects
+import Model.Effects
 
 namespace Core
 
