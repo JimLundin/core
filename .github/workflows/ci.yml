@@ -26,10 +26,24 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Fetch the standards
+        run: git clone --quiet https://github.com/JimLundin/standards "$RUNNER_TEMP/standards"
+
+      - name: Pin the standards
+        run: git -C "$RUNNER_TEMP/standards" checkout --quiet "$STANDARDS_COMMIT"
+
+      - id: pins
+        name: Read the standards' tool pins
+        run: grep -E '^[A-Z_]+=' "$RUNNER_TEMP/standards/tools.env" >> "$GITHUB_OUTPUT"
+
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.8"
-          python-version: "3.15.2"
+          version: ${{ steps.pins.outputs.UV }}
+          python-version: ${{ steps.pins.outputs.PYTHON }}
+
+      - env:
+          PYTHON: ${{ steps.pins.outputs.PYTHON }}
+        run: uv python install "$PYTHON"
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -37,13 +51,9 @@ jobs:
           cache: false
 
       - name: Install scc for the volume check
-        run: go install github.com/boyter/scc/v4@v4.1.0
-
-      - name: Fetch the standards
-        run: git clone --quiet https://github.com/JimLundin/standards "$RUNNER_TEMP/standards"
-
-      - name: Pin the standards
-        run: git -C "$RUNNER_TEMP/standards" checkout --quiet "$STANDARDS_COMMIT"
+        env:
+          SCC: ${{ steps.pins.outputs.SCC }}
+        run: go install "github.com/boyter/scc/v4@v$SCC"
 
       - name: Gate the style checker
         run: >-
