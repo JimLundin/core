@@ -6,6 +6,7 @@ A language defined by equations. See `README.md` for the layout.
 
 - `spec/core.md` states the language: its equations and its syntax. It says nothing about the implementation or the proofs: no file names, line counts, theorem names, proof status or dates. Anything that will go out of date belongs elsewhere.
 - `lean/README.md` and `lean/model/README.md` map equations to theorems and record what is proved and what is not. Update them when a theorem is added, renamed or removed. Do not record line counts.
+- Code blocks in the spec fenced as `core-defs` and `core-runs` are run by `lake test` in `lean/`, on the reference interpreter. An example the interpreter can run belongs in such a block, so it is checked; keep those blocks in plain core notation.
 - `docs/implementation-gaps.md` lists where the OCaml implementation disagrees with the spec.
 
 ## Lean

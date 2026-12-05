@@ -1,6 +1,11 @@
 name = "reference"
-defaultTargets = ["Reference"]
+defaultTargets = ["Reference", "spectest"]
+testDriver = "spectest"
 
 [[lean_lib]]
 name = "Reference"
-roots = ["Calculus", "Interp", "Rules", "Staging", "Reduce", "Tests"]
+roots = ["Calculus", "Interp", "Rules", "Staging", "Reduce", "Tests", "Parse"]
+
+[[lean_exe]]
+name = "spectest"
+root = "SpecTest"

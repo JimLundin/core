@@ -11,7 +11,15 @@ Build with `lake build`. The Lean version is in `lean-toolchain`.
 | `Rules.lean` | theorems that the interpreter obeys the equations |
 | `Staging.lean` | the first part of the proof that running before all input is there does not change the result |
 | `Reduce.lean` | the rules as a relation, one clause per rule, and the proof that every step of the interpreter is one of them |
-| `Tests.lean` | programs and what they run to |
+| `Tests.lean` | programs and what they run to, checked by Lean when it builds |
+| `Parse.lean` | reads the core notation of the spec into terms |
+| `SpecTest.lean` | `lake test`: runs every example in `../spec/core.md` |
+
+## The spec's examples
+
+`lake test` reads `../spec/core.md`, loads every block fenced as `core-defs`, and runs each line of every `core-runs` block on this interpreter. A line `t ⇒ r` passes when `t` and `r` run to the same term. `fails` stands for failing, `input` for an input not yet supplied, and `then input = v` supplies `v` to the residual of the line above. The notation it reads is the core's: names, `|>`, `<|`, `( , )`, `{ , }`, `x = v |> body` and integers, with the prelude maps `Int`, `Unit`, `Less`, `IntAdd`, `First` and `Second`.
+
+A definition that uses its own name becomes a `define` of itself; any other is put in place where it is used.
 
 A function applied outside what it accepts fails; nothing gets stuck. The only reason a term stops running is that it waits for input. A definition that uses its own name is one form, as D says.
 

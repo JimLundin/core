@@ -20,3 +20,8 @@ jobs:
         with:
           lake-package-directory: ${{ matrix.package }}
           build-args: --wfail
+          test: false
+      - name: Run the spec's examples
+        if: matrix.package == 'lean'
+        working-directory: lean
+        run: lake test

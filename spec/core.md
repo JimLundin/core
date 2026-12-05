@@ -30,10 +30,9 @@ There is one way a program runs, and compiling is the first part of it.
 - **A check is an application.** A type is a map that gives back what it accepts. Running a check at compile time has three outcomes: it gives the value back and disappears; it fails, which is a compile-time error; or it depends on input not yet there, and then it stays and the arrow around it names `Fail`.
 - **Shapes are always decided.** Whether a value is an `Int`, a pair or a given case is known at compile time, because every value comes from a literal, a case, or a prelude operation that says what it gives. Only a further condition on a value of known shape, such as small or trimmed, can be left for later.
 
-**Types as maps.** A type is a core term. Each gives back what it accepts and fails otherwise.
+**Types as maps.** A type is a core term. Each gives back what it accepts and fails otherwise. `Int`, `Unit`, `Less` and `IntAdd` are maps of the prelude; `First` and `Second` build the two cases of a sum.
 
-```
-Int                                               a prelude map
+```core-defs
 Small    = n |> Less <| (Int <| n, 10)
 PairOf   = (A, B) |> ((a, b) |> (A <| a, B <| b))
 EitherOf = (A, B) |> { a |> First <| (A <| a), b |> Second <| (B <| b) }
@@ -43,31 +42,41 @@ Tuple    = { z |> Unit, n |> PairOf <| (Int, Tuple <| n) }
 
 A natural number, for reference:
 
-```
-Zero = First <| ()
-Succ = n |> Second <| n
-Nat  = { z |> First <| (Unit <| z), n |> Second <| (Nat <| n) }
-Add  = (a, b) |> { z |> b, n |> Succ <| (Add <| (n, b)) } <| a
+```core-defs
+Zero  = First <| ()
+Succ  = n |> Second <| n
+Two   = Succ <| (Succ <| Zero)
+Three = Succ <| Two
+Nat   = { z |> First <| (Unit <| z), n |> Second <| (Nat <| n) }
+Add   = (a, b) |> { z |> b, n |> Succ <| (Add <| (n, b)) } <| a
 ```
 
-`Nat <| two` runs to two; `Nat <| (Succ <| 7)` fails; `Add <| (two, two)` runs to four; `Add <| (two, input)` runs to `Succ <| (Succ <| input)`.
+`t ⇒ r` says that `t` runs to what `r` runs to. `fails` means it fails. `input` is an input not yet supplied, and `then input = v` supplies `v` to the residual on the line above and runs it again.
+
+```core-runs
+Nat <| Two                   ⇒  Two
+Nat <| (Succ <| 7)           ⇒  fails
+Add <| (Two, Two)            ⇒  Succ <| (Succ <| Two)
+Add <| (Two, input)          ⇒  Succ <| (Succ <| input)
+```
 
 A product of maps works part by part; a sum of maps is a block; an arrow wraps a function so that what goes in and what comes out are both checked; a type computed from a value is a function that gives a map.
 
-| Check | Runs to |
-|---|---|
-| `Small <\| 3` | 3 |
-| `Small <\| 30` | fails |
-| `Small <\| input` | `Less <\| (Int <\| input, 10)` |
-| that residual, with 3 supplied | 3 |
-| that residual, with 30 supplied | fails |
-| `Small <\| ()` | fails |
-| `PairOf <\| (Int, Small)` on `(7, 3)` | `(7, 3)` |
-| `PairOf <\| (Int, Small)` on `(7, 30)` | fails |
-| `(Tuple <\| 3) <\| (1, (2, (3, ())))` | `(1, (2, (3, ())))` |
-| `(Tuple <\| 3) <\| (1, (2, ()))` | fails |
-| `ArrowOf <\| (Int, Small)` around "add 1", on 2 | 3 |
-| `ArrowOf <\| (Int, Small)` around "add 1", on 20 | fails |
+```core-runs
+Small <| 3                                                ⇒  3
+Small <| 30                                               ⇒  fails
+Small <| ()                                               ⇒  fails
+Small <| input                                            ⇒  Less <| (Int <| input, 10)
+  then input = 3                                          ⇒  3
+  then input = 30                                         ⇒  fails
+PairOf <| (Int, Small) <| (7, 3)                          ⇒  (7, 3)
+PairOf <| (Int, Small) <| (7, 30)                         ⇒  fails
+EitherOf <| (Int, Unit) <| (Second <| ())                 ⇒  Second <| ()
+Tuple <| Three <| (1, (2, (3, ())))                       ⇒  (1, (2, (3, ())))
+Tuple <| Three <| (1, (2, ()))                            ⇒  fails
+ArrowOf <| (Int, Small) <| (x |> IntAdd <| (x, 1)) <| 2   ⇒  3
+ArrowOf <| (Int, Small) <| (x |> IntAdd <| (x, 1)) <| 20  ⇒  fails
+```
 
 ### Core
 
