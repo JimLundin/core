@@ -14,8 +14,6 @@ A program is restated downwards (sugar, then elaboration, then effects) until on
 ```
 spec/
   core.md            the specification: the equations and the syntax
-docs/
-  implementation-gaps.md   where the OCaml implementation disagrees with the spec
 lean/                the reference interpreter (Lake package `reference`)
   Calculus.lean      written terms: the six elements, Fail, "otherwise", the prelude maps; substitution
   Interp.lean        one step by the rules; run until nothing more can run; supply an input
@@ -58,4 +56,4 @@ cd lean/model && lake build
 4. result
 ```
 
-The Lean interpreter in `lean/` is the reference: it is small and slow, and it is the one that gets proved. A faster implementation is checked against it on the same core terms.
+The Lean interpreter in `lean/` is the reference: it is small and slow, and it is the one that gets proved. A faster implementation is a later task; it will be checked against this one on the same core terms.
