@@ -43,44 +43,46 @@ theorem step_sound (t : Raw) : ∀ t', t.step = some t' → Red t t' := by
     cases hs : u.step with
     | none => simp [hs] at h
     | some y => simp [hs] at h; subst h; exact Red.inAppArg (ih _ hs)
-  case case11 => rename_i f v _ _ _ hf hv; exact Red.apply hf hv h
+  case case11 =>
+    rename_i f v _ _ _ r hr
+    subst h
+    by_cases hfv : (f.isValue && v.isValue) = true
+    · simp only [hfv, ite_true] at hr
+      simp only [Bool.and_eq_true] at hfv
+      exact Red.apply hfv.1 hfv.2 hr
+    · simp [hfv] at hr
   case case12 =>
-    rename_i f v _ _ _ _ _ ih
-    cases hs : v.step with
-    | none => simp [hs] at h
-    | some y => simp [hs] at h; subst h; exact Red.inAppArg (ih _ hs)
-  case case13 =>
     rename_i f v _ _ hd _ f' hs ih
     subst h
     exact Red.inAppFn (by cases f <;> simp_all [Raw.isDefine]) (ih _ hs)
-  case case14 =>
+  case case13 =>
     rename_i f v _ _ _ _ _ _ ih
     cases hs : v.step with
     | none => simp [hs] at h
     | some y => simp [hs] at h; subst h; exact Red.inAppArg (ih _ hs)
-  case case15 =>
+  case case14 =>
     rename_i b ih
     cases hs : b.step with
     | none => simp [hs] at h
     | some y => simp [hs] at h; subst h; exact Red.inFn (ih _ hs)
-  case case16 =>
+  case case15 =>
     rename_i b ih
     cases hs : b.step with
     | none => simp [hs] at h
     | some y => simp [hs] at h; subst h; exact Red.inFnPair (ih _ hs)
-  case case17 => rename_i f g f' hs ih; subst h; exact Red.inBlockLeft (ih _ hs)
-  case case18 =>
+  case case16 => rename_i f g f' hs ih; subst h; exact Red.inBlockLeft (ih _ hs)
+  case case17 =>
     rename_i f g _ _ ih
     cases hs : g.step with
     | none => simp [hs] at h
     | some y => simp [hs] at h; subst h; exact Red.inBlockRight (ih _ hs)
-  case case19 => rename_i u v _ _ f' hs ih; subst h; exact Red.inPairLeft (ih _ hs)
-  case case20 =>
+  case case18 => rename_i u v _ _ f' hs ih; subst h; exact Red.inPairLeft (ih _ hs)
+  case case19 =>
     rename_i u v _ _ _ _ ih
     cases hs : v.step with
     | none => simp [hs] at h
     | some y => simp [hs] at h; subst h; exact Red.inPairRight (ih _ hs)
-  case case21 => cases h
+  case case20 => cases h
   all_goals
     subst h
     first

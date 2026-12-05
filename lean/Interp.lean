@@ -49,9 +49,9 @@ def Raw.step : Raw → Option Raw
       if u.isValue && u.shapeKnown then some (.app (w.subst 0 (.define v v)) u)
       else u.step.map (.app (.define v w))
   | .app f v =>
-      if f.isValue then
-        if v.isValue then Raw.apply f v else v.step.map (.app f)
-      else
+      match (if f.isValue && v.isValue then Raw.apply f v else none) with
+      | some r => some r
+      | none =>
         match f.step with
         | some f' => some (.app f' v)
         | none => v.step.map (.app f)

@@ -78,6 +78,14 @@ ArrowOf <| (Int, Small) <| (x |> IntAdd <| (x, 1)) <| 2   ⇒  3
 ArrowOf <| (Int, Small) <| (x |> IntAdd <| (x, 1)) <| 20  ⇒  fails
 ```
 
+A function whose argument waits for input is still run inside: what its body can decide without the argument is decided.
+
+```core-runs
+(x |> IntAdd <| (1, 2)) <| (Int <| input)   ⇒  (x |> 3) <| (Int <| input)
+  then input = 5                            ⇒  3
+  then input = ()                           ⇒  fails
+```
+
 ### Core
 
 The core has one way to write each thing. Its equations are running rules only: the left side computes to the right side. An equation that says two spellings mean the same is not core; it marks a spelling the core does not have, and it lives in section 2.
