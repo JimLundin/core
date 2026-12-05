@@ -1,19 +1,15 @@
-# Core: the language as it stands
-
-2026-11-29 · Jim
+# Core: the language
 
 ## 1. The core, by equation
 
-The language is defined by equations, in four layers. Only the first has to be proven sound; the others are restated into it. `≡` means the two sides are the same program.
+The language is defined by equations, in four layers. The other layers are restated into the first. `≡` means the two sides are the same program.
 
 1. **Core.** Slots, the two arrows, products, sums, cases, application, recursion. No effects, no tests, nothing left out.
 2. **Effects, defined in the core.** A row is a sum, and performing, sequencing and handling are functions over it. Failing is an effect, so tests live here too.
 3. **Elaboration.** Fills in what was left out because the rest fixes it.
 4. **Sugar** (section 2). Notation rewritten into the layers above.
 
-A program is restated downwards: sugar away, then elaboration, then effects, and what is left is core. The implementation is an encoding of the core and of the three restatements, and the core is what it is optimized for.
-
-What has to be shown: that the core's equations are consistent, and that each restatement takes a well-typed program to a well-typed core program. The equations of layers 2 to 4 are then definitions or theorems, not axioms.
+A program is restated downwards: sugar away, then elaboration, then effects, and what is left is core. The equations of layers 2 to 4 are definitions over the core, or follow from it; only the core's are taken as given.
 
 ### One track
 
@@ -29,49 +25,12 @@ There is one way a program runs, and compiling is the first part of it.
 4. result
 ```
 
-- **One interpreter.** It runs a term until nothing more can run. There is no checker beside it. Compiling is running with some input missing; what cannot be decided is left in the residual program.
+- **One way to run.** A term is run until nothing more can run. There is no checker beside it. Compiling is running with some input missing; what cannot be decided is left in the residual program.
 - **Any number of times.** A residual program can be run again when more input arrives, and again after that. Running, supplying input and running again gives what supplying the input first and running once gives. With all input present at compile time, the whole program runs away to its result.
 - **A check is an application.** A type is a map that gives back what it accepts. Running a check at compile time has three outcomes: it gives the value back and disappears; it fails, which is a compile-time error; or it depends on input not yet there, and then it stays and the arrow around it names `Fail`.
 - **Shapes are always decided.** Whether a value is an `Int`, a pair or a given case is known at compile time, because every value comes from a literal, a case, or a prelude operation that says what it gives. Only a further condition on a value of known shape, such as small or trimmed, can be left for later.
-- **The typed core is a point on the track, not a second track.** A term in `lean/Core.lean` is a stage-3 program in which every shape check was decided. The theorems there say such a program cannot get stuck and always finishes. A check that was left behind is a run with `Fail`, as in `lean/Effects.lean`.
-- **The Lean interpreter is the reference.** `lean/Interp.lean` runs written core terms by the four rules. It is small and slow and is what gets proved. The OCaml implementation is the fast one, and is to be compared against it on the same core terms.
 
-| Arrow | What has to hold | Status |
-|---|---|---|
-| 1 to 2 | each sugar rule keeps the meaning | proved, `Sugar.lean` |
-| 2 to 3 | running early does not change the final result | checked on examples; not proved |
-| 2 to 3 | when every shape check is decided, the residual is a term of the typed core | not proved |
-| stage 3 | a term of the typed core cannot get stuck and always finishes | proved, `Core.lean` |
-| 3 to 4 | the interpreter gives the value the typed core term means | checked on examples; not proved |
-
-**The reference implementation.** `lean/`, built with `lake build`, no comments. It stands alone and is what the OCaml implementation is to be compared against.
-
-| File | Lines | Holds |
-|---|---|---|
-| `Calculus.lean` | 46 | written terms: the six elements, `Fail`, "otherwise", and five prelude maps; substitution |
-| `Interp.lean` | 79 | one step by the rules; run until nothing more can run; supply an input |
-| `Rules.lean` | 57 | theorems that the interpreter obeys the equations |
-| `Tests.lean` | 115 | programs and what they run to |
-
-A function applied outside what it accepts fails; nothing gets stuck. The only reason a term stops running is that it waits for input. A definition that uses its own name is one form, as D says.
-
-| Equation | Theorem in `Rules.lean` |
-|---|---|
-| D | `D`: a definition steps to its body with the definition for its name |
-| S | `S`, `S_pair`: a function applied to a value steps to its body with the value for the name |
-| B | `B_first`, `B_second` |
-| E | `E`, by way of `lift_subst` |
-| F1 | `F1_fail`, `F1_value` |
-| a check | `check_int`, `check_int_fails` |
-
-**Running early.** `Staging.lean`, 73 lines, is the start of the proof that running before all input is there does not change the result. It has two parts, and the first is done.
-
-- Proved: each rule gives the same term whether an input is supplied before the rule is used or after. `supply_S` and `supply_D` state it for S and D; B needs no argument. Underneath is `subst_subst_closed`: supplying a value and filling a slot can be done in either order.
-- Not proved: that when several steps are possible, the order in which they are taken does not matter. With that, the two parts give the whole statement: run, supply, run again equals supply, then run.
-
-**How the model connects.** `lean/model/` holds the earlier proofs: the typed core, the two type laws, effects and sugar. They are about meanings given directly in Lean, and they are not about this interpreter. Today the two are linked by nothing but agreement on examples. The model stays for two reasons: its theorems (E1 to E6, H1 to H3, the list laws) are the statements to prove next about the interpreter, and it is the only place where "a program whose shape checks are all decided always finishes" is proved. Each part of it can go once its theorems are stated on the interpreter.
-
-**Types as maps.** `lean/Tests.lean` defines types as written core terms and runs them. Each gives back what it accepts and fails otherwise.
+**Types as maps.** A type is a core term. Each gives back what it accepts and fails otherwise.
 
 ```
 Int                                               a prelude map
@@ -93,43 +52,22 @@ Add  = (a, b) |> { z |> b, n |> Succ <| (Add <| (n, b)) } <| a
 
 `Nat <| two` runs to two; `Nat <| (Succ <| 7)` fails; `Add <| (two, two)` runs to four; `Add <| (two, input)` runs to `Succ <| (Succ <| input)`.
 
-A product of maps works part by part; a sum of maps is a block; an arrow wraps a function so that what goes in and what comes out are both checked; a type computed from a value is a function that gives a map. Checked by running:
+A product of maps works part by part; a sum of maps is a block; an arrow wraps a function so that what goes in and what comes out are both checked; a type computed from a value is a function that gives a map.
 
 | Check | Runs to |
 |---|---|
-| `Small <\| 3` | *(lost in the doc)* |
-| `Small <\| 30` | *(lost in the doc)* |
-| `Small <\| input` | *(lost in the doc)* |
+| `Small <\| 3` | 3 |
+| `Small <\| 30` | fails |
+| `Small <\| input` | `Less <\| (Int <\| input, 10)` |
 | that residual, with 3 supplied | 3 |
 | that residual, with 30 supplied | fails |
-| `(Tuple <\| 3) <\| …` | *(lost in the doc)* |
-| `(Tuple <\| 3) <\| …` | *(lost in the doc)* |
-| `ArrowOf <\| (Int, Small)` around "add 1", on 2 and on 20 | *(lost in the doc)* |
-
-Not yet in the interpreter: requests other than `Fail`, an input that carries its shape, and a check that a definition uses its own name only on smaller parts.
-
-**In Lean.** `lean/Core.lean` states the core and was checked by Lean 4.36.0 on 4 December 2026 with no errors. Each type is given a meaning as a Lean type and each term as a Lean value, so an equation is the theorem that both sides mean the same value.
-
-- The typed model is in the folder model/ under `lean/`, built with `lake build` under Lean 4.36.0, last checked on 5 December 2026. It has no comments; what each theorem states is this table.
-- `Core.lean`, 242 lines, 16 theorems: the grammar and the core's rules. Taking a built value of a recursive sum apart, which B needs on such a value, is the term form `out` with the theorem `out_sup`.
-- `Laws.lean`, 88 lines: the two type laws as pairs of core functions that undo each other.
-- `Examples.lean`, 145 lines: programs written in the core that Lean accepts. A list and `Sum` over it; `Tagged`; `Same`; `Tuple` computed from a number, with a 2-tuple and a 3-tuple accepted; a function of a record that holds a type.
-
-| Spec | Theorem in `Core.lean` | Axioms |
-|---|---|---|
-| S | `S` | none |
-| D, no self-reference | `D`, and with S: `S_D`, `S_D_pair` | none |
-| D, with self-reference, on a built value | `D_rec`; for a type, `D_rec_type` | none |
-| D has exactly one solution under R1 | `D_rec_unique`; for a type, `D_rec_type_unique` | function extensionality |
-| B | `B_first`, `B_second` | none |
-| E | `E` | none |
-| Filling a type slot | `fill_type` | none |
-| A type by cases, at a case | `cases_first` | none |
-| Consistency | `consistent` | none |
-| `Type` is not in `Type` | by construction: a type expression meaning `Type` cannot be stated |  |
-
-- Readings the code takes. A product of several columns is a pair whose second part is the rest. A recursive sum is given by its columns and, for each choice of columns, the places where it mentions itself. A record that holds a type is a type slot followed by value slots. A definition that refers to itself is written as its step: what it gives for the columns of a built value and for its own results on the smaller parts.
-- Not in Lean: that a written definition which uses its own name only on smaller parts can always be put in that step form. That is the checker's job and belongs to elaboration. Also not in Lean: S with literal substitution, and layers 2 to 4.
+| `Small <\| ()` | fails |
+| `PairOf <\| (Int, Small)` on `(7, 3)` | `(7, 3)` |
+| `PairOf <\| (Int, Small)` on `(7, 30)` | fails |
+| `(Tuple <\| 3) <\| (1, (2, (3, ())))` | `(1, (2, (3, ())))` |
+| `(Tuple <\| 3) <\| (1, (2, ()))` | fails |
+| `ArrowOf <\| (Int, Small)` around "add 1", on 2 | 3 |
+| `ArrowOf <\| (Int, Small)` around "add 1", on 20 | fails |
 
 ### Core
 
@@ -154,7 +92,7 @@ The colon's two uses are not core, and they are separate things:
 - `x: T` tells the checker what a slot holds. It is an annotation, and belongs to elaboration.
 - `A: x` names a case instead of counting to it. It is another spelling, and belongs to sugar.
 
-with types, and definitions that may refer to themselves. A product has no items or several, never one. A function takes one value, which may be a product. A case is built by applying its name: `Num <| 7`.
+A product has no items or several, never one. A function takes one value, which may be a product. A case is built by applying its name: `Num <| 7`.
 
 **Running rules**
 
@@ -176,8 +114,6 @@ E   x |> f <| x             ≡  f
 S is "the two arrows meet": an open slot filled on the spot is a definition. But `=` is more than the meeting. In `(x |> body) <| v` the name is visible in `body` only; in `x = v |> body` it is visible in `v` as well. That is self-reference, and it cannot be written with the arrows alone in a way that finishes. D is therefore a fixed-point equation, and R1 below is what gives it exactly one solution. Other languages mark this with a word such as `rec`; here it is what `=` means.
 
 B chooses and D substitutes; every application of a written function is S and then D. E says a function is nothing more than what it does when applied.
-
-In `lean/Core.lean` the theorems `C1` and `C2` are S followed by D without self-reference, `C3` is B, `C4` is E, and `fold` with `R1` is D with self-reference.
 
 **Every step finishes**
 
@@ -263,32 +199,19 @@ H2  h <E| Op[u, k]          ≡  h <| Op[u, w |> h <E| k[w]]   Op in E
 H3  h <E| Op[u, k]          ≡  Op[u, w |> h <E| k[w]]        Op not in E
 ```
 
-E5 and E6 say that a chain of steps has one meaning: ending with "and give that back" changes nothing, and steps may be grouped either way. They were found while proving the layer; without them `a |> b |> c` could be read two ways. They are the only two that need induction on the run. The others are one use of D and B.
+E5 and E6 say that a chain of steps has one meaning: ending with "and give that back" changes nothing, and steps may be grouped either way. Without them `a |> b |> c` could be read two ways.
 
 There are two slots and each arrow fills its own. `|>` leaves a value open and `<|` fills it; `|E>` leaves the answers to E open and `<E|` fills them. M2 is the central equation with a row: filling the value leaves the row open. H3 passes on a request the handler does not answer, with the handler still inside `k`. So a row cancels: for `c: () |E, F> B`, `h <E| c` is `() |F> C`. M1 follows from H1, since a run with no requests is finished.
 
-K1 keeps the shape of a case fixed, columns and then `k`, so that the sum in E3 is well-founded: it is the form a proof assistant accepts as an inductive type.
+K1 keeps the shape of a case fixed, columns and then `k`, so that the sum in E3 is well-founded: it is the form of an inductive type.
 
 The sum in E3 is read with R2: between two requests a run is finite, and the chain of requests may be endless. A run is a tree of requests whose depth is not bounded, with a finite piece of core program at every node.
 
-**In Lean.** `lean/Effects.lean`, 172 lines, built on `Core.lean`. A run is the core's recursive sum with columns "a result, or a request" and one smaller part for each reply.
+E1: performing is the request with nothing left to do. E2: a step after a request moves into its `k`. Together they give `x = Op[u] |> rest ≡ Op[u, x |> rest]`. E3 is what a row means: T(B) = B + F(T(B)), finished or a request. E4 is E3 with an empty sum, since `{x} ≡ x`. `(n: Nat) |Ask> Nat`, the type of `Ask` used as a function, follows from E1 and E3.
 
-| Spec | In `Effects.lean` | Axioms |
-|---|---|---|
-| K1, E3 | `Run`, and `runTy` as a core type expression |  |
-| E1 | `Run.E1` | none |
-| E2 | `Run.E2`; on a finished run, `Run.D_done` | none |
-| E4, M1 | `Run.E4_out_done`, `Run.E4_done_out`: a run with no requests and its result convert both ways | function extensionality, one direction |
-| M2 | S of the core, since `\|E>` is `\|>` into a run |  |
-| H1 | `Run.H1` | none |
-| H2 | `Run.H2`; with a rest of the row, `Run.H2_in` | none |
-| H3 | `Run.H3` | none |
-| F1 | `Run.orElse`, with `Run.F1_holds` and `Run.F1_fails` | none |
-| E5, E6 | `Run.bind_done`, `Run.bind_assoc` | function extensionality |
+A computation is a sum: finished, or a request carrying the rest. So a handler is a function out of a sum, and it is written as one: arms in braces. `<|` picks an arm once; `<E|` picks an arm at every step.
 
-Finishing, asking and handling are also given as core terms, `doneT`, `askT` and `handleT`, whose meanings are the functions the theorems are about. So they are defined in the core, not beside it. Sequencing is handling with "ask again" for every request.
-
-Not in Lean: runs that never end (R2), T1, and sequencing as a core term of its own.
+A step that asks is a `=` whose value the handler supplies. The type of such a computation is T(B) = B + F(T(B)): finished, or a request carrying the rest.
 
 **Tests**
 
@@ -330,19 +253,7 @@ I4  E  in a header          ≡  E: Effect         when E stands inside an arrow
 
 A generic is a stage of its own, a function of a type that gives a function of values. I1 says a stage that the later ones fix is applied for you. `Same[A = Int, 1]` writes that stage by name. In `(A: Type, x: A) |> x` the type is an item of a pair and is always written.
 
-**In Lean.** Nothing yet. On the one track, elaboration is part of the step from the written program to the core term: a colon becomes an application of a map, and what was left out is found by running. It will be stated against the reference interpreter.
-
 `(A: Type, x: A)` is a dependent product: once `x` is given, `A` has one possible value. The core has every slot written; these four say when the writing may be dropped, and inference is the relation from what is written to the core. A slot that nothing fixes must be written, and leaving it out is a compile-time error.
-
-E1: performing is the request with nothing left to do. E2: a step after a request moves into its `k`. Together they give `x = Op[u] |> rest ≡ Op[u, x |> rest]`. E3 is what a row means: T(B) = B + F(T(B)), finished or a request. E4 is E3 with an empty sum, since `{x} ≡ x`. `(n: Nat) |Ask> Nat`, the type of `Ask` used as a function, follows from E1 and E3.
-
-A computation is a sum: finished, or a request carrying the rest. So a handler is a function out of a sum, and it is written as one: arms in braces. `<|` picks an arm once; `<E|` picks an arm at every step. Both sides of the two handler equations were run against each other, with a handler that resumes once and one that resumes twice, and agree.
-
-(A + B) → C ≅ (A → C) × (B → C) relates two types. It is not an equation between programs: `(f, g)` is a pair of functions, and no equation applies a pair to a case.
-
-A step that asks is a `=` whose value the handler supplies. The type of such a computation is T(B) = B + F(T(B)): finished, or a request carrying the rest.
-
-The implementation is held to these. Where it falls short, that is a defect, listed in section 11, and not a question.
 
 ## 2. The sugar, by equation
 
@@ -445,27 +356,6 @@ A: (x) |E> p    in a block   ≡  the row E, for that arm, added to the one arou
 F: (T) = v                  ≡  F = v, checked against T
 a file                      ≡  the product of its definitions
 ```
-
-Both sides of the list, text, operator, case and arm equations were run against each other and give the same results.
-
-**In Lean.** `lean/Sugar.lean`, 100 lines, built on `Effects.lean`. The sugar equations are of three kinds, and only the third asks for proof.
-
-- Spelling only: `(x)`, `{x}`, brackets, a newline for a comma, `A: x` for `A: (x)`. Both sides are the same term, so these belong to the parser and Lean has nothing to say about them.
-- Already rules of the core or of effects: `x <| v ≡ x = v` is S; `F = { arms } ≡ F = e |> { arms } <| e` is E; `{ A } |> { B }` is F1.
-- Definitions with something to check:
-
-| Sugar | In `Sugar.lean` | Axioms |
-|---|---|---|
-| `[]`, `[a, b]`, `[a, ...xs]` | `lit`, with `lit_nil`, `lit_cons` | none |
-| `[...xs, ...ys] ≡ Append[xs, ys]` | `append`, with `append_nil`, `append_cons`, and `append_lit`: joining two written lists is the written list of both | none |
-| `[] \|> p`, `[x, ...rest] \|> p` | *(lost in the doc)* | |
-| `0 \|> p ≡ n \|> (n == 0) \|> p` | *(lost in the doc)* | |
-| `A: (x) = A[u] \|> p ≡ x = u \|> p`, and failing on another case | *(lost in the doc)* | |
-| arms tried in order are a block | `arms_in_order` | function extensionality |
-| `{ A: (x), B: (y) } \|> body` | `same_body` | |
-| `Op[u] \|> rest ≡ _ = Op[u] \|> rest` | *(lost in the doc)* | |
-
-Not in Lean: operators and text templates, which only name prelude functions; a named case or column as a name for a position; and the nested-case equation, which is `matchFirst` inside `matchFirst`.
 
 What is left when all of this is expanded is the core of section 1: atoms, `=`, the two arrows with their effects, the two brackets, application, cases and `==`.
 
@@ -585,6 +475,17 @@ Map: ((A: Type, E: Effect, B: Type)
 
 Calls to operations are written bare. Products evaluate left to right, which fixes where a computation pauses.
 
+**Handlers that carry state.** Handlers that carry state need no new equation. By E3 a computation is a sum, so a handler with state is a recursive function over that sum with one more column:
+
+```
+Counting = {
+  (next, Fresh: (k: ((Int) |Fresh, E> R))) |> Counting[next + 1, () |Fresh, E> k[next]]
+  (_, v: R) |> v
+}
+```
+
+`h <E| c` is the special case with no extra column, where the function passed along is always `h` itself.
+
 ## 7. Tests
 
 The language has no Booleans. A test holds or fails.
@@ -618,7 +519,7 @@ A file is a module: a product of definitions, `Name = value`. Its leading names 
 (Prelude, Ex) |> { (Kindly[3], Next[4]) }
 ```
 
-Every example in this document was checked and run. `Run` on `Sub[Add[Num[7], Var["abc"]], Num[2]]` gives 8.
+`Run` on `Sub[Add[Num[7], Var["abc"]], Num[2]]` gives 8.
 
 ## 10. Principles
 
@@ -629,40 +530,3 @@ Every example in this document was checked and run. `Run` on `Sub[Add[Num[7], Va
 - **A signature describes; it never changes what a body means.**
 
 - **No compatibility with earlier syntax, under any circumstances.** When a form changes, the old one stops being read. Nothing is kept to ease a transition.
-
-## 11. Where the implementation falls short
-
-The equations decide these, and each is a defect until it is fixed. Found on 4 December 2026 by running both sides of the equations:
-
-- **Filling with a product is not applying.** `f <| (u, v) ≡ f[u, v]` does not hold: `Plus <| (1, 2)` and `Plus[(1, 2)]` are refused with "expected Int, got (Int, Int)", while `Plus[1, 2]` gives 3. The implementation counts arguments; the equations say a function takes one product. For the same reason a `k` that waits for `()` is called `k[]`.
-- **A handler cannot be filled once.** H1 holds for a block written in place, but a named handler is refused after `<|`, and named handlers are inlined where they are used.
-- **"Otherwise" on a handler.** `{ A } |> { B }` is not accepted before `<E|`.
-- **An effect is not yet a type.** The declaration is read for its operations only. `Ask[Nat]`, the sum E3 speaks of, cannot be written as a type, and `X` is not checked beyond its place in `k`.
-- **A request's `k` written in place.** In `Ask[One, w |> x = f[w] |> g[x]]` the `=` is read as naming a column. Naming the function first works.
-
-- **I3 and I4 are not implemented.** A generic's `: Type` or `: Effect` must be written, and so must `: Effect` on a declaration.
-- **Stages are merged.** A header in stages is treated as one product, so `AddTo <| 1` alone is refused, and `(A: Type, x: A) |> x` without a signature is refused too.
-- **M2 with the row written.** `Next <Ask| { x = One |Ask> Ask[x] }` is refused: the arm's row is counted on the definition although the handler answers it. With `|>` in its place both sides give 2.
-
-- **F1 is not what runs.** A failure in an arm's result goes outward today and only a failure before the last arrow tries the next arm: with `Small = (n: Int) |Fail> (n < 10) |> n`, `{ n |Fail> (n > 0) |> Small[n] } |> { n |> 0 }` on 50 fails, where F1 gives 0.
-
-- **R1 and R2 are not checked.** Any definition may refer to itself. `Indent` in `json.core` counts an `Int` down and never ends on a negative number.
-
-Run on 4 December 2026, both sides agreeing: E1 (also with `k` by name), E2 under a handler that resumes once and one that resumes twice, E3 on a finished run and on a request, and H1 and H2 against a handler written by hand as a recursive function over the sum.
-
-Fixed in the last round: `Bool` is gone from the prelude, `nat.core`, the examples and the toolchain's tests (`Try` gives a test's result as a `Maybe`, and data that had two states has a named sum); the formatter refuses a case written with brackets; a performed step is a step as an item of a product too; and a named product is taken apart as it is declared, `Todo: (text, state) = old`.
-
-One item was not a defect: a signature's column names are not visible in its arms, because a signature describes and a header binds.
-
-## 12. Open questions
-
-None is left. The last one, handlers that carry state, needs no new equation. By E3 a computation is a sum, so a handler with state is a recursive function over that sum with one more column:
-
-```
-Counting = {
-  (next, Fresh: (k: ((Int) |Fresh, E> R))) |> Counting[next + 1, () |Fresh, E> k[next]]
-  (_, v: R) |> v
-}
-```
-
-`h <E| c` is the special case with no extra column, where the function passed along is always `h` itself.

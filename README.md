@@ -13,27 +13,29 @@ A program is restated downwards (sugar, then elaboration, then effects) until on
 
 ```
 spec/
-  core.md            the specification: "Core: the language as it stands"
+  core.md            the specification: the equations and the syntax
+docs/
+  implementation-gaps.md   where the OCaml implementation disagrees with the spec
 lean/                the reference interpreter (Lake package `reference`)
-  Calculus.lean      written terms: the six elements, Fail, "otherwise", five prelude maps; substitution
+  Calculus.lean      written terms: the six elements, Fail, "otherwise", the prelude maps; substitution
   Interp.lean        one step by the rules; run until nothing more can run; supply an input
   Rules.lean         theorems that the interpreter obeys the equations (D, S, B, E, F1, checks)
   Staging.lean       running early does not change the result (supply_S, supply_D, subst_subst_closed)
   Reduce.lean        the rules as a relation; every interpreter step is one of them
   Tests.lean         programs and what they run to; types as maps
   model/             the typed model (Lake package `model`)
-    Core.lean        the grammar and the core's rules, 16 theorems
+    Core.lean        the grammar and the core's rules
     Laws.lean        the two type laws as pairs of core functions that undo each other
     Examples.lean    programs written in the core that Lean accepts
     Effects.lean     runs, E1–E6, H1–H3, F1
     Sugar.lean       lists, patterns, arms, and the other sugar that needs proof
 ```
 
-The tables in `spec/core.md` map each equation to the theorem that proves it.
+The READMEs in `lean/` and `lean/model/` map each equation to the theorem that proves it.
 
 ## Building
 
-Both Lean packages use Lean 4.36.0 (`lean-toolchain`).
+Each Lean package pins its Lean version in `lean-toolchain`.
 
 ```
 cd lean && lake build
