@@ -78,4 +78,4 @@ The sugar equations are of three kinds, and only the third asks for proof.
 | `{ A: (x), B: (y) } \|> body` | `same_body` |
 | `Op[u] \|> rest ≡ _ = Op[u] \|> rest` | `andThen`, with `andThen_done` |
 
-Not stated here: operators and text templates, which only name prelude functions; a named case or column as a name for a position; and the nested-case equation, which is `matchFirst` inside `matchFirst`.
+Not stated here: operators and text templates, which only name prelude functions; an arm that answers an operation without naming `k`, which is the arm with `k` applied to its answer; a named case or column as a name for a position; and the nested-case equation, which is `matchFirst` inside `matchFirst`.

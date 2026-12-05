@@ -416,7 +416,10 @@ The comparisons fail or give back their left side. `Not` holds exactly when its 
 Op[u] |> rest               ≡  _ = Op[u] |> rest
 A: (x) |E> p    in a block   ≡  the row E, for that arm, added to the one around it
 |Set> where Set: Type = { P, Q }   ≡  |P, Q>
+Op: u |> a      Op an operation  ≡  (Op: u, k) |> k[a]
 ```
+
+An arm that names an operation without `k` answers it, and the rest of the run goes on at once with the answer. An arm that does anything else with the rest names `k`: it drops it, keeps it for later, or resumes it with more state.
 
 **Definitions**
 
@@ -504,7 +507,7 @@ Every arrow is the same kind of thing, on a definition, on an arm or on a functi
 Lookup: Effect = { Lookup: (name: Text) |> Int }
 Minus = (x: Int, y: Int) |Fail> (x >= y) |> x - y
 Env = {
-  (Lookup: name, k) |> k[TextLength[name]]
+  Lookup: name |> TextLength[name]
   v: Int |> v
 }
 Run = (e: Expr) |Fail> Env <Lookup| Eval[e]
@@ -531,7 +534,7 @@ Steps = {
 }
 ```
 
-`h <E| c` runs `c` under `h`, which answers `E`. Handling is deep: `k` resumes the rest of `c` under the same handler. `Run` answers `Lookup`, so only `Fail` is left on its arrow.
+`h <E| c` runs `c` under `h`, which answers `E`. `Env` answers `Lookup` and goes on, so its arm leaves `k` out; `Steps` keeps the rest of the run, so it names `k`. Handling is deep: `k` resumes the rest of `c` under the same handler. `Run` answers `Lookup`, so only `Fail` is left on its arrow.
 
 An effect generic has the kind `Effect`. A pure function fits wherever an effectful one is expected, so `Map` is written once and there is no function colouring:
 
