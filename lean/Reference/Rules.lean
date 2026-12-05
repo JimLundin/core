@@ -22,12 +22,6 @@ theorem step_app_block_second (f g u : Raw) (hu : u.isValue = true) :
     (Raw.app (.block f g) (.app .second u)).step = some (.app g u) := by
   simp [Raw.step, Raw.isValue, Raw.apply, hu]
 
-theorem step_orElse_fail (b : Raw) : (Raw.orElse .fail b).step = some b := rfl
-
-theorem step_orElse_of_isValue (a b : Raw) (ha : a.isValue = true) :
-    (Raw.orElse a b).step = some a := by
-  cases a <;> simp_all [Raw.step, Raw.isValue]
-
 theorem check_int (n : Int) : (Raw.app .int (.lit n)).step = some (.lit n) := rfl
 
 theorem check_int_fails : (Raw.app .int .unit).step = some .fail := rfl
@@ -57,7 +51,6 @@ theorem lift_subst (t : Raw) : ∀ (c : Nat) (s : Raw), (t.lift c).subst c s = t
   | app f v ihf ihv => intro c s; simp [Raw.lift, Raw.subst, ihf, ihv]
   | pair u v ihu ihv => intro c s; simp [Raw.lift, Raw.subst, ihu, ihv]
   | define v b ihv ihb => intro c s; simp [Raw.lift, Raw.subst, ihv, ihb]
-  | orElse a b iha ihb => intro c s; simp [Raw.lift, Raw.subst, iha, ihb]
   | _ => intro c s; simp [Raw.lift, Raw.subst]
 
 theorem step_app_eta (f v : Raw) (hv : v.isValue = true) :

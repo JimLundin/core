@@ -52,7 +52,6 @@ def Raw.top : Raw → Raw
   | .fnPair _ => .fnPair .unit
   | .block _ _ => .block .unit .unit
   | .define _ _ => .define .unit .unit
-  | .orElse _ _ => .orElse .unit .unit
   | .name _ => .name 0
   | .lit _ => .lit 0
   | .input _ _ => .lit 0
@@ -65,7 +64,6 @@ def Raw.hd : Raw → Raw
   | .fnPair _ => .fnPair .unit
   | .block _ _ => .block .unit .unit
   | .define _ _ => .define .unit .unit
-  | .orElse _ _ => .orElse .unit .unit
   | .name _ => .name 0
   | .lit _ => .lit 0
   | .input _ _ => .lit 0
@@ -144,14 +142,20 @@ theorem apply_catch {f v f' v' : Raw}
   case h_11.name => exact h4 _ rfl
   case h_12.define => exact h5 _ _ rfl
 
+def Raw.isCase : Raw → Bool
+  | .first => true
+  | .second => true
+  | _ => false
+
 def Raw.isConst : Raw → Bool
   | .lit _ => true
   | .fail => true
   | .pair u v => u.isConst && v.isConst
+  | .app f v => f.isCase && v.isConst
   | _ => false
 
 theorem ints_const (o : Op) (a b : Int) : (o.ints a b).isConst = true := by
-  cases o <;> simp only [Op.ints] <;> (try split) <;> rfl
+  cases o <;> simp only [Op.ints, Op.sorted] <;> (try split) <;> rfl
 
 
 theorem eval_const {o : Op} {w : View} {r : Raw} (h : o.eval w = some r) : r.isConst = true := by
@@ -161,9 +165,11 @@ theorem eval_const {o : Op} {w : View} {r : Raw} (h : o.eval w = some r) : r.isC
 
 theorem const_lift {r : Raw} (h : r.isConst = true) (c : Nat) : r.lift c = r := by
   induction r <;> simp_all [Raw.isConst, Raw.lift]
+  case app f _ _ _ => cases f <;> simp_all [Raw.isCase, Raw.lift]
 
 theorem const_subst {r : Raw} (h : r.isConst = true) (j : Nat) (s : Raw) : r.subst j s = r := by
   induction r <;> simp_all [Raw.isConst, Raw.subst]
+  case app f _ _ _ => cases f <;> simp_all [Raw.isCase, Raw.subst]
 
 theorem val_lift (t : Raw) (c : Nat) : (t.lift c).val = t.val := by
   cases t
@@ -290,15 +296,12 @@ inductive Par : Raw → Raw → Prop where
   | pair {u u' v v' : Raw} : Par u u' → Par v v' → Par (.pair u v) (.pair u' v')
   | app {f f' v v' : Raw} : Par f f' → Par v v' → Par (.app f v) (.app f' v')
   | define {v v' b b' : Raw} : Par v v' → Par b b' → Par (.define v b) (.define v' b')
-  | orElse {a a' b b' : Raw} : Par a a' → Par b b' → Par (.orElse a b) (.orElse a' b')
   | apply {f f' v v' r : Raw} : f.isValue = true → v.isValue = true → Par f f' → Par v v' →
       Raw.apply f' v' = some r → Par (.app f v) r
   | failFn {v : Raw} : Par (.app .fail v) .fail
   | failArg {f : Raw} : Par (.app f .fail) .fail
   | failLeft {v : Raw} : Par (.pair .fail v) .fail
   | failRight {u : Raw} : Par (.pair u .fail) .fail
-  | otherwise {b b' : Raw} : Par b b' → Par (.orElse .fail b) b'
-  | settled {a a' b : Raw} : a.isValue = true → Par a a' → Par (.orElse a b) a'
   | unfold {v v' b b' : Raw} : v.isValue = true → Par v v' → Par b b' →
       Par (.define v b) (b'.subst 0 (.define v' v'))
 
@@ -316,7 +319,6 @@ theorem par_refl (t : Raw) : Par t t := by
   | second => exact .second
   | define v b ihv ihb => exact .define ihv ihb
   | fail => exact .fail
-  | orElse a b iha ihb => exact .orElse iha ihb
   | lit n => exact .lit n
   | int => exact .int
   | unitMap => exact .unitMap
@@ -361,9 +363,6 @@ theorem par_value {t t' : Raw} (h : Par t t') : t.isValue = true → t'.isValue 
   | failArg => intro hv; have := (isValue_app hv).2; simp [Raw.isValue] at this
   | failLeft => intro hv; simp [Raw.isValue] at hv
   | failRight => intro hv; simp [Raw.isValue] at hv
-  | otherwise => intro hv; simp [Raw.isValue] at hv
-  | settled => intro hv; simp [Raw.isValue] at hv
-  | orElse => intro hv; simp [Raw.isValue] at hv
   | _ => intro hv; simp_all [Raw.isValue]
 
 theorem par_lift {t t' : Raw} (h : Par t t') : ∀ c, Par (t.lift c) (t'.lift c) := by
@@ -375,7 +374,6 @@ theorem par_lift {t t' : Raw} (h : Par t t') : ∀ c, Par (t.lift c) (t'.lift c)
   | pair _ _ ihu ihv => intro c; exact .pair (ihu _) (ihv _)
   | app _ _ ihf ihv => intro c; exact .app (ihf _) (ihv _)
   | define _ _ ihv ihb => intro c; exact .define (ihv _) (ihb _)
-  | orElse _ _ iha ihb => intro c; exact .orElse (iha _) (ihb _)
   | apply hf hv _ _ ha ihf ihv =>
       intro c
       exact .apply (by rw [isValue_lift]; exact hf) (by rw [isValue_lift]; exact hv)
@@ -384,8 +382,6 @@ theorem par_lift {t t' : Raw} (h : Par t t') : ∀ c, Par (t.lift c) (t'.lift c)
   | failArg => intro c; exact .failArg
   | failLeft => intro c; exact .failLeft
   | failRight => intro c; exact .failRight
-  | otherwise _ ih => intro c; exact .otherwise (ih c)
-  | settled ha _ ih => intro c; exact .settled (by rw [isValue_lift]; exact ha) (ih c)
   | unfold hv _ _ ihv ihb =>
       intro c
       rw [lift_subst_hi _ 0 c _ (Nat.zero_le _)]
@@ -415,7 +411,6 @@ theorem par_subst {t t' : Raw} (h : Par t t') : ∀ j s s', s.isValue = true →
       intro j s s' hs hp
       have hs0 : (s.lift 0).isValue = true := by rw [isValue_lift]; exact hs
       exact .define (ihv _ _ _ hs0 (par_lift hp 0)) (ihb _ _ _ hs0 (par_lift hp 0))
-  | orElse _ _ iha ihb => intro j s s' hs hp; exact .orElse (iha j s s' hs hp) (ihb j s s' hs hp)
   | apply hf hv pf pv ha ihf ihv =>
       intro j s s' hs hp
       exact .apply (isValue_subst _ _ _ hf hs) (isValue_subst _ _ _ hv hs)
@@ -425,9 +420,6 @@ theorem par_subst {t t' : Raw} (h : Par t t') : ∀ j s s', s.isValue = true →
   | failArg => intro j s s' hs hp; exact .failArg
   | failLeft => intro j s s' hs hp; exact .failLeft
   | failRight => intro j s s' hs hp; exact .failRight
-  | otherwise _ ih => intro j s s' hs hp; exact .otherwise (ih j s s' hs hp)
-  | settled ha _ ih =>
-      intro j s s' hs hp; exact .settled (isValue_subst _ _ _ ha hs) (ih j s s' hs hp)
   | unfold hv _ _ ihv ihb =>
       intro j s s' hs hp
       have hs0 : (s.lift 0).isValue = true := by rw [isValue_lift]; exact hs
@@ -478,7 +470,7 @@ theorem par_val {t t' : Raw} (h : Par t t') (hv : t.isValue = true) (hw : t.wait
       · cases par_second hf; simp [Raw.apply] at ha
   | unfold => simp [Raw.waits] at hw
   | failArg => have := (isValue_app hv).2; simp [Raw.isValue] at this
-  | _ => first | rfl | simp [Raw.isValue] at hv
+  | _ => rfl
 
 theorem par_view {t t' : Raw} (h : Par t t') (hv : t.isValue = true) (hw : t.waits = false) :
     t'.view = t.view := by
@@ -550,7 +542,6 @@ def Raw.dev : Raw → Raw
       else if f.isValue && v.isValue then (Raw.apply f.dev v.dev).getD (.app f.dev v.dev)
       else .app f.dev v.dev
   | .define v b => if v.isValue then b.dev.subst 0 (.define v.dev v.dev) else .define v.dev b.dev
-  | .orElse a b => if a = .fail then b.dev else if a.isValue then a.dev else .orElse a.dev b.dev
   | t => t
 
 theorem value_ne_fail {t : Raw} (h : t.isValue = true) : t ≠ .fail := by
@@ -588,13 +579,6 @@ theorem par_dev {t t' : Raw} (h : Par t t') : Par t' t.dev := by
       split
       · rename_i hv; exact .unfold (par_value pv hv) ihv ihb
       · exact .define ihv ihb
-  | @orElse a a' b b' pa pb iha ihb =>
-      simp only [Raw.dev]
-      split
-      · rename_i hc; subst hc; cases par_fail pa; exact .otherwise ihb
-      · split
-        · rename_i hv; exact .settled (par_value pa hv) iha
-        · exact .orElse iha ihb
   | @apply f f' v v' r hf hv pf pv ha ihf ihv =>
       obtain ⟨r', ha', pr⟩ := par_apply (par_value pf hf) (par_value pv hv) ihf ihv ha
       simp [Raw.dev, value_ne_fail hf, value_ne_fail hv, hf, hv, ha', pr]
@@ -602,8 +586,6 @@ theorem par_dev {t t' : Raw} (h : Par t t') : Par t' t.dev := by
   | failArg => simp [Raw.dev]; exact .fail
   | failLeft => simp [Raw.dev]; exact .fail
   | failRight => simp [Raw.dev]; exact .fail
-  | otherwise _ ih => simpa [Raw.dev] using ih
-  | settled ha _ ih => simpa [Raw.dev, value_ne_fail ha, ha] using ih
   | @unfold v v' b b' hv pv pb ihv ihb =>
       simp only [Raw.dev, hv, ite_true]
       exact par_subst ihb 0 _ _ (by simp [Raw.isValue, par_value pv hv]) (.define ihv ihv)
@@ -642,9 +624,6 @@ theorem par_reds {t t' : Raw} (h : Par t t') : Reds t t' := by
   | define _ _ ihv ihb =>
       exact (Reds.map (Raw.define · _) Red.inDefineValue ihv).trans
         (Reds.map (Raw.define _) Red.inDefineBody ihb)
-  | orElse _ _ iha ihb =>
-      exact (Reds.map (Raw.orElse · _) Red.inOrElseLeft iha).trans
-        (Reds.map (Raw.orElse _) Red.inOrElseRight ihb)
   | apply hf hv pf pv ha ihf ihv =>
       exact ((Reds.map (Raw.app · _) Red.inAppFn ihf).trans
         (Reds.map (Raw.app _) Red.inAppArg ihv)).trans
@@ -653,8 +632,6 @@ theorem par_reds {t t' : Raw} (h : Par t t') : Reds t t' := by
   | failArg => exact .single .failArg
   | failLeft => exact .single .failLeft
   | failRight => exact .single .failRight
-  | otherwise _ ih => exact .step .otherwise ih
-  | settled ha _ ih => exact .step (.settled ha) ih
   | unfold hv pv _ ihv ihb =>
       exact ((Reds.map (Raw.define · _) Red.inDefineValue ihv).trans
         (Reds.map (Raw.define _) Red.inDefineBody ihb)).trans
@@ -668,8 +645,6 @@ theorem red_par {t t' : Raw} (h : Red t t') : Par t t' := by
   | failArg => exact .failArg
   | failLeft => exact .failLeft
   | failRight => exact .failRight
-  | otherwise => exact .otherwise (par_refl _)
-  | settled ha => exact .settled ha (par_refl _)
   | unfold hv => exact .unfold hv (par_refl _) (par_refl _)
   | inFn _ ih => exact .fn ih
   | inFnPair _ ih => exact .fnPair ih
@@ -677,8 +652,6 @@ theorem red_par {t t' : Raw} (h : Red t t') : Par t t' := by
   | inBlockRight _ ih => exact .block (par_refl _) ih
   | inPairLeft _ ih => exact .pair ih (par_refl _)
   | inPairRight _ ih => exact .pair (par_refl _) ih
-  | inOrElseLeft _ ih => exact .orElse ih (par_refl _)
-  | inOrElseRight _ ih => exact .orElse (par_refl _) ih
   | inAppFn _ ih => exact .app ih (par_refl _)
   | inAppArg _ ih => exact .app (par_refl _) ih
   | inDefineValue _ ih => exact .define ih (par_refl _)

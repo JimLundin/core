@@ -16,7 +16,6 @@ theorem fill_lift (n : Int) (i : Nat) (t : Raw) :
   | app f v ihf ihv => intro c; simp [Raw.lift, Raw.fill, ihf, ihv]
   | pair u v ihu ihv => intro c; simp [Raw.lift, Raw.fill, ihu, ihv]
   | define v b ihv ihb => intro c; simp [Raw.lift, Raw.fill, ihv, ihb]
-  | orElse a b iha ihb => intro c; simp [Raw.lift, Raw.fill, iha, ihb]
   | name m => intro c; by_cases h : m < c <;> simp [Raw.lift, Raw.fill, h]
   | _ => intro c; rfl
 
@@ -30,7 +29,6 @@ theorem fill_subst (n : Int) (i : Nat) (t : Raw) :
   | app f v ihf ihv => intro j u; simp [Raw.subst, Raw.fill, ihf, ihv]
   | pair p q ihp ihq => intro j u; simp [Raw.subst, Raw.fill, ihp, ihq]
   | define v b ihv ihb => intro j u; simp [Raw.subst, Raw.fill, ihv, ihb, fill_lift]
-  | orElse a b iha ihb => intro j u; simp [Raw.subst, Raw.fill, iha, ihb]
   | name m =>
       intro j u
       by_cases h1 : m = j <;> by_cases h2 : m > j <;> simp [Raw.subst, Raw.fill, h1, h2]
@@ -69,6 +67,7 @@ theorem hd_fill (n : Int) (i : Nat) (t : Raw) : (t.fill i (.lit n)).hd = t.hd :=
 
 theorem const_fill {r : Raw} (h : r.isConst = true) (i : Nat) (s : Raw) : r.fill i s = r := by
   induction r <;> simp_all [Raw.isConst, Raw.fill]
+  case app f _ _ _ => cases f <;> simp_all [Raw.isCase, Raw.fill]
 
 theorem val_fill (n : Int) (i : Nat) (t : Raw) :
     (t.fill i (.lit n)).val = t.val ∨ (t.val = .input ∧ (t.fill i (.lit n)).val = .int n) := by
@@ -123,7 +122,6 @@ theorem par_fill (n : Int) (i : Nat) {t t' : Raw} (h : Par t t') :
   | pair _ _ ihu ihv => exact .pair ihu ihv
   | app _ _ ihf ihv => exact .app ihf ihv
   | define _ _ ihv ihb => exact .define ihv ihb
-  | orElse _ _ iha ihb => exact .orElse iha ihb
   | apply hf hv _ _ ha ihf ihv =>
       exact .apply (by rw [isValue_fill]; exact hf) (by rw [isValue_fill]; exact hv) ihf ihv
         (apply_fill n i _ _ _ ha)
@@ -131,8 +129,6 @@ theorem par_fill (n : Int) (i : Nat) {t t' : Raw} (h : Par t t') :
   | failArg => exact .failArg
   | failLeft => exact .failLeft
   | failRight => exact .failRight
-  | otherwise _ ih => exact .otherwise ih
-  | settled ha _ ih => exact .settled (by rw [isValue_fill]; exact ha) ih
   | unfold hv _ _ ihv ihb =>
       rw [fill_subst]
       exact .unfold (by rw [isValue_fill]; exact hv) ihv ihb

@@ -9,7 +9,6 @@ def Raw.isValue : Raw → Bool
   | .app _ _ => false
   | .define v b => v.isValue && b.isValue
   | .fail => false
-  | .orElse _ _ => false
   | _ => true
 
 def Raw.waits : Raw → Bool
@@ -45,16 +44,19 @@ def Raw.view : Raw → View
   | .pair u v => .two u.val v.val
   | t => .one t.val
 
+def Op.sorted (holds : Bool) (a b : Int) : Raw :=
+  .app (if holds then .first else .second) (.pair (.lit a) (.lit b))
+
 def Op.ints : Op → Int → Int → Raw
   | .intAdd, a, b => .lit (a + b)
   | .intSub, a, b => .lit (a - b)
   | .intMul, a, b => .lit (a * b)
-  | .less, a, b => if a < b then .pair (.lit a) (.lit b) else .fail
-  | .greater, a, b => if a > b then .pair (.lit a) (.lit b) else .fail
-  | .atMost, a, b => if a ≤ b then .pair (.lit a) (.lit b) else .fail
-  | .atLeast, a, b => if a ≥ b then .pair (.lit a) (.lit b) else .fail
-  | .equal, a, b => if a = b then .pair (.lit a) (.lit b) else .fail
-  | .differ, a, b => if a = b then .fail else .pair (.lit a) (.lit b)
+  | .less, a, b => Op.sorted (decide (a < b)) a b
+  | .greater, a, b => Op.sorted (decide (a > b)) a b
+  | .atMost, a, b => Op.sorted (decide (a ≤ b)) a b
+  | .atLeast, a, b => Op.sorted (decide (a ≥ b)) a b
+  | .equal, a, b => Op.sorted (decide (a = b)) a b
+  | .differ, a, b => Op.sorted (!decide (a = b)) a b
 
 def Op.eval : Op → View → Option Raw
   | o, .two (.int a) (.int b) => some (o.ints a b)
@@ -85,8 +87,6 @@ def Raw.step : Raw → Option Raw
   | .app _ .fail => some .fail
   | .pair .fail _ => some .fail
   | .pair _ .fail => some .fail
-  | .orElse .fail b => some b
-  | .orElse a b => if a.isValue then some a else a.step.map (fun a' ↦ .orElse a' b)
   | .define v b =>
       if v.isValue then some (b.subst 0 (.define v v))
       else

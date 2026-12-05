@@ -9,8 +9,6 @@ inductive Red : Raw → Raw → Prop where
   | failArg {f : Raw} : Red (.app f .fail) .fail
   | failLeft {v : Raw} : Red (.pair .fail v) .fail
   | failRight {u : Raw} : Red (.pair u .fail) .fail
-  | otherwise {b : Raw} : Red (.orElse .fail b) b
-  | settled {a b : Raw} : a.isValue = true → Red (.orElse a b) a
   | unfold {v b : Raw} : v.isValue = true → Red (.define v b) (b.subst 0 (.define v v))
   | inFn {b b' : Raw} : Red b b' → Red (.fn b) (.fn b')
   | inFnPair {b b' : Raw} : Red b b' → Red (.fnPair b) (.fnPair b')
@@ -18,8 +16,6 @@ inductive Red : Raw → Raw → Prop where
   | inBlockRight {f g g' : Raw} : Red g g' → Red (.block f g) (.block f g')
   | inPairLeft {u u' v : Raw} : Red u u' → Red (.pair u v) (.pair u' v)
   | inPairRight {u v v' : Raw} : Red v v' → Red (.pair u v) (.pair u v')
-  | inOrElseLeft {a a' b : Raw} : Red a a' → Red (.orElse a b) (.orElse a' b)
-  | inOrElseRight {a b b' : Raw} : Red b b' → Red (.orElse a b) (.orElse a b')
   | inAppFn {f f' v : Raw} : Red f f' → Red (.app f v) (.app f' v)
   | inAppArg {f v v' : Raw} : Red v v' → Red (.app f v) (.app f v')
   | inDefineValue {v v' b : Raw} : Red v v' → Red (.define v b) (.define v' b)
@@ -29,16 +25,14 @@ theorem step_sound (t : Raw) : ∀ t', t.step = some t' → Red t t' := by
   fun_induction Raw.step t <;> intro t' h
   all_goals (try simp only [Option.some.injEq] at h)
   all_goals (try simp only [Option.map_eq_some_iff] at h)
-  case case6 => rename_i hv; subst h; exact Red.settled hv
-  case case7 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inOrElseLeft (ih _ hy)
-  case case8 => rename_i hv; subst h; exact Red.unfold hv
-  case case9 => rename_i hs ih; subst h; exact Red.inDefineValue (ih _ hs)
-  case case10 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inDefineBody (ih _ hy)
-  case case11 =>
+  case case5 => rename_i hv; subst h; exact Red.unfold hv
+  case case6 => rename_i hs ih; subst h; exact Red.inDefineValue (ih _ hs)
+  case case7 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inDefineBody (ih _ hy)
+  case case8 =>
     rename_i hv; subst h; simp only [Bool.and_eq_true] at hv
     exact Red.inAppFn (Red.unfold hv.1.1)
-  case case12 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inAppArg (ih _ hy)
-  case case13 =>
+  case case9 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inAppArg (ih _ hy)
+  case case10 =>
     rename_i f v _ _ _ r hr
     subst h
     by_cases hfv : (f.isValue && v.isValue) = true
@@ -46,19 +40,18 @@ theorem step_sound (t : Raw) : ∀ t', t.step = some t' → Red t t' := by
       simp only [Bool.and_eq_true] at hfv
       exact Red.apply hfv.1 hfv.2 hr
     · simp [hfv] at hr
-  case case14 => rename_i hs ih; subst h; exact Red.inAppFn (ih _ hs)
-  case case15 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inAppArg (ih _ hy)
-  case case16 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inFn (ih _ hy)
-  case case17 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inFnPair (ih _ hy)
-  case case18 => rename_i hs ih; subst h; exact Red.inBlockLeft (ih _ hs)
-  case case19 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inBlockRight (ih _ hy)
-  case case20 => rename_i hs ih; subst h; exact Red.inPairLeft (ih _ hs)
-  case case21 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inPairRight (ih _ hy)
-  case case22 => cases h
+  case case11 => rename_i hs ih; subst h; exact Red.inAppFn (ih _ hs)
+  case case12 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inAppArg (ih _ hy)
+  case case13 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inFn (ih _ hy)
+  case case14 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inFnPair (ih _ hy)
+  case case15 => rename_i hs ih; subst h; exact Red.inBlockLeft (ih _ hs)
+  case case16 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inBlockRight (ih _ hy)
+  case case17 => rename_i hs ih; subst h; exact Red.inPairLeft (ih _ hs)
+  case case18 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inPairRight (ih _ hy)
+  case case19 => cases h
   all_goals
     subst h
     first
       | exact Red.failFn | exact Red.failArg | exact Red.failLeft | exact Red.failRight
-      | exact Red.otherwise
 
 end Core

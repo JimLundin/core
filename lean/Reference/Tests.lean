@@ -58,8 +58,11 @@ example : (((Raw.app sum (cons (.input .int 0) oneTwoThreeList)).run 400).supply
 example : ((Raw.app sum (cons (.input .int 0) oneTwoThreeList)).supply (.lit 10)).run 400 =
     .lit 16 := by decide
 
+def holds : Raw := .block (.fn (.name 0)) .noArms
+
 def small : Raw :=
-  .fn (.app (.fnPair (.name 1)) (.app (.op .less) (.pair (.app .int (.name 0)) (.lit 10))))
+  .fn (.app (.fnPair (.name 1))
+    (.app holds (.app (.op .less) (.pair (.app .int (.name 0)) (.lit 10)))))
 
 def pairOf (a b : Raw) : Raw :=
   .fnPair (.pair (.app ((a.lift 0).lift 0) (.name 1)) (.app ((b.lift 0).lift 0) (.name 0)))
@@ -85,7 +88,8 @@ example : (Raw.app small (.lit 3)).run 20 = .lit 3 := by decide
 example : (Raw.app small (.lit 30)).run 20 = .fail := by decide
 
 example : (Raw.app small (.input .int 0)).run 20 =
-    .app (.fnPair (.name 1)) (.app (.op .less) (.pair (.input .int 0) (.lit 10))) := by decide
+    .app (.fnPair (.name 1)) (.app holds (.app (.op .less) (.pair (.input .int 0) (.lit 10)))) := by
+  decide
 
 example : (((Raw.app small (.input .int 0)).run 20).supply (.lit 3)).run 20 = .lit 3 := by decide
 
@@ -115,8 +119,6 @@ example : (Raw.app (.app tuple three) oneTwoThree).run 400 = oneTwoThree := by d
 
 example : (Raw.app (.app tuple three) oneTwo).run 400 = .fail := by decide
 
-example : (Raw.orElse (.app small (.lit 30)) (.lit 0)).run 20 = .lit 0 := by decide
-
 def addTen : Raw :=
   .block (.fn (.name 0)) (.fnPair (.app (.name 0) (.app (.op .intAdd) (.pair (.name 1) (.lit 10)))))
 
@@ -127,13 +129,13 @@ def askTwice : Raw :=
 
 example : (Raw.app Effects.handle (.pair addTen askTwice)).run 400 = .lit 23 := by decide
 
-example : (Raw.app Effects.handle
-    (.pair (Effects.otherwise (.lit 0)) (Effects.reify (.app small (.lit 30))))).run 400 =
+example : (Raw.app Effects.handle (.pair (Effects.otherwise (.lit 0))
+    (.app Effects.test (.app (.op .less) (.pair (.lit 2) (.lit 1)))))).run 400 =
     .lit 0 := by decide
 
-example : (Raw.app Effects.handle
-    (.pair (Effects.otherwise (.lit 0)) (Effects.reify (.app small (.lit 3))))).run 400 =
-    .lit 3 := by decide
+example : (Raw.app Effects.handle (.pair (Effects.otherwise (.lit 0))
+    (.app Effects.test (.app (.op .less) (.pair (.lit 1) (.lit 2)))))).run 400 =
+    .pair (.lit 1) (.lit 2) := by decide
 
 example : natBody.onSmallerParts = true := by decide
 
@@ -179,28 +181,31 @@ example : (Raw.fnPair (.app (.name 2) (.pair (.name 0) (.name 1)))).onSmallerPar
   decide
 
 def triangleBody : Raw :=
-  .fn (.orElse
-    (.app (.fnPair (.app (.op .intAdd) (.pair (.name 1)
-      (.app (.name 3) (.app (.op .intSub) (.pair (.name 1) (.lit 1)))))))
-      (.app (.op .greater) (.pair (.name 0) (.lit 0))))
-    (.lit 0))
+  .fn (.app
+    (.block
+      (.fnPair (.app (.op .intAdd) (.pair (.name 1)
+        (.app (.name 3) (.app (.op .intSub) (.pair (.name 1) (.lit 1)))))))
+      (.fn (.lit 0)))
+    (.app (.op .greater) (.pair (.name 0) (.lit 0))))
 
 example : triangleBody.onSmallerParts = true := by decide
 
 example : (Raw.app (.define triangleBody triangleBody) (.lit 4)).run 400 = .lit 10 := by decide
 
 def untestedBody : Raw :=
-  .fn (.orElse
-    (.app (.fnPair (.app (.op .intAdd) (.pair (.name 1)
-      (.app (.name 3) (.app (.op .intSub) (.pair (.name 2) (.lit 1)))))))
-      (.app (.op .greater) (.pair (.name 0) (.lit 0))))
-    (.lit 0))
+  .fn (.app
+    (.block
+      (.fnPair (.app (.op .intAdd) (.pair (.name 1)
+        (.app (.name 3) (.app (.op .intSub) (.pair (.name 2) (.lit 1)))))))
+      (.fn (.lit 0)))
+    (.app (.op .greater) (.pair (.name 0) (.lit 0))))
 
 example : untestedBody.onSmallerParts = false := by decide
 
 def leftDownBody : Raw :=
   .fn (.app (.name 1) (.app (.op .intSub)
-    (.pair (.app (.fnPair (.name 1)) (.app (.op .greater) (.pair (.name 0) (.lit 0)))) (.lit 1))))
+    (.pair (.app (.fnPair (.name 1)) (.app holds (.app (.op .greater) (.pair (.name 0) (.lit 0)))))
+      (.lit 1))))
 
 example : leftDownBody.onSmallerParts = true := by decide
 
@@ -208,22 +213,25 @@ example : (Raw.app (.define leftDownBody leftDownBody) (.lit 3)).run 400 = .fail
 
 def leftUpBody : Raw :=
   .fn (.app (.name 1) (.app (.op .intAdd)
-    (.pair (.app (.fnPair (.name 1)) (.app (.op .greater) (.pair (.name 0) (.lit 0)))) (.lit 1))))
+    (.pair (.app (.fnPair (.name 1)) (.app holds (.app (.op .greater) (.pair (.name 0) (.lit 0)))))
+      (.lit 1))))
 
 example : leftUpBody.onSmallerParts = false := by decide
 
 def upToBody : Raw :=
   .fn (.app (.name 1) (.app (.op .intAdd)
-    (.pair (.app (.fnPair (.name 1)) (.app (.op .less) (.pair (.name 0) (.lit 10)))) (.lit 1))))
+    (.pair (.app (.fnPair (.name 1)) (.app holds (.app (.op .less) (.pair (.name 0) (.lit 10)))))
+      (.lit 1))))
 
 example : upToBody.onSmallerParts = true := by decide
 
 def rangeBody (keep : Bool) : Raw :=
-  .fnPair (.orElse
-    (.app (.fnPair (.app (.name 4) (.pair (.app (.op .intSub) (.pair (.name 1) (.lit 1)))
-      (if keep then .name 0 else .app (.op .intSub) (.pair (.name 0) (.lit 1))))))
-      (.app (.op .greater) (.pair (.name 1) (.name 0))))
-    (.lit 0))
+  .fnPair (.app
+    (.block
+      (.fnPair (.app (.name 4) (.pair (.app (.op .intSub) (.pair (.name 1) (.lit 1)))
+        (if keep then .name 0 else .app (.op .intSub) (.pair (.name 0) (.lit 1))))))
+      (.fn (.lit 0)))
+    (.app (.op .greater) (.pair (.name 1) (.name 0))))
 
 example : (rangeBody true).onSmallerParts = true := by decide
 
@@ -231,6 +239,16 @@ example : (rangeBody false).onSmallerParts = false := by decide
 
 example : (Raw.app (.define (rangeBody true) (rangeBody true)) (.pair (.lit 5) (.lit 2))).run 400 =
     .lit 0 := by decide
+
+def upUntilBody : Raw :=
+  .fn (.app
+    (.block (.fn (.lit 0))
+      (.fnPair (.app (.name 3) (.app (.op .intAdd) (.pair (.name 1) (.lit 1))))))
+    (.app (.op .atLeast) (.pair (.name 0) (.lit 10))))
+
+example : upUntilBody.onSmallerParts = true := by decide
+
+example : (Raw.app (.define upUntilBody upUntilBody) (.lit 7)).run 400 = .lit 0 := by decide
 
 def ackBody (inner : Raw) : Raw :=
   .fnPair (.app

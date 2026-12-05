@@ -29,7 +29,6 @@ inductive Raw where
   | second : Raw
   | define : Raw → Raw → Raw
   | fail : Raw
-  | orElse : Raw → Raw → Raw
   | lit : Int → Raw
   | int : Raw
   | unitMap : Raw
@@ -45,7 +44,6 @@ def Raw.lift (c : Nat) : Raw → Raw
   | .app f v => .app (f.lift c) (v.lift c)
   | .pair u v => .pair (u.lift c) (v.lift c)
   | .define v b => .define (v.lift (c + 1)) (b.lift (c + 1))
-  | .orElse a b => .orElse (a.lift c) (b.lift c)
   | t => t
 
 def Raw.subst : Raw → Nat → Raw → Raw
@@ -56,7 +54,6 @@ def Raw.subst : Raw → Nat → Raw → Raw
   | .app f v, j, s => .app (f.subst j s) (v.subst j s)
   | .pair u v, j, s => .pair (u.subst j s) (v.subst j s)
   | .define v b, j, s => .define (v.subst (j + 1) (s.lift 0)) (b.subst (j + 1) (s.lift 0))
-  | .orElse a b, j, s => .orElse (a.subst j s) (b.subst j s)
   | t, _, _ => t
 
 def Raw.fill : Raw → Nat → Raw → Raw
@@ -67,7 +64,6 @@ def Raw.fill : Raw → Nat → Raw → Raw
   | .app f v, i, s => .app (f.fill i s) (v.fill i s)
   | .pair u v, i, s => .pair (u.fill i s) (v.fill i s)
   | .define v b, i, s => .define (v.fill i s) (b.fill i s)
-  | .orElse a b, i, s => .orElse (a.fill i s) (b.fill i s)
   | t, _, _ => t
 
 def Atom.fits : Atom → Raw → Bool

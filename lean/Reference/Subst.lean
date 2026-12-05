@@ -17,7 +17,6 @@ theorem lift_lift (t : Raw) : ∀ (c d : Nat), c ≤ d →
   | pair u v ihu ihv => intro c d h; simp [Raw.lift, ihu c d h, ihv c d h]
   | define v b ihv ihb =>
       intro c d h; simp [Raw.lift, ihv (c + 1) (d + 1) (by omega), ihb (c + 1) (d + 1) (by omega)]
-  | orElse a b iha ihb => intro c d h; simp [Raw.lift, iha c d h, ihb c d h]
   | _ => intro c d h; simp [Raw.lift]
 
 theorem lift_subst_self (t : Raw) : ∀ (c : Nat) (s : Raw), (t.lift c).subst c s = t := by
@@ -33,7 +32,6 @@ theorem lift_subst_self (t : Raw) : ∀ (c : Nat) (s : Raw), (t.lift c).subst c 
   | app f v ihf ihv => intro c s; simp [Raw.lift, Raw.subst, ihf, ihv]
   | pair u v ihu ihv => intro c s; simp [Raw.lift, Raw.subst, ihu, ihv]
   | define v b ihv ihb => intro c s; simp [Raw.lift, Raw.subst, ihv, ihb]
-  | orElse a b iha ihb => intro c s; simp [Raw.lift, Raw.subst, iha, ihb]
   | _ => intro c s; simp [Raw.lift, Raw.subst]
 
 theorem lift_subst_lo (t : Raw) : ∀ (c j : Nat) (s : Raw), c ≤ j →
@@ -63,7 +61,6 @@ theorem lift_subst_lo (t : Raw) : ∀ (c j : Nat) (s : Raw), c ≤ j →
       intro c j s h
       simp [Raw.lift, Raw.subst, ← ihv (c + 1) (j + 1) (s.lift 0) (by omega),
         ← ihb (c + 1) (j + 1) (s.lift 0) (by omega), lift_lift s 0 c (by omega)]
-  | orElse a b iha ihb => intro c j s h; simp [Raw.lift, Raw.subst, iha c j s h, ihb c j s h]
   | _ => intro c j s h; simp [Raw.lift, Raw.subst]
 
 theorem lift_subst_hi (t : Raw) : ∀ (j c : Nat) (s : Raw), j ≤ c →
@@ -93,7 +90,6 @@ theorem lift_subst_hi (t : Raw) : ∀ (j c : Nat) (s : Raw), j ≤ c →
       intro j c s h
       simp [Raw.lift, Raw.subst, ihv (j + 1) (c + 1) (s.lift 0) (by omega),
         ihb (j + 1) (c + 1) (s.lift 0) (by omega), lift_lift s 0 c (by omega)]
-  | orElse a b iha ihb => intro j c s h; simp [Raw.lift, Raw.subst, iha j c s h, ihb j c s h]
   | _ => intro j c s h; simp [Raw.lift, Raw.subst]
 
 theorem subst_subst (t : Raw) : ∀ (k j : Nat) (v s : Raw), k ≤ j →
@@ -124,7 +120,6 @@ theorem subst_subst (t : Raw) : ∀ (k j : Nat) (v s : Raw), k ≤ j →
       simp [Raw.subst, ihu (k + 1) (j + 1) (v.lift 0) (s.lift 0) (by omega),
         ihb (k + 1) (j + 1) (v.lift 0) (s.lift 0) (by omega),
         lift_lift s 0 k (by omega), lift_subst_lo v 0 j s (by omega)]
-  | orElse a b iha ihb => intro k j v s h; simp [Raw.subst, iha k j v s h, ihb k j v s h]
   | _ => intro k j v s h; simp [Raw.subst]
 
 end Core

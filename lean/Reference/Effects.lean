@@ -158,7 +158,6 @@ theorem lift_subst_name (t : Raw) : ∀ c, (t.lift (c + 1)).subst c (.name c) = 
   | app f v ihf ihv => intro c; simp [Raw.lift, Raw.subst, ihf, ihv]
   | pair u v ihu ihv => intro c; simp [Raw.lift, Raw.subst, ihu, ihv]
   | define v b ihv ihb => intro c; simp [Raw.lift, Raw.subst, ihv (c + 1), ihb (c + 1)]
-  | orElse a b iha ihb => intro c; simp [Raw.lift, Raw.subst, iha, ihb]
   | _ => intro c; simp [Raw.lift, Raw.subst]
 
 theorem resume (b : Raw) : Red (.app ((Raw.fn b).lift 0) (.name 0)) b := by
@@ -342,35 +341,42 @@ theorem sequence_assoc {c : Raw} (h : IsRun c) : ∀ f g, f.isValue = true → g
         rw [e]
         exact h2
 
-def reify (a : Raw) : Raw := .orElse (.app .first a) (.app .second (.pair .unit finish))
+def test : Raw := .block (.fn (.app finish (.name 0))) (.fn (.app perform .unit))
 
 theorem handle_arg (h : Raw) {a a' : Raw} (r : Reds a a') :
     Reds (.app handle (.pair h a)) (.app handle (.pair h a')) :=
   Reds.map (fun x ↦ .app handle (.pair h x)) (fun r ↦ .inAppArg (.inPairRight r)) r
 
-theorem orElse_handle_otherwise_value (a b v : Raw) (r : Reds a v) (hv : v.isValue = true) :
-    Reds (.orElse a b) v ∧ Reds (.app handle (.pair (otherwise b) (reify a))) v := by
-  constructor
-  · exact (Reds.map (fun x ↦ .orElse x b) .inOrElseLeft r).trans (.single (.settled hv))
-  · have r1 : Reds (reify a) (.app .first v) :=
-      (Reds.map (fun x ↦ .orElse (.app .first x) _) (fun r ↦ .inOrElseLeft (.inAppArg r)) r).trans
-        (.single (.settled (by simp [Raw.isValue, hv])))
-    refine (handle_arg _ r1).trans ((handle_finished _ v rfl hv).trans ?_)
-    refine .step (.apply rfl (by simp [Raw.isValue, hv]) rfl) ?_
-    exact .step (.apply rfl hv rfl) (by simp [Raw.subst]; exact .refl _)
+theorem test_holds (u : Raw) (hu : u.isValue = true) :
+    Reds (.app test (.app .first u)) (.app .first u) := by
+  refine .step (.apply rfl (by simp [Raw.isValue, hu]) rfl) ?_
+  refine .step (.apply rfl hu rfl) ?_
+  simp only [Raw.subst, finish]
+  refine .step (.apply rfl hu rfl) ?_
+  simp [Raw.subst]
+  exact .refl _
 
-theorem orElse_handle_otherwise_fail (a b : Raw) (r : Reds a .fail) :
-    Reds (.orElse a b) b ∧ Reds (.app handle (.pair (otherwise b) (reify a))) b := by
-  constructor
-  · exact (Reds.map (fun x ↦ .orElse x b) .inOrElseLeft r).trans (.single .otherwise)
-  · have r1 : Reds (reify a) (.app .second (.pair .unit finish)) :=
-      (Reds.map (fun x ↦ .orElse (.app .first x) _) (fun r ↦ .inOrElseLeft (.inAppArg r)) r).trans
-        (.step (.inOrElseLeft .failArg) (.single .otherwise))
-    refine (handle_arg _ r1).trans ((handle_request _ .unit finish rfl rfl rfl).trans ?_)
-    refine .step (.apply rfl (by simp [Raw.isValue]) rfl) ?_
-    refine .step (.apply rfl (by simp [Raw.isValue]) rfl) ?_
-    simp [lift_subst]
-    exact .refl _
+theorem test_fails (u : Raw) (hu : u.isValue = true) :
+    Reds (.app test (.app .second u)) (.app .second (.pair .unit finish)) := by
+  refine .step (.apply rfl (by simp [Raw.isValue, hu]) rfl) ?_
+  refine .step (.apply rfl hu rfl) ?_
+  simp only [Raw.subst, perform, finish]
+  exact .single (red_perform .unit rfl)
+
+theorem otherwise_test_holds (b u : Raw) (hu : u.isValue = true) :
+    Reds (.app handle (.pair (otherwise b) (.app test (.app .first u)))) u := by
+  refine (handle_arg _ (test_holds u hu)).trans ((handle_finished _ u rfl hu).trans ?_)
+  refine .step (.apply rfl (by simp [Raw.isValue, hu]) rfl) ?_
+  exact .step (.apply rfl hu rfl) (by simp [Raw.subst]; exact .refl _)
+
+theorem otherwise_test_fails (b u : Raw) (hu : u.isValue = true) :
+    Reds (.app handle (.pair (otherwise b) (.app test (.app .second u)))) b := by
+  refine (handle_arg _ (test_fails u hu)).trans
+    ((handle_request _ .unit finish rfl rfl rfl).trans ?_)
+  refine .step (.apply rfl (by simp [Raw.isValue]) rfl) ?_
+  refine .step (.apply rfl (by simp [Raw.isValue]) rfl) ?_
+  simp [lift_subst]
+  exact .refl _
 
 end Effects
 

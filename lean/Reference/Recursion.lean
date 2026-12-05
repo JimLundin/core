@@ -49,25 +49,35 @@ def Slot.below : Slot → Slot
   | .bounded p _ _ => .part p
   | .free => .free
 
+def Slot.none3 : Slot × Slot × Slot := (.free, .free, .free)
+
 def Slot.within (lo hi : Option Bound) : Slot → Slot
   | .arg p => .bounded p lo hi
   | .bounded p lo' hi' => .bounded p (lo.or lo') (hi.or hi')
   | _ => .free
 
-def Slot.none3 : Slot × Slot × Slot := (.free, .free, .free)
 
 def Measure.places : Measure → List Place
   | .parts p => [p]
   | .down p q => p :: q.toList
   | .up p q => p :: q.toList
 
-def Op.bounds : Op → Option (Bool × Bool)
-  | .greater => some (true, false)
-  | .atLeast => some (true, false)
-  | .less => some (false, true)
-  | .atMost => some (false, true)
-  | .equal => some (true, true)
-  | _ => none
+abbrev Info := Slot × Slot × Slot
+
+def Slot.info (s : Slot) : Info := (s, s.split)
+
+def Op.bounds : Op → Bool → Option (Bool × Bool)
+  | .greater, true => some (true, false)
+  | .greater, false => some (false, true)
+  | .atLeast, true => some (true, false)
+  | .atLeast, false => some (false, true)
+  | .less, true => some (false, true)
+  | .less, false => some (true, false)
+  | .atMost, true => some (false, true)
+  | .atMost, false => some (true, false)
+  | .equal, true => some (true, true)
+  | .differ, false => some (true, true)
+  | _, _ => none
 
 def Raw.mentions (c : Nat) : Raw → Bool
   | .name n => n == c
@@ -77,7 +87,6 @@ def Raw.mentions (c : Nat) : Raw → Bool
   | .app f v => f.mentions c || v.mentions c
   | .pair u v => u.mentions c || v.mentions c
   | .define v b => v.mentions (c + 1) || b.mentions (c + 1)
-  | .orElse a b => a.mentions c || b.mentions c
   | _ => false
 
 def Raw.uses (lo hi : Nat) : Raw → Bool
@@ -88,35 +97,34 @@ def Raw.uses (lo hi : Nat) : Raw → Bool
   | .app f v => f.uses lo hi || v.uses lo hi
   | .pair u v => u.uses lo hi || v.uses lo hi
   | .define v b => v.uses (lo + 1) (hi + 1) || b.uses (lo + 1) (hi + 1)
-  | .orElse a b => a.uses lo hi || b.uses lo hi
   | _ => false
 
 def Raw.boundBy (self : Nat) (y : Raw) (s : Slot) : Option Bound :=
   if y.uses 0 self then s.place?.map .place else some .fixed
 
-def Raw.slots (self : Nat) (env : List Slot) : Raw → Slot × Slot × Slot
-  | .name i =>
-    let s := env.getD i .free
-    (s, s.split)
+def Raw.compared (self : Nat) (o : Op) (l r : Raw) (sl sr : Slot) (holds : Bool) : Info :=
+  match o.bounds holds with
+  | some (low, high) =>
+    let bl := l.boundBy self sl
+    let br := r.boundBy self sr
+    (.free, sl.within (if low then br else none) (if high then br else none),
+      sr.within (if high then bl else none) (if low then bl else none))
+  | none => Slot.none3
+
+def Raw.slots (self : Nat) (env : List Info) : Raw → Info
+  | .name i => env.getD i Slot.none3
   | .pair u v => (.free, (u.slots self env).1, (v.slots self env).1)
-  | .app (.op o) (.pair l r) =>
-    match o.bounds with
-    | some (low, high) =>
-      let sl := (l.slots self env).1
-      let sr := (r.slots self env).1
-      let bl := l.boundBy self sl
-      let br := r.boundBy self sr
-      (.free, sl.within (if low then br else none) (if high then br else none),
-        sr.within (if high then bl else none) (if low then bl else none))
-    | none => Slot.none3
   | .app .int t => t.slots self env
-  | .app (.fn b) c => b.slots (self + 1) ((c.slots self env).1 :: env)
+  | .app (.fn b) c => b.slots (self + 1) (c.slots self env :: env)
   | .app (.fnPair b) c =>
     let s := c.slots self env
-    b.slots (self + 2) (s.2.2 :: s.2.1 :: env)
+    b.slots (self + 2) (s.2.2.info :: s.2.1.info :: env)
+  | .app (.block (.fn b) .noArms) (.app (.op o) (.pair l r)) =>
+    let s := Raw.compared self o l r (l.slots self env).1 (r.slots self env).1 true
+    b.slots (self + 1) (s :: env)
   | _ => Slot.none3
 
-def Raw.keeps (self : Nat) (env : List Slot) (here : Place) : Place → Raw → Bool
+def Raw.keeps (self : Nat) (env : List Info) (here : Place) : Place → Raw → Bool
   | .first :: r, .pair u v =>
     ((Raw.pair u v).slots self env).1.place? == some here ||
       u.keeps self env (here ++ [.first]) r
@@ -147,7 +155,7 @@ def Bound.measure (keep : Place → Bool) (make : Option Place → Measure) :
   | some (.place q) => if keep q then [make (some q)] else []
   | none => []
 
-def Raw.measuresAt (self : Nat) (env : List Slot) (keep : Place → Bool) (p : Place) (t : Raw) :
+def Raw.measuresAt (self : Nat) (env : List Info) (keep : Place → Bool) (p : Place) (t : Raw) :
     List Measure :=
   let parts :=
     match (t.slots self env).1 with
@@ -166,7 +174,7 @@ def Raw.measuresAt (self : Nat) (env : List Slot) (keep : Place → Bool) (p : P
     | none => []
   parts ++ steps
 
-def Raw.call (self : Nat) (env : List Slot) (a : Raw) : Call :=
+def Raw.call (self : Nat) (env : List Info) (a : Raw) : Call :=
   let keep := fun p ↦ a.keeps self env [] p
   { measures := a.places.flatMap fun p ↦
       match a.at p with
@@ -179,16 +187,22 @@ def Raw.isWaiting : Raw → Bool
   | .fnPair _ => true
   | _ => false
 
-def Raw.selfCalls (self : Nat) (env : List Slot) (bind : Slot × Slot × Slot) : Raw → List Call
+def Raw.selfCalls (self : Nat) (env : List Info) (bind : Info) : Raw → List Call
   | .name i => if i = self then [Call.bare] else []
-  | .fn b => b.selfCalls (self + 1) (bind.1 :: env) Slot.none3
-  | .fnPair b => b.selfCalls (self + 2) (bind.2.2 :: bind.2.1 :: env) Slot.none3
+  | .fn b => b.selfCalls (self + 1) (bind :: env) Slot.none3
+  | .fnPair b => b.selfCalls (self + 2) (bind.2.2.info :: bind.2.1.info :: env) Slot.none3
   | .block f g => f.selfCalls self env bind ++ g.selfCalls self env bind
   | .app .second (.pair o k) =>
     if k.isWaiting then o.selfCalls self env Slot.none3
     else o.selfCalls self env Slot.none3 ++ k.selfCalls self env Slot.none3
   | .app (.name i) a =>
     (if i = self then [a.call self env] else []) ++ a.selfCalls self env Slot.none3
+  | .app (.block f g) (.app (.op o) (.pair l r)) =>
+    let sl := (l.slots self env).1
+    let sr := (r.slots self env).1
+    f.selfCalls self env (Raw.compared self o l r sl sr true) ++
+      g.selfCalls self env (Raw.compared self o l r sl sr false) ++
+      l.selfCalls self env Slot.none3 ++ r.selfCalls self env Slot.none3
   | .app (.block f g) a =>
     let s := (a.slots self env).1.below
     f.selfCalls self env (s, s, s) ++ g.selfCalls self env (s, s, s) ++
@@ -196,16 +210,16 @@ def Raw.selfCalls (self : Nat) (env : List Slot) (bind : Slot × Slot × Slot) :
   | .app f a => f.selfCalls self env (a.slots self env) ++ a.selfCalls self env Slot.none3
   | .pair u v => u.selfCalls self env Slot.none3 ++ v.selfCalls self env Slot.none3
   | .define v b =>
-    let s := if v.mentions 0 then Slot.free else (v.slots (self + 1) (.free :: env)).1
-    v.selfCalls (self + 1) (.free :: env) Slot.none3 ++
+    let s := if v.mentions 0 then Slot.none3 else v.slots (self + 1) (Slot.none3 :: env)
+    v.selfCalls (self + 1) (Slot.none3 :: env) Slot.none3 ++
       b.selfCalls (self + 1) (s :: env) Slot.none3
-  | .orElse a b => a.selfCalls self env Slot.none3 ++ b.selfCalls self env Slot.none3
   | _ => []
 
 def Raw.recursion : Raw → List Call
-  | .fn b => b.selfCalls 1 [.arg [], .free] Slot.none3
-  | .fnPair b => b.selfCalls 2 [.arg [.second], .arg [.first], .free] Slot.none3
-  | t => t.selfCalls 0 [.free] (.part [], .part [], .part [])
+  | .fn b => b.selfCalls 1 [(Slot.arg []).info, Slot.none3] Slot.none3
+  | .fnPair b =>
+    b.selfCalls 2 [(Slot.arg [.second]).info, (Slot.arg [.first]).info, Slot.none3] Slot.none3
+  | t => t.selfCalls 0 [Slot.none3] (.part [], .part [], .part [])
 
 def Measure.settles (m : Measure) (c : Call) : Bool :=
   c.measures.contains m || m.places.all c.keeps
@@ -229,7 +243,6 @@ def Raw.wellFounded : Raw → Bool
   | .block f g => f.wellFounded && g.wellFounded
   | .app f v => f.wellFounded && v.wellFounded
   | .pair u v => u.wellFounded && v.wellFounded
-  | .orElse a b => a.wellFounded && b.wellFounded
   | _ => true
 
 end Core

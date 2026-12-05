@@ -30,10 +30,11 @@ There is one way a program runs, and compiling is the first part of it.
 - **A check is an application.** A type is a map that gives back what it accepts. Running a check at compile time has three outcomes: it gives the value back and disappears; it fails, which is a compile-time error; or it depends on input not yet there, and then it stays and the arrow around it names `Fail`.
 - **Shapes are always decided.** Whether a value is an `Int`, a pair or a given case is known at compile time, because every value comes from a literal, a case, a prelude operation that says what it gives, or an input, which says its shape. An input's shape is atomic, an `Int`; a pair or a case that comes in is written as a pair or a case of inputs, so which case it is is known. A value whose case is known only when the program runs arrives through a request. Only a further condition on a value of known shape, such as small or trimmed, can be left for later. An input is supplied only with a value of its shape.
 
-**Types as maps.** A type is a core term. Each gives back what it accepts and fails otherwise. `Int`, `Unit`, `Less` and `IntAdd` are maps of the prelude, which the end of this section lists; `First` and `Second` build the two cases of a sum.
+**Types as maps.** A type is a core term. Each gives back what it accepts and fails otherwise. `Int`, `Unit`, `Less` and `IntAdd` are maps of the prelude, which the end of this section lists; `First` and `Second` build the two cases of a sum. A comparison such as `Less` does not fail: it says whether it holds with a case, `First` or `Second`, around the pair it compared. `Holds` is the check made of it: it gives back the pair when the comparison holds, and has no arm for when it does not.
 
 ```core-defs
-Small    = n |> ((a, b) |> a) <| (Less <| (Int <| n, 10))
+Holds    = { v |> v, {} }
+Small    = n |> ((a, b) |> a) <| (Holds <| (Less <| (Int <| n, 10)))
 PairOf   = (A, B) |> ((a, b) |> (A <| a, B <| b))
 EitherOf = (A, B) |> { a |> First <| (A <| a), b |> Second <| (B <| b) }
 ArrowOf  = (A, B) |> (f |> (x |> B <| (f <| (A <| x))))
@@ -66,7 +67,7 @@ A product of maps works part by part; a sum of maps is a block; an arrow wraps a
 Small <| 3                                                ⇒  3
 Small <| 30                                               ⇒  fails
 Small <| ()                                               ⇒  fails
-Small <| input Int                                        ⇒  ((a, b) |> a) <| (Less <| (input Int, 10))
+Small <| input Int                                        ⇒  ((a, b) |> a) <| (Holds <| (Less <| (input Int, 10)))
   then input = 3                                          ⇒  3
   then input = 30                                         ⇒  fails
 PairOf <| (Int, Small) <| (7, 3)                          ⇒  (7, 3)
@@ -84,7 +85,7 @@ The shape of an input decides a check on its shape at once: `Int <| input Int` i
 A function whose argument waits for input is still run inside: what its body can decide without the argument is decided.
 
 ```core-runs
-(x |> IntAdd <| (1, 2)) <| (Small <| input Int)   ⇒  (x |> 3) <| (((a, b) |> a) <| (Less <| (input Int, 10)))
+(x |> IntAdd <| (1, 2)) <| (Small <| input Int)   ⇒  (x |> 3) <| (((a, b) |> a) <| (Holds <| (Less <| (input Int, 10))))
   then input = 5                                  ⇒  3
   then input = 30                                 ⇒  fails
 ```
@@ -149,15 +150,15 @@ Anything else is a compile-time error: `Forever = (n: Int) |> Forever[n + 1]` ne
 In the core, an argument gets smaller in two ways:
 
 - A part that B takes from it is smaller: a name bound by an arm of a block applied to the argument, or to a part of it.
-- An `Int` gets smaller when a test bounds it on one side and the use steps it by a nonzero integer towards that bound. A comparison gives back the pair it compared, so the value it gives back is known to be within the bound. `Greater <| (n, 0)` gives back `n` known to be above 0, and `IntSub <| (m, 1)` of that `m` is smaller. The bound is a fixed value, or another place of the argument that the use passes on unchanged. The use steps the value the test gave back, not the name tested: a function body is run inside before its argument is known, so a use of `n` itself would unfold again before the test is decided.
+- An `Int` gets smaller when a comparison bounds it on one side and the use steps it by a nonzero integer towards that bound. A comparison gives its pair as `First` when it holds and as `Second` when it does not, so the arm B picks for it knows a bound on each number of the pair: in `{ (m, z) |> …, w |> … } <| (Greater <| (n, 0))` the first arm has `m` above 0, and `IntSub <| (m, 1)` of that `m` is smaller. The second arm has the opposite bound, `w` at most 0. `Holds` passes the bound of the first arm on. The bound is a fixed value, or another place of the argument that the use passes on unchanged. The use steps the number the comparison gave, not the name compared: a function body is run inside before its argument is known, so a use of `n` itself would unfold again before the comparison is decided.
 
 Where the argument is a product, its places may get smaller in turn. There must be an order of measures in which each use makes one smaller and passes on unchanged the places of those that come before it. `refused` means the term is a compile-time error and does not run.
 
 ```core-runs
 Forever = (n |> Forever <| (IntAdd <| (n, 1))) |> Forever <| 0                          ⇒  refused
 Down = (n |> Down <| (IntSub <| (n, 1))) |> Down <| 3                                   ⇒  refused
-Down = (n |> ((m, z) |> Down <| (IntSub <| (m, 1))) <| (Greater <| (n, 0))) |> Down <| 3  ⇒  fails
-Down = (n |> (t |> Down <| (IntSub <| (n, 1))) <| (Greater <| (n, 0))) |> Down <| 3      ⇒  refused
+Sum = (n |> { (m, z) |> IntAdd <| (m, Sum <| (IntSub <| (m, 1))), w |> 0 } <| (Greater <| (n, 0))) |> Sum <| 4  ⇒  10
+Sum = (n |> { (m, z) |> IntAdd <| (m, Sum <| (IntSub <| (n, 1))), w |> 0 } <| (Greater <| (n, 0))) |> Sum <| 4  ⇒  refused
 Count = { z |> 0, n |> IntAdd <| (1, Count <| n) } |> Count <| Three                    ⇒  3
 Ack = ((m, n) |> { z |> Succ <| n, k |> { z |> Ack <| (k, Succ <| Zero), j |> Ack <| (k, Ack <| (m, j)) } <| n } <| m) |> Ack <| (Two, Two)  ⇒  NatAdd <| (Three, Succ <| Three)
 ```
@@ -357,36 +358,40 @@ Second      any value     the second case of a sum
 IntAdd      (Int, Int)    the sum
 IntSub      (Int, Int)    the left less the right
 IntMul      (Int, Int)    the product
-Less        (Int, Int)    the pair, when the left is less than the right
-Greater     (Int, Int)    the pair, when the left is greater than the right
-AtMost      (Int, Int)    the pair, when the left is at most the right
-AtLeast     (Int, Int)    the pair, when the left is at least the right
-Equal       (Int, Int)    the pair, when the two are the same
-Differ      (Int, Int)    the pair, when the two are not the same
+Less        (Int, Int)    First <| the pair when the left is less than the right, else Second <| the pair
+Greater     (Int, Int)    First <| the pair when the left is greater than the right, else Second <| the pair
+AtMost      (Int, Int)    First <| the pair when the left is at most the right, else Second <| the pair
+AtLeast     (Int, Int)    First <| the pair when the left is at least the right, else Second <| the pair
+Equal       (Int, Int)    First <| the pair when the two are the same, else Second <| the pair
+Differ      (Int, Int)    First <| the pair when the two are not the same, else Second <| the pair
 ```
 
-The comparisons, `Less` to `Differ`, are maps like the others: each gives back the pair it was given, or fails. A check on one number against a bound takes the number out of the pair, as `Small` does. An input is an `Int`, so a map that needs a number waits for it.
+The comparisons, `Less` to `Differ`, never fail on two `Int`s: each gives back the pair it was given, as `First` when it holds and as `Second` when it does not, so a block can choose on it. A check is made of one with `Holds`, and a check on one number against a bound takes the number out of the pair, as `Small` does. An input is an `Int`, so a map that needs a number waits for it.
 
 ```core-runs
 IntSub <| (7, 10)                 ⇒  -3
 IntMul <| (6, 7)                  ⇒  42
-Greater <| (5, 3)                 ⇒  (5, 3)
-Greater <| (3, 5)                 ⇒  fails
-AtMost <| (3, 3)                  ⇒  (3, 3)
-AtLeast <| (2, 3)                 ⇒  fails
-Equal <| (4, 4)                   ⇒  (4, 4)
+Greater <| (5, 3)                 ⇒  First <| (5, 3)
+Greater <| (3, 5)                 ⇒  Second <| (3, 5)
+AtMost <| (3, 3)                  ⇒  First <| (3, 3)
+AtLeast <| (2, 3)                 ⇒  Second <| (2, 3)
+Equal <| (4, 4)                   ⇒  First <| (4, 4)
 Equal <| ((), 4)                  ⇒  fails
-Differ <| (4, 5)                  ⇒  (4, 5)
-Differ <| (4, 4)                  ⇒  fails
+Differ <| (4, 5)                  ⇒  First <| (4, 5)
+Differ <| (4, 4)                  ⇒  Second <| (4, 4)
+Holds <| (Less <| (1, 2))         ⇒  (1, 2)
+Holds <| (Less <| (2, 1))         ⇒  fails
 IntMul <| (99999999999, 99999999999)   ⇒  9999999999800000000001
 Equal <| (input Int, 4)           ⇒  Equal <| (input Int, 4)
-  then input = 4                  ⇒  (4, 4)
-  then input = 5                  ⇒  fails
+  then input = 4                  ⇒  First <| (4, 4)
+  then input = 5                  ⇒  Second <| (5, 4)
 ```
 
 **Defined in the core.** A list is `First <| ()` when it is empty and `Second <| (head, tail)` otherwise. `Left` takes the left of a pair. `Coin` is the sum of two `()`s. `Append` puts one list after another.
 
-A character is a Unicode code point, an `Int` from 0 to 1114111, and a text is a list of characters. `"ab"` is sugar for that list (section 2), so the examples below write texts in quotes. `TextJoin` joins a list of texts, `TextLength` counts the characters, `TextFirst` gives the first character as a text and fails on `""`, and `TextEqual` gives back the pair of texts when they are the same.
+A character is a Unicode code point, an `Int` from 0 to 1114111, and a text is a list of characters. `"ab"` is sugar for that list (section 2), so the examples below write texts in quotes. `TextJoin` joins a list of texts, `TextLength` counts the characters, `TextFirst` gives the first character as a text and fails on `""`, and `TextEqual` compares two texts as the comparisons compare numbers: the pair, as `First` when they are the same and as `Second` when they are not. `TextSame` is the `Coin` it decides from.
+
+`Test` is a comparison as a test: it finishes with the pair when the comparison holds, and performs `Fail` when it does not, so that "otherwise" can answer it.
 
 `Not` is a handler: it answers the `Fail` of its test, and fails in turn when the test holds.
 
@@ -394,12 +399,14 @@ A character is a Unicode code point, an `Int` from 0 to 1114111, and a text is a
 Left       = (a, b) |> a
 Coin       = { a |> First <| (Unit <| a), b |> Second <| (Unit <| b) }
 Append     = (xs, ys) |> { n |> ys, (h, t) |> Second <| (h, Append <| (t, ys)) } <| xs
-Char       = c |> Left <| (AtMost <| (Left <| (AtLeast <| (Int <| c, 0)), 1114111))
+Char       = c |> Left <| (Holds <| (AtMost <| (Left <| (Holds <| (AtLeast <| (Int <| c, 0))), 1114111)))
 Text       = { n |> First <| (Unit <| n), (c, t) |> Second <| (Char <| c, Text <| t) }
 TextJoin   = { n |> First <| (), (t, rest) |> Append <| (t, TextJoin <| rest) }
 TextLength = { n |> 0, (c, t) |> IntAdd <| (1, TextLength <| t) }
 TextFirst  = { n |> {} <| (), (c, t) |> Second <| (c, First <| ()) }
-TextEqual  = (s, t) |> (x |> (s, t)) <| ({ n |> { m |> (), e |> {} <| () } <| t, (c, r) |> { m |> {} <| (), (d, q) |> (Equal <| (c, d), TextEqual <| (r, q)) } <| t } <| s)
+TextSame   = (s, t) |> { n |> { m |> First <| (), e |> Second <| () } <| t, (c, r) |> { m |> Second <| (), (d, q) |> { y |> TextSame <| (r, q), z |> Second <| () } <| (Equal <| (c, d)) } <| t } <| s
+TextEqual  = (s, t) |> { y |> First <| (s, t), n |> Second <| (s, t) } <| (TextSame <| (s, t))
+Test       = { v |> Finish <| v, w |> Perform <| () }
 Not        = { v |> Perform <| (), (o, k) |> Finish <| () }
 ```
 
@@ -416,9 +423,11 @@ TextJoin <| (Second <| ("a ", Second <| ("b", First <| ())))         ⇒  "a b"
 TextLength <| "abc"                                                   ⇒  3
 TextFirst <| "abc"                                                    ⇒  "a"
 TextFirst <| ""                                                       ⇒  fails
-TextEqual <| ("ab", "ab")                                             ⇒  ("ab", "ab")
-TextEqual <| ("ab", "abc")                                            ⇒  fails
-TextEqual <| ("ab", "ac")                                             ⇒  fails
+TextEqual <| ("ab", "ab")                                             ⇒  First <| ("ab", "ab")
+TextEqual <| ("ab", "abc")                                            ⇒  Second <| ("ab", "abc")
+TextEqual <| ("ab", "ac")                                             ⇒  Second <| ("ab", "ac")
+Handle <| (Otherwise <| 0, Sequence <| (Test <| (Less <| (1, 2)), x |> Finish <| 5))   ⇒  5
+Handle <| (Otherwise <| 0, Sequence <| (Test <| (Less <| (2, 1)), x |> Finish <| 5))   ⇒  0
 Handle <| (Otherwise <| 0, Handle <| (Not, Finish <| 3))              ⇒  0
 Handle <| (Otherwise <| 0, Handle <| (Not, Perform <| ()))            ⇒  ()
 ```
@@ -494,15 +503,15 @@ F = { A: (x) |> p, … }      ≡  F = (e: T) |> { A: (x) |> p, … } <| e
 **Operators.** Each is a function of the prelude, written between its arguments.
 
 ```
-a + b      ≡  IntAdd[a, b]         a == b     ≡  Equal[a, b]
-a - b      ≡  IntSub[a, b]         a != b     ≡  Differ[a, b]
-a * b      ≡  IntMul[a, b]         a < b      ≡  Less[a, b]
--3         ≡  the number           a > b      ≡  Greater[a, b]
-!t         ≡  Not[() |Fail> t]     a <= b     ≡  AtMost[a, b]
-                                   a >= b     ≡  AtLeast[a, b]
+a + b      ≡  IntAdd[a, b]         a == b     ≡  Test[Equal[a, b]]
+a - b      ≡  IntSub[a, b]         a != b     ≡  Test[Differ[a, b]]
+a * b      ≡  IntMul[a, b]         a < b      ≡  Test[Less[a, b]]
+-3         ≡  the number           a > b      ≡  Test[Greater[a, b]]
+!t         ≡  Not[() |Fail> t]     a <= b     ≡  Test[AtMost[a, b]]
+                                   a >= b     ≡  Test[AtLeast[a, b]]
 ```
 
-The comparisons fail or give back the pair they compared. `Not` holds exactly when its test fails.
+Written between its arguments, a comparison is a test: it gives back the pair it compared, or performs `Fail`. `Not` holds exactly when its test fails.
 
 **Text**
 
