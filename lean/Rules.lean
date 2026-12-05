@@ -54,4 +54,16 @@ theorem E (f v : Raw) (hv : v.isValue = true) :
   rw [S _ _ hv]
   simp [Raw.subst, lift_subst]
 
+theorem runFinished_run (n : Nat) : ∀ (t r : Raw), t.runFinished n = some r →
+    t.run n = r ∧ r.step = none := by
+  induction n with
+  | zero =>
+      intro t r h
+      cases hs : t.step <;> simp_all [Raw.runFinished, Raw.run]
+  | succ n ih =>
+      intro t r h
+      cases hs : t.step with
+      | none => simp_all [Raw.runFinished, Raw.run]
+      | some t' => simp only [Raw.runFinished, Raw.run, hs] at h ⊢; exact ih t' r h
+
 end Core

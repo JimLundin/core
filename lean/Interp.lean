@@ -74,6 +74,13 @@ def Raw.run : Nat → Raw → Raw
       | some t' => Raw.run n t'
       | none => t
 
+def Raw.runFinished : Nat → Raw → Option Raw
+  | 0, t => if t.step.isNone then some t else none
+  | n + 1, t =>
+      match t.step with
+      | some t' => Raw.runFinished n t'
+      | none => some t
+
 def Raw.supply (t : Raw) (input : Raw) : Raw := t.subst 0 input
 
 end Core

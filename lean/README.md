@@ -17,7 +17,7 @@ Build with `lake build`. The Lean version is in `lean-toolchain`.
 
 ## The spec's examples
 
-`lake test` reads `../spec/core.md`, loads every block fenced as `core-defs`, and runs each line of every `core-runs` block on this interpreter. A line `t ⇒ r` passes when `t` and `r` run to the same term. `fails` stands for failing, `input` for an input not yet supplied, and `then input = v` supplies `v` to the residual of the line above. The notation it reads is the core's: names, `|>`, `<|`, `( , )`, `{ , }`, `x = v |> body` and integers, with the prelude maps `Int`, `Unit`, `Less`, `IntAdd`, `First` and `Second`.
+`lake test` reads `../spec/core.md`, loads every block fenced as `core-defs`, and runs each line of every `core-runs` block on this interpreter. A line `t ⇒ r` passes when `t` and `r` run to the same term. Each side is run for at most 100000 steps; a side that can still step after that fails the line as "did not finish" instead of being compared. `Raw.runFinished` is the run that tells the two apart, and `runFinished_run` in `Rules.lean` shows that when it finishes it gives what `Raw.run` gives, and that nothing more can run. `fails` stands for failing, `input` for an input not yet supplied, and `then input = v` supplies `v` to the residual of the line above. The notation it reads is the core's: names, `|>`, `<|`, `( , )`, `{ , }`, `x = v |> body` and integers, with the prelude maps `Int`, `Unit`, `Less`, `IntAdd`, `First` and `Second`.
 
 A definition that uses its own name becomes a `define` of itself; any other is put in place where it is used.
 

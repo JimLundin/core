@@ -36,7 +36,10 @@ def blocksFrom (tag : List Char) :
 def blocks (tag : String) (lines : List (List Char)) : List (List (List Char)) :=
   blocksFrom tag.toList lines .outside []
 
-def runTerm (t : Raw) : Raw := t.run fuel
+def runTerm (t : Raw) : Except String Raw :=
+  match t.runFinished fuel with
+  | some r => .ok r
+  | none => .error s!"did not finish in {fuel} steps"
 
 def splitArrow (toks : Array Tok) : Option (Array Tok × Array Tok) :=
   match toks.findIdx? (· == Tok.sym "⇒") with
@@ -44,7 +47,7 @@ def splitArrow (toks : Array Tok) : Option (Array Tok × Array Tok) :=
   | none => none
 
 def expected (globals : List (String × Raw)) (toks : Array Tok) : Except String Raw :=
-  if toks == #[Tok.ident "fails"] then .ok .fail else (term globals [] toks).map runTerm
+  if toks == #[Tok.ident "fails"] then .ok .fail else (term globals [] toks) >>= runTerm
 
 def checkLine (globals : List (String × Raw)) (prev : Option Raw) (toks : Array Tok) :
     Except String (Option Raw) := do
@@ -54,11 +57,11 @@ def checkLine (globals : List (String × Raw)) (prev : Option Raw) (toks : Array
   | some (Tok.ident "then"), some (Tok.ident "input"), some (Tok.sym "=") =>
     let some residual := prev | throw "a then line needs a check above it"
     let v ← term globals [] (lhs.extract 3 lhs.size)
-    let actual := runTerm (residual.supply v)
+    let actual ← runTerm (residual.supply v)
     if actual == want then return prev
     else throw s!"runs to {repr actual}, expected {repr want}"
   | _, _, _ =>
-    let actual := runTerm (← term globals [] lhs)
+    let actual ← runTerm (← term globals [] lhs)
     if actual == want then return some actual
     else throw s!"runs to {repr actual}, expected {repr want}"
 
