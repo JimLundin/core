@@ -156,7 +156,7 @@ def mentions (c : Nat) : Raw → Bool
 def definition (globals : List (String × Raw)) (toks : Array Tok) :
     Except String (String × Raw) := do
   match toks[0]?, toks[1]? with
-  | some (.ident x), some (.sym "=") =>
+  | some (Tok.ident x), some (Tok.sym "=") =>
     let body ← term globals [x] (toks.extract 2 toks.size)
     let t := if mentions 0 body then Raw.define body body else body.subst 0 .unit
     return (x, t)

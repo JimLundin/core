@@ -51,7 +51,7 @@ def checkLine (globals : List (String × Raw)) (prev : Option Raw) (toks : Array
   let some (lhs, rhs) := splitArrow toks | throw "a check is written: term ⇒ result"
   let want ← expected globals rhs
   match lhs[0]?, lhs[1]?, lhs[2]? with
-  | some (.ident "then"), some (.ident "input"), some (.sym "=") =>
+  | some (Tok.ident "then"), some (Tok.ident "input"), some (Tok.sym "=") =>
     let some residual := prev | throw "a then line needs a check above it"
     let v ← term globals [] (lhs.extract 3 lhs.size)
     let actual := runTerm (residual.supply v)
