@@ -415,4 +415,40 @@ theorem substReply_hold (a : Atom) (b : Raw) (j : Nat) (s : Raw) :
   rw [subst_substReply, ← liftReply_substReply_lo _ 0 j _ (Nat.zero_le _), liftReply_lift]
   simp [Raw.substReply]
 
+theorem check_lift (h : HostOp) (c : Nat) : h.check.lift c = h.check := by
+  cases h <;> simp [HostOp.check, Raw.bytesBody, Raw.byteCheck, Raw.lift]
+
+theorem check_subst (h : HostOp) (j : Nat) (s : Raw) : h.check.subst j s = h.check := by
+  cases h <;> simp [HostOp.check, Raw.bytesBody, Raw.byteCheck, Raw.subst]
+
+theorem check_liftReply (h : HostOp) (c : Nat) : h.check.liftReply c = h.check := by
+  cases h <;> simp [HostOp.check, Raw.bytesBody, Raw.byteCheck, Raw.liftReply]
+
+theorem check_substReply (h : HostOp) (j : Nat) (s : Raw) : h.check.substReply j s = h.check := by
+  cases h <;> simp [HostOp.check, Raw.bytesBody, Raw.byteCheck, Raw.substReply]
+
+theorem lift_guarded (h : HostOp) (b : Raw) (c : Nat) :
+    (Raw.guarded h b).lift c = Raw.guarded h (b.lift (c + 1)) := by
+  have e := lift_lift b 1 (c + 1) (by omega)
+  simp only [Raw.guarded, Raw.lift, check_lift, Nat.zero_add] at e ⊢
+  simp [e]
+
+theorem subst_guarded (h : HostOp) (b : Raw) (j : Nat) (s : Raw) :
+    (Raw.guarded h b).subst j s = Raw.guarded h (b.subst (j + 1) (s.lift 0)) := by
+  simp only [Raw.guarded, Raw.subst]
+  rw [lift_subst_lo _ 0 j _ (Nat.zero_le _), check_subst]
+  simp [Raw.subst]
+
+theorem liftReply_guarded (h : HostOp) (b : Raw) (c : Nat) :
+    (Raw.guarded h b).liftReply c = Raw.guarded h (b.liftReply c) := by
+  simp only [Raw.guarded, Raw.liftReply]
+  rw [liftReply_lift, check_liftReply]
+  simp [Raw.liftReply]
+
+theorem substReply_guarded (h : HostOp) (b : Raw) (j : Nat) (s : Raw) :
+    (Raw.guarded h b).substReply j s = Raw.guarded h (b.substReply j (s.lift 0)) := by
+  simp only [Raw.guarded, Raw.substReply]
+  rw [← lift_substReply, check_substReply]
+  simp [Raw.substReply]
+
 end Core

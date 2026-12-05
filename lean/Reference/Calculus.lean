@@ -44,7 +44,7 @@ inductive Raw where
   | input : Raw
   | reply : Atom → Nat → Raw
   | fnOf : Atom → Raw → Raw
-  | host : HostOp → Raw
+  | host : HostOp → Bool → Raw
   deriving DecidableEq, Repr
 
 def Raw.lift (c : Nat) : Raw → Raw
@@ -92,6 +92,22 @@ def Raw.substReply : Raw → Nat → Raw → Raw
   | t, _, _ => t
 
 def Raw.hold (a : Atom) (b : Raw) : Raw := (b.liftReply 0).subst 0 (.reply a 0)
+
+def Raw.byteCheck : Raw :=
+  .fn (.app (.fnPair (.name 1)) (.app (.block (.fn (.name 0)) .noArms) (.app (.op .atMost)
+    (.pair (.app (.fnPair (.name 1)) (.app (.block (.fn (.name 0)) .noArms)
+      (.app (.op .atLeast) (.pair (.app .int (.name 0)) (.lit 0))))) (.lit 255)))))
+
+def Raw.bytesBody : Raw :=
+  .block (.fn (.app .first (.app .unitMap (.name 0))))
+    (.fnPair (.app .second (.pair (.app Raw.byteCheck (.name 1)) (.app (.name 2) (.name 0)))))
+
+def HostOp.check : HostOp → Raw
+  | .read => .define Raw.bytesBody Raw.bytesBody
+  | _ => .unitMap
+
+def Raw.guarded (h : HostOp) (b : Raw) : Raw :=
+  .fn (.app ((Raw.fn b).lift 0) (.app h.check (.name 0)))
 
 def Atom.fits : Atom → Raw → Bool
   | .int, .lit _ => true

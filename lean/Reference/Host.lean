@@ -26,7 +26,7 @@ def utf8 (t : String) : List Nat := t.toUTF8.toList.map UInt8.toNat
 structure World where
   inputs : List Int
   files : List (String × List Nat)
-  printed : List String
+  printed : List (List Nat)
   deriving DecidableEq, Repr
 
 def World.file (w : World) (p : String) : Option (List Nat) :=
@@ -40,19 +40,19 @@ def World.answer (w : World) : Raw → Raw → Option (Raw × World)
       match w.inputs with
       | i :: is => some (.app k (.lit i), { w with inputs := is })
       | [] => none
-  | .pair (.host .print) line, k =>
-      match line.text with
+  | .pair (.host .print _) line, k =>
+      match line.bytes with
       | some s => some (.app k .unit, { w with printed := w.printed ++ [s] })
       | none => some (.fail, w)
-  | .pair (.host .read) path, k =>
+  | .pair (.host .read _) path, k =>
       match path.text.bind w.file with
       | some t => some (.app k (Raw.ofBytes t), w)
       | none => some (.fail, w)
-  | .pair (.host .write) (.pair path text), k =>
+  | .pair (.host .write _) (.pair path text), k =>
       match path.text, text.bytes with
       | some p, some t => some (.app k .unit, w.put p t)
       | _, _ => some (.fail, w)
-  | .pair (.host .write) _, _ => some (.fail, w)
+  | .pair (.host .write _) _, _ => some (.fail, w)
   | _, _ => none
 
 def Raw.serve (fuel : Nat) : Nat → World → Raw → Option (Raw × World)

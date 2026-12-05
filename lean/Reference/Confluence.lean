@@ -56,6 +56,7 @@ def Raw.top : Raw → Raw
   | .lit _ => .lit 0
   | .reply _ _ => .lit 0
   | .fnOf _ _ => .fn .unit
+  | .host h _ => .host h false
   | t => t
 
 def Raw.hd : Raw → Raw
@@ -259,15 +260,34 @@ theorem parts_cases {u v : Raw} (h : u.parts v = true) :
   · exact .inl h
 
 theorem settled_lift {u : Raw} (h : u.settled = true) (c : Nat) : (u.lift c).settled = true := by
-  cases u <;> simp_all [Raw.settled, Raw.lift]
+  cases u with
+  | pair x y =>
+      cases x with
+      | host h m => cases m <;> simp_all [Raw.settled, Raw.lift]
+      | _ => simp_all [Raw.settled, Raw.lift]
+  | _ => simp_all [Raw.settled, Raw.lift]
 
 theorem settled_subst {u : Raw} (h : u.settled = true) (j : Nat) (s : Raw) :
     (u.subst j s).settled = true := by
-  cases u <;> simp_all [Raw.settled, Raw.subst]
+  cases u with
+  | pair x y =>
+      cases x with
+      | host h m => cases m <;> simp_all [Raw.settled, Raw.subst]
+      | _ => simp_all [Raw.settled, Raw.subst]
+  | _ => simp_all [Raw.settled, Raw.subst]
 
 theorem settled_liftReply {u : Raw} (h : u.settled = true) (c : Nat) :
     (u.liftReply c).settled = true := by
-  cases u <;> simp only [Raw.liftReply] <;> (try split) <;> simp_all [Raw.settled]
+  cases u with
+  | pair x y =>
+      cases x with
+      | host h m => cases m <;> simp_all [Raw.settled, Raw.liftReply]
+      | _ =>
+          simp only [Raw.liftReply]
+          (try split) <;> simp_all [Raw.settled]
+  | _ =>
+      simp only [Raw.liftReply]
+      (try split) <;> simp_all [Raw.settled]
 
 theorem parts_lift {u v : Raw} (h : u.parts v = true) (c : Nat) :
     (u.lift c).parts (v.lift c) = true := by
@@ -423,8 +443,18 @@ theorem fits_liftReply {s : Raw} (hs : Atom.fits .int s = true) (c : Nat) :
 
 theorem settled_substReply {s u : Raw} (hs : Atom.fits .int s = true) (h : u.settled = true)
     (j : Nat) : (u.substReply j s).settled = true := by
-  cases u <;> simp only [Raw.substReply] <;> (try repeat' split) <;> simp_all [Raw.settled]
-  rcases fits_cases hs with ⟨m, rfl⟩ | ⟨i, rfl⟩ <;> rfl
+  cases u with
+  | pair x y =>
+      cases x with
+      | host h m => cases m <;> simp_all [Raw.settled, Raw.substReply]
+      | _ =>
+          simp only [Raw.substReply]
+          (try repeat' split) <;> simp_all [Raw.settled]
+          all_goals rcases fits_cases hs with ⟨m, rfl⟩ | ⟨i, rfl⟩ <;> rfl
+  | _ =>
+      simp only [Raw.substReply]
+      (try repeat' split) <;> simp_all [Raw.settled]
+      all_goals rcases fits_cases hs with ⟨m, rfl⟩ | ⟨i, rfl⟩ <;> rfl
 
 theorem parts_substReply {s u v : Raw} (hs : Atom.fits .int s = true) (h : u.parts v = true)
     (j : Nat) : (u.substReply j s).parts (v.substReply j s) = true := by
@@ -555,6 +585,56 @@ theorem apply_substReply {s : Raw} (hs : Atom.fits .int s = true) (f v r : Raw) 
       (hd_substReply hs _ _) (top_substReply hs _ _)
   all_goals simp [Raw.apply, Raw.substReply]
 
+theorem wrapped_cases {u v p : Raw} (h : Raw.wrapped u v = some p) :
+    (u = .input ∧ ∃ b, v = .fn b ∧ p = .pair .input (.fnOf .int (b.hold .int))) ∨
+    ∃ k a b, u = .pair (.host k false) a ∧ a.isValue = true ∧ v = .fn b ∧
+      p = .pair (.pair (.host k true) a) (Raw.guarded k b) := by
+  unfold Raw.wrapped at h
+  split at h
+  · simp only [Option.some.injEq] at h; exact .inl ⟨rfl, _, rfl, h.symm⟩
+  · split at h
+    · simp only [Option.some.injEq] at h
+      exact .inr ⟨_, _, _, rfl, by assumption, rfl, h.symm⟩
+    · simp at h
+  · simp at h
+
+theorem wrapped_lift {u v p : Raw} (h : Raw.wrapped u v = some p) (c : Nat) :
+    Raw.wrapped (u.lift c) (v.lift c) = some (p.lift c) := by
+  rcases wrapped_cases h with ⟨rfl, b, rfl, rfl⟩ | ⟨k, a, b, rfl, ha, rfl, rfl⟩
+  · simp [Raw.wrapped, Raw.lift, lift_hold]
+  · simp [Raw.wrapped, Raw.lift, lift_guarded, isValue_lift, ha]
+
+theorem wrapped_subst {u v p : Raw} (h : Raw.wrapped u v = some p) (j : Nat) {s : Raw}
+    (hs : s.isValue = true) : Raw.wrapped (u.subst j s) (v.subst j s) = some (p.subst j s) := by
+  rcases wrapped_cases h with ⟨rfl, b, rfl, rfl⟩ | ⟨k, a, b, rfl, ha, rfl, rfl⟩
+  · simp [Raw.wrapped, Raw.subst, subst_hold]
+  · simp [Raw.wrapped, Raw.subst, subst_guarded, isValue_subst _ _ _ ha hs]
+
+theorem wrapped_liftReply {u v p : Raw} (h : Raw.wrapped u v = some p) (c : Nat) :
+    Raw.wrapped (u.liftReply c) (v.liftReply c) = some (p.liftReply c) := by
+  rcases wrapped_cases h with ⟨rfl, b, rfl, rfl⟩ | ⟨k, a, b, rfl, ha, rfl, rfl⟩
+  · simp [Raw.wrapped, Raw.liftReply, liftReply_hold]
+  · simp [Raw.wrapped, Raw.liftReply, liftReply_guarded, isValue_liftReply, ha]
+
+theorem wrapped_substReply {u v p s : Raw} (h : Raw.wrapped u v = some p) (j : Nat)
+    (hs : Atom.fits .int s = true) :
+    Raw.wrapped (u.substReply j s) (v.substReply j s) = some (p.substReply j s) := by
+  rcases wrapped_cases h with ⟨rfl, b, rfl, rfl⟩ | ⟨k, a, b, rfl, ha, rfl, rfl⟩
+  · simp [Raw.wrapped, Raw.substReply, substReply_hold]
+  · simp [Raw.wrapped, Raw.substReply, substReply_guarded, isValue_substReply hs, ha]
+
+theorem wrapped_settled {u v p : Raw} (h : Raw.wrapped u v = some p) : u.settled = false := by
+  rcases wrapped_cases h with ⟨rfl, -⟩ | ⟨k, a, b, rfl, -⟩ <;> rfl
+
+theorem wrapped_fn {u v p : Raw} (h : Raw.wrapped u v = some p) : ∃ b, v = .fn b := by
+  rcases wrapped_cases h with ⟨-, b, rfl, -⟩ | ⟨k, a, b, -, -, rfl, -⟩ <;> exact ⟨_, rfl⟩
+
+theorem wrapped_result {u v p : Raw} (h : Raw.wrapped u v = some p) :
+    p.isValue = u.isValue ∧ p.settled = true ∧ p.top = (Raw.pair u v).top ∧
+      p.view = (Raw.pair u v).view := by
+  rcases wrapped_cases h with ⟨rfl, b, rfl, rfl⟩ | ⟨k, a, b, rfl, ha, rfl, rfl⟩ <;>
+    simp [Raw.isValue, Raw.settled, Raw.top, Raw.view, Raw.val, Raw.guarded, *]
+
 inductive Par : Raw → Raw → Prop where
   | name (n : Nat) : Par (.name n) (.name n)
   | noArms : Par .noArms .noArms
@@ -566,7 +646,7 @@ inductive Par : Raw → Raw → Prop where
   | int : Par .int .int
   | unitMap : Par .unitMap .unitMap
   | op (o : Op) : Par (.op o) (.op o)
-  | host (h : HostOp) : Par (.host h) (.host h)
+  | host (h : HostOp) (m : Bool) : Par (.host h m) (.host h m)
   | input : Par .input .input
   | reply (a : Atom) (n : Nat) : Par (.reply a n) (.reply a n)
   | fn {b b' : Raw} : Par b b' → Par (.fn b) (.fn b')
@@ -578,8 +658,8 @@ inductive Par : Raw → Raw → Prop where
   | define {v v' b b' : Raw} : Par v v' → Par b b' → Par (.define v b) (.define v' b')
   | apply {f f' v v' r : Raw} : f.isValue = true → v.isValue = true → Par f f' → Par v v' →
       Raw.apply f' v' = some r → Par (.app f v) r
-  | wrap {u v b : Raw} : Par u .input → Par v (.fn b) →
-      Par (.pair u v) (.pair .input (.fnOf .int (b.hold .int)))
+  | wrap {u u₀ v v₀ p : Raw} : Par u u₀ → Par v v₀ → Raw.wrapped u₀ v₀ = some p →
+      Par (.pair u v) p
   | failFn {v : Raw} : Par (.app .fail v) .fail
   | failArg {f : Raw} : Par (.app f .fail) .fail
   | failLeft {v : Raw} : Par (.pair .fail v) .fail
@@ -606,7 +686,7 @@ theorem par_refl (t : Raw) : Par t t := by
   | int => exact .int
   | unitMap => exact .unitMap
   | op o => exact .op o
-  | host h => exact .host h
+  | host h m => exact .host h m
   | input => exact .input
   | reply a n => exact .reply a n
 
@@ -644,7 +724,10 @@ theorem par_value {t t' : Raw} (h : Par t t') : t.isValue = true → t'.isValue 
       simp only [Raw.isValue, Bool.and_eq_true] at hv
       apply isValue_subst _ _ _ (ihb hv.2)
       simp [Raw.isValue, ihv hv.1]
-  | wrap => intro _; rfl
+  | wrap _ _ hw ihu _ =>
+      intro hv
+      simp only [Raw.isValue, Bool.and_eq_true] at hv
+      rw [(wrapped_result hw).1]; exact ihu hv.1
   | failFn => intro hv; simp [Raw.isValue] at hv
   | failArg => intro hv; have := (isValue_app hv).2; simp [Raw.isValue] at this
   | failLeft => intro hv; simp [Raw.isValue] at hv
@@ -665,10 +748,7 @@ theorem par_lift {t t' : Raw} (h : Par t t') : ∀ c, Par (t.lift c) (t'.lift c)
       intro c
       exact .apply (by rw [isValue_lift]; exact hf) (by rw [isValue_lift]; exact hv)
         (ihf c) (ihv c) (apply_lift _ _ _ c ha)
-  | wrap _ _ ihu ihv =>
-      intro c
-      simp only [Raw.lift, lift_hold]
-      exact .wrap (by simpa [Raw.lift] using ihu c) (by simpa [Raw.lift] using ihv c)
+  | wrap _ _ hw ihu ihv => intro c; exact .wrap (ihu c) (ihv c) (wrapped_lift hw c)
   | failFn => intro c; exact .failFn
   | failArg => intro c; exact .failArg
   | failLeft => intro c; exact .failLeft
@@ -693,10 +773,7 @@ theorem par_liftReply {t t' : Raw} (h : Par t t') : ∀ c, Par (t.liftReply c) (
       intro c
       exact .apply (by rw [isValue_liftReply]; exact hf) (by rw [isValue_liftReply]; exact hv)
         (ihf c) (ihv c) (apply_liftReply _ _ _ c ha)
-  | wrap _ _ ihu ihv =>
-      intro c
-      simp only [Raw.liftReply, liftReply_hold]
-      exact .wrap (by simpa [Raw.liftReply] using ihu c) (by simpa [Raw.liftReply] using ihv c)
+  | wrap _ _ hw ihu ihv => intro c; exact .wrap (ihu c) (ihv c) (wrapped_liftReply hw c)
   | failFn => intro c; exact .failFn
   | failArg => intro c; exact .failArg
   | failLeft => intro c; exact .failLeft
@@ -738,11 +815,9 @@ theorem par_subst {t t' : Raw} (h : Par t t') : ∀ j s s', s.isValue = true →
       exact .apply (isValue_subst _ _ _ hf hs) (isValue_subst _ _ _ hv hs)
         (ihf j s s' hs hp) (ihv j s s' hs hp)
         (apply_subst _ _ _ j s' (par_value pv hv) ha)
-  | wrap _ _ ihu ihv =>
+  | wrap _ _ hw ihu ihv =>
       intro j s s' hs hp
-      simp only [Raw.subst, subst_hold]
-      exact .wrap (by simpa [Raw.subst] using ihu j s s' hs hp)
-        (by simpa [Raw.subst] using ihv j s s' hs hp)
+      exact .wrap (ihu j s s' hs hp) (ihv j s s' hs hp) (wrapped_subst hw j (par_value hp hs))
   | failFn => intro j s s' hs hp; exact .failFn
   | failArg => intro j s s' hs hp; exact .failArg
   | failLeft => intro j s s' hs hp; exact .failLeft
@@ -779,11 +854,8 @@ theorem par_substReply {t t' : Raw} (h : Par t t') :
       exact .apply (by rw [isValue_substReply hs]; exact hf)
         (by rw [isValue_substReply hs]; exact hv)
         (ihf j s hs) (ihv j s hs) (apply_substReply hs _ _ _ j ha)
-  | wrap _ _ ihu ihv =>
-      intro j s hs
-      simp only [Raw.substReply, substReply_hold]
-      exact .wrap (by simpa [Raw.substReply] using ihu j s hs)
-        (by simpa [Raw.substReply] using ihv j s hs)
+  | wrap _ _ hw ihu ihv =>
+      intro j s hs; exact .wrap (ihu j s hs) (ihv j s hs) (wrapped_substReply hw j hs)
   | failFn => intro j s hs; exact .failFn
   | failArg => intro j s hs; exact .failArg
   | failLeft => intro j s hs; exact .failLeft
@@ -809,6 +881,20 @@ theorem par_settled {u u' : Raw} (h : Par u u') (hv : u.isValue = true)
       · cases par_second hf; simp [Raw.apply] at ha
   | unfold => simp [Raw.settled] at hs
   | failArg => have := (isValue_app hv).2; simp [Raw.isValue] at this
+  | wrap _ _ hw => exact (wrapped_result hw).2.1
+  | pair pu pw =>
+      simp only [Raw.isValue, Bool.and_eq_true] at hv
+      cases pu with
+      | apply _ _ hf _ ha =>
+          rcases (isValue_app hv.1).1 with rfl | rfl
+          · cases par_first hf; simp [Raw.apply] at ha
+          · cases par_second hf; simp [Raw.apply] at ha
+      | unfold => simp [Raw.settled] at hs
+      | failArg => have := (isValue_app hv.1).2; simp [Raw.isValue] at this
+      | host k m => cases m <;> simp_all [Raw.settled]
+      | wrap _ _ hw' =>
+          rcases wrapped_cases hw' with ⟨-, -, -, -, rfl⟩ | ⟨-, -, -, -, -, -, rfl⟩ <;> rfl
+      | _ => first | rfl | simp_all [Raw.settled]
   | _ => first | rfl | simp_all [Raw.settled, Raw.isValue]
 
 theorem par_input {t : Raw} (h : Par .input t) : t = .input := by cases h; rfl
@@ -829,6 +915,28 @@ theorem par_fn {b t : Raw} (h : Par (.fn b) t) : ∃ c, t = .fn c ∧ Par b c :=
   cases h with
   | fn h => exact ⟨_, rfl, h⟩
 
+theorem par_guarded (k : HostOp) {b b' : Raw} (h : Par b b') :
+    Par (Raw.guarded k b) (Raw.guarded k b') :=
+  .fn (.app (par_lift (.fn h) 0) (par_refl _))
+
+theorem par_hostOp {k : HostOp} {a t : Raw} (h : Par (.pair (.host k false) a) t)
+    (ha : a.isValue = true) : ∃ a', t = .pair (.host k false) a' ∧ Par a a' := by
+  cases h with
+  | pair ph pa => cases ph; exact ⟨_, rfl, pa⟩
+  | wrap ph _ hw => cases ph; simp [Raw.wrapped] at hw
+  | failRight => simp [Raw.isValue] at ha
+
+theorem par_wrapped {u₀ v₀ p u₁ v₁ : Raw} (hw : Raw.wrapped u₀ v₀ = some p) (pu : Par u₀ u₁)
+    (pv : Par v₀ v₁) : ∃ p₁, Raw.wrapped u₁ v₁ = some p₁ ∧ Par p p₁ := by
+  rcases wrapped_cases hw with ⟨rfl, b, rfl, rfl⟩ | ⟨k, a, b, rfl, ha, rfl, rfl⟩
+  · cases par_input pu
+    obtain ⟨c, rfl, pc⟩ := par_fn pv
+    exact ⟨_, rfl, .pair .input (.fnOf (par_hold .int pc))⟩
+  · obtain ⟨c, rfl, pc⟩ := par_fn pv
+    obtain ⟨a', rfl, pa⟩ := par_hostOp pu ha
+    exact ⟨_, by simp [Raw.wrapped, par_value pa ha],
+      .pair (.pair (.host k true) pa) (par_guarded k pc)⟩
+
 theorem par_hd {f f' : Raw} (h : Par f f') (hv : f.isValue = true)
     (hd : ∀ a b, f = .define a b → False) : f'.hd = f.hd := by
   cases h with
@@ -837,6 +945,7 @@ theorem par_hd {f f' : Raw} (h : Par f f') (hv : f.isValue = true)
       · cases par_first hf; simp [Raw.apply] at ha
       · cases par_second hf; simp [Raw.apply] at ha
   | unfold => exact absurd rfl (hd _ _)
+  | wrap _ _ hw => rcases wrapped_cases hw with ⟨-, -, -, -, rfl⟩ | ⟨-, -, -, -, -, -, rfl⟩ <;> rfl
   | failArg => have := (isValue_app hv).2; simp [Raw.isValue] at this
   | _ => first | rfl | simp [Raw.isValue] at hv
 
@@ -858,10 +967,11 @@ theorem par_top {v v' : Raw} (h : Par v v') : v.isValue = true → v.waits = fal
       intro hv hw
       simp only [Raw.isValue, Raw.waits, Bool.and_eq_true, Bool.or_eq_false_iff] at hv hw
       simp [Raw.top, ihu hv.1 hw.1, ihv hv.2 hw.2]
-  | wrap _ _ ihu ihv =>
+  | wrap _ _ hp ihu ihv =>
       intro hv hw
       simp only [Raw.isValue, Raw.waits, Bool.and_eq_true, Bool.or_eq_false_iff] at hv hw
-      simp [Raw.top, ← ihu hv.1 hw.1, ← ihv hv.2 hw.2]
+      rw [(wrapped_result hp).2.2.1]
+      simp [Raw.top, ihu hv.1 hw.1, ihv hv.2 hw.2]
   | unfold => intro _ hw; simp [Raw.waits] at hw
   | failArg => intro hv; have := (isValue_app hv).2; simp [Raw.isValue] at this
   | _ => intro hv _; first | rfl | simp [Raw.isValue] at hv
@@ -873,6 +983,7 @@ theorem par_val {t t' : Raw} (h : Par t t') (hv : t.isValue = true) (hw : t.wait
       rcases (isValue_app hv).1 with rfl | rfl
       · cases par_first hf; simp [Raw.apply] at ha
       · cases par_second hf; simp [Raw.apply] at ha
+  | wrap _ _ hw => rcases wrapped_cases hw with ⟨-, -, -, -, rfl⟩ | ⟨-, -, -, -, -, -, rfl⟩ <;> rfl
   | unfold => simp [Raw.waits] at hw
   | failArg => have := (isValue_app hv).2; simp [Raw.isValue] at this
   | _ => rfl
@@ -883,13 +994,10 @@ theorem par_view {t t' : Raw} (h : Par t t') (hv : t.isValue = true) (hw : t.wai
   | pair pu pw =>
       simp only [Raw.isValue, Raw.waits, Bool.and_eq_true, Bool.or_eq_false_iff] at hv hw
       simp [Raw.view, par_val pu hv.1 hw.1, par_val pw hv.2 hw.2]
-  | wrap pu pw =>
+  | wrap pu pw hp =>
       simp only [Raw.isValue, Raw.waits, Bool.and_eq_true, Bool.or_eq_false_iff] at hv hw
-      have h1 := par_val pu hv.1 hw.1
-      have h2 := par_val pw hv.2 hw.2
-      simp only [Raw.view]
-      rw [← h1, ← h2]
-      rfl
+      rw [(wrapped_result hp).2.2.2]
+      simp [Raw.view, par_val pu hv.1 hw.1, par_val pw hv.2 hw.2]
   | apply _ _ hf _ ha =>
       rcases (isValue_app hv).1 with rfl | rfl
       · cases par_first hf; simp [Raw.apply] at ha
@@ -917,10 +1025,10 @@ theorem par_apply {f v f' v' r : Raw} (hf : f.isValue = true) (hv : v.isValue = 
         exact ⟨_, by simp [Raw.apply, par_parts pu pw hv.1 hs],
           par_subst (par_subst pb 0 _ _ (by rw [isValue_lift]; exact hv.2)
           (par_lift pw 0)) 0 _ _ hv.1 pu⟩
-      | wrap pu pw =>
+      | wrap pu pw hp =>
           rcases parts_cases hs with hs | ⟨rfl, ⟨a', b, rfl⟩⟩
-          · have := par_settled pu hv.1 hs; simp [Raw.settled] at this
-          · obtain ⟨c, hc, -⟩ := par_fnOf pw; cases hc
+          · have := par_settled pu hv.1 hs; rw [wrapped_settled hp] at this; cases this
+          · obtain ⟨c, hc, -⟩ := par_fnOf pw; obtain ⟨d, rfl⟩ := wrapped_fn hp; cases hc
       | failLeft => simp [Raw.isValue] at hv
       | failRight => simp [Raw.isValue] at hv
   case h_3 =>
@@ -956,9 +1064,7 @@ theorem par_apply {f v f' v' r : Raw} (hf : f.isValue = true) (hv : v.isValue = 
     exact ⟨_, by simp [Raw.apply, hw', par_view pv hv hw, he], par_refl _⟩
   case h_8 | h_9 | h_10 => cases pf; cases pv; exact ⟨_, rfl, par_refl _⟩
 
-def Raw.pairUp : Raw → Raw → Raw
-  | .input, .fn b => .pair .input (.fnOf .int (b.hold .int))
-  | u, v => .pair u v
+def Raw.pairUp (u v : Raw) : Raw := (Raw.wrapped u v).getD (.pair u v)
 
 def Raw.dev : Raw → Raw
   | .fn b => .fn b.dev
@@ -989,22 +1095,20 @@ theorem par_dev {t t' : Raw} (h : Par t t') : Par t' t.dev := by
         rcases hc with rfl | rfl
         · cases par_fail pu; exact .failLeft
         · cases par_fail pv; exact .failRight
-      · unfold Raw.pairUp
-        split
-        · rename_i hu hv'; rw [hu] at ihu; rw [hv'] at ihv; exact .wrap ihu ihv
-        · exact .pair ihu ihv
-  | @wrap u v b pu pv ihu ihv =>
-      have hu := par_input ihu
-      obtain ⟨c, hc, pc⟩ := par_fn ihv
+      · simp only [Raw.pairUp]
+        cases hw : Raw.wrapped u.dev v.dev with
+        | some p => exact .wrap ihu ihv hw
+        | none => exact .pair ihu ihv
+  | @wrap u u₀ v v₀ p pu pv hw ihu ihv =>
+      obtain ⟨p₁, hw₁, pp⟩ := par_wrapped hw ihu ihv
       simp only [Raw.dev]
       split
       · rename_i h
+        obtain ⟨d, rfl⟩ := wrapped_fn hw
         rcases h with rfl | rfl
-        · cases par_fail pu
+        · cases par_fail pu; simp [Raw.wrapped] at hw
         · cases par_fail pv
-      · rw [hu, hc]
-        simp only [Raw.pairUp]
-        exact .pair .input (.fnOf (par_hold .int pc))
+      · simp only [Raw.pairUp, hw₁, Option.getD_some]; exact pp
   | @app f f' v v' pf pv ihf ihv =>
       simp only [Raw.dev]
       split
@@ -1074,9 +1178,9 @@ theorem par_reds {t t' : Raw} (h : Par t t') : Reds t t' := by
       exact ((Reds.map (Raw.app · _) Red.inAppFn ihf).trans
         (Reds.map (Raw.app _) Red.inAppArg ihv)).trans
         (.single (.apply (par_value pf hf) (par_value pv hv) ha))
-  | wrap _ _ ihu ihv =>
+  | wrap _ _ hw ihu ihv =>
       exact ((Reds.map (Raw.pair · _) Red.inPairLeft ihu).trans
-        (Reds.map (Raw.pair _) Red.inPairRight ihv)).trans (.single .wrap)
+        (Reds.map (Raw.pair _) Red.inPairRight ihv)).trans (.single (.wrap hw))
   | failFn => exact .single .failFn
   | failArg => exact .single .failArg
   | failLeft => exact .single .failLeft
@@ -1095,7 +1199,7 @@ theorem red_par {t t' : Raw} (h : Red t t') : Par t t' := by
   | failLeft => exact .failLeft
   | failRight => exact .failRight
   | unfold hv => exact .unfold hv (par_refl _) (par_refl _)
-  | wrap => exact .wrap (par_refl _) (par_refl _)
+  | wrap hw => exact .wrap (par_refl _) (par_refl _) hw
   | inFn _ ih => exact .fn ih
   | inFnPair _ ih => exact .fnPair ih
   | inFnOf _ ih => exact .fnOf ih

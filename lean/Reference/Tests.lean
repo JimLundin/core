@@ -306,19 +306,37 @@ def deepBody : Raw :=
 
 example : deepBody.onSmallerParts = true := by decide
 
-example : World.answer ⟨[], [], []⟩ (.pair (.host .print) (Raw.ofText "hi")) (.fn (.name 0)) =
-    some (.app (.fn (.name 0)) .unit, ⟨[], [], ["hi"]⟩) := by decide
+example : World.answer ⟨[], [], []⟩ (.pair (.host .print true) (Raw.ofBytes [104, 105]))
+    (.fn (.name 0)) = some (.app (.fn (.name 0)) .unit, ⟨[], [], [[104, 105]]⟩) := by decide
+
+example : World.answer ⟨[], [], []⟩ (.pair (.host .print false) (Raw.ofText "€")) (.fn (.name 0)) =
+    some (.fail, ⟨[], [], []⟩) := by decide
+
+example : (Raw.pair (.pair (.host .print false) (Raw.ofBytes [104])) (.fn (.name 0))).step =
+    some (.pair (.pair (.host .print true) (Raw.ofBytes [104]))
+      (Raw.guarded .print (.name 0))) := by
+  decide
+
+example : (Raw.app (Raw.guarded .print (.name 0)) (.lit 5)).run 10 = .fail := by decide
+
+example : (Raw.app (Raw.guarded .print (.name 0)) .unit).run 10 = .unit := by decide
+
+example : (Raw.app (Raw.guarded .read (.name 0)) (Raw.ofBytes [1, 255])).run 200 =
+    Raw.ofBytes [1, 255] := by decide
+
+example : (Raw.app (Raw.guarded .read (.name 0)) (Raw.ofBytes [256])).run 200 = .fail := by
+  decide
 
 example :
-    World.answer ⟨[], [("a", [120, 255])], []⟩ (.pair (.host .read) (Raw.ofText "a"))
+    World.answer ⟨[], [("a", [120, 255])], []⟩ (.pair (.host .read false) (Raw.ofText "a"))
       (.fn (.name 0)) =
       some (.app (.fn (.name 0)) (Raw.ofBytes [120, 255]), ⟨[], [("a", [120, 255])], []⟩) := by
   decide
 
-example : World.answer ⟨[], [], []⟩ (.pair (.host .read) (Raw.ofText "a")) (.fn (.name 0)) =
+example : World.answer ⟨[], [], []⟩ (.pair (.host .read false) (Raw.ofText "a")) (.fn (.name 0)) =
     some (.fail, ⟨[], [], []⟩) := by decide
 
-example : World.answer ⟨[], [], []⟩ (.pair (.host .print) (.lit 5)) (.fn (.name 0)) =
+example : World.answer ⟨[], [], []⟩ (.pair (.host .print false) (.lit 5)) (.fn (.name 0)) =
     some (.fail, ⟨[], [], []⟩) := by decide
 
 example : World.answer ⟨[], [], []⟩ .input (.fn (.name 0)) = none := by decide
@@ -327,12 +345,13 @@ example : Raw.serve 100 10 ⟨[3], [], []⟩ (ask (.app .first (.name 0))) =
     some (.app .first (.lit 3), ⟨[], [], []⟩) := by decide
 
 example : Raw.serve 100 10 ⟨[], [], []⟩
-    (.app .second (.pair (.pair (.host .write) (.pair (Raw.ofText "a") (Raw.ofBytes [0, 200])))
+    (.app .second (.pair
+      (.pair (.host .write false) (.pair (Raw.ofText "a") (Raw.ofBytes [0, 200])))
       (.fn (.app .first (.name 0))))) =
     some (.app .first .unit, ⟨[], [("a", [0, 200])], []⟩) := by decide
 
 example : World.answer ⟨[], [], []⟩
-    (.pair (.host .write) (.pair (Raw.ofText "a") (Raw.ofBytes [256]))) (.fn (.name 0)) =
+    (.pair (.host .write false) (.pair (Raw.ofText "a") (Raw.ofBytes [256]))) (.fn (.name 0)) =
     some (.fail, ⟨[], [], []⟩) := by decide
 
 example : (Raw.app (.op .intDiv) (.pair (.lit (-7)) (.lit 2))).step = some (.lit (-4)) := by decide

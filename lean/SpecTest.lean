@@ -111,6 +111,9 @@ def given (globals : List (String × Raw)) (g : Given) (toks : Array Tok) : Exce
     return { g with wrote := g.wrote ++ [f] }
   | _ => throw "a host run lists input, file, prints and wrote"
 
+def shown (bs : List Nat) : String :=
+  (String.fromUTF8? (ByteArray.mk (bs.map Nat.toUInt8).toArray)).getD s!"{bs}"
+
 def finished : Raw → Raw
   | .app .first v => v
   | r => r
@@ -124,7 +127,8 @@ def checkHost (globals : List (String × Raw)) (toks : Array Tok) (clauses : Lis
   let some (r, w) := (← checked (← term globals [] lhs)).serve fuel fuel g.world
     | throw s!"did not finish in {fuel} steps"
   if finished r != want then throw s!"runs to {repr (finished r)}, expected {repr want}"
-  if w.printed != g.prints then throw s!"prints {repr w.printed}, expected {repr g.prints}"
+  if w.printed != g.prints.map utf8 then
+    throw s!"prints {repr (w.printed.map shown)}, expected {repr g.prints}"
   for (p, t) in g.wrote do
     if w.file p != some (utf8 t) then
       throw s!"{p} holds {repr (w.file p)}, expected the bytes of {repr t}"

@@ -51,7 +51,7 @@ theorem data_normal (t : Raw) (h : t.isData = true) : t.Normal := by
       cases r with
       | failLeft => simp [Raw.isData] at h
       | failRight => simp [Raw.isData] at h
-      | wrap => simp [Raw.isData] at h
+      | wrap hw => obtain ⟨b, rfl⟩ := wrapped_fn hw; simp [Raw.isData] at h
       | inPairLeft r => exact ihu h.1 _ r
       | inPairRight r => exact ihv h.2 _ r
   | app f v ihf ihv =>

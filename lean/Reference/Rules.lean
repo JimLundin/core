@@ -34,7 +34,7 @@ theorem prelude_ints (o : Op) (a b : Int) :
 theorem prelude_waits (o : Op) (i : Nat) (n : Int) :
     (Raw.app (.op o) (.pair (.reply .int i) (.lit n))).step = none := by
   simp [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply, Raw.waits, Raw.view, Raw.val, Op.eval,
-    Val.intLike]
+    Raw.wrapped, Val.intLike]
 
 theorem lift_subst (t : Raw) : ∀ (c : Nat) (s : Raw), (t.lift c).subst c s = t := by
   induction t with

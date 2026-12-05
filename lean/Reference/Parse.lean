@@ -136,7 +136,7 @@ partial def atom (cx : Ctx) (env : List String) (i : Nat) : Except String (Raw �
       match cx.toks[i + 1]? with
       | some (.sym "<|") =>
         let (v, j) ← atom cx env (i + 2)
-        return (.pair (.host h) v, j)
+        return (.pair (.host h false) v, j)
       | _ => throw s!"an operation of the host is written with its argument: {x} <| v"
     | none => return (← resolve cx env x, i + 1)
   | some (.num n) => return (.lit n, i + 1)

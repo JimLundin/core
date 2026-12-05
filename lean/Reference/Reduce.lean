@@ -9,7 +9,7 @@ inductive Red : Raw → Raw → Prop where
   | failArg {f : Raw} : Red (.app f .fail) .fail
   | failLeft {v : Raw} : Red (.pair .fail v) .fail
   | failRight {u : Raw} : Red (.pair u .fail) .fail
-  | wrap {b : Raw} : Red (.pair .input (.fn b)) (.pair .input (.fnOf .int (b.hold .int)))
+  | wrap {u v p : Raw} : Raw.wrapped u v = some p → Red (.pair u v) p
   | unfold {v b : Raw} : v.isValue = true → Red (.define v b) (b.subst 0 (.define v v))
   | inFn {b b' : Raw} : Red b b' → Red (.fn b) (.fn b')
   | inFnPair {b b' : Raw} : Red b b' → Red (.fnPair b) (.fnPair b')
@@ -36,7 +36,7 @@ theorem stepIn_sound (asked : Bool) (t : Raw) : ∀ t', t.stepIn asked = some t'
   case case9 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inAppArg (ih _ hy)
   case case11 | case15 | case18 =>
     rename_i hs ih; subst h; exact Red.inAppArg (Red.inPairLeft (ih _ hs))
-  case case12 => subst h; exact Red.inAppArg Red.wrap
+  case case12 p hw _ => subst h; exact Red.inAppArg (Red.wrap hw)
   case case13 =>
     rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inAppArg (Red.inPairRight (Red.inFn (ih _ hy)))
   case case16 =>
@@ -60,7 +60,7 @@ theorem stepIn_sound (asked : Bool) (t : Raw) : ∀ t', t.stepIn asked = some t'
   case case25 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inFnOf (ih _ hy)
   case case26 => rename_i hs ih; subst h; exact Red.inBlockLeft (ih _ hs)
   case case27 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inBlockRight (ih _ hy)
-  case case28 => subst h; exact Red.wrap
+  case case28 => rename_i hw; subst h; exact Red.wrap hw
   case case29 => rename_i hs ih; subst h; exact Red.inPairLeft (ih _ hs)
   case case30 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inPairRight (ih _ hy)
   case case31 => cases h

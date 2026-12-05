@@ -760,20 +760,20 @@ The host is what runs a program: the implementation, or the interface between th
 ```
 Host: Effect = {
   Input: (T: Type) |> T
-  Print: (line: Text) |> ()
+  Print: (line: Bytes) |> ()
   Read: (path: Text) |> Bytes
   Write: (path: Text, bytes: Bytes) |> ()
 }
 ```
 
 - `Input` asks for a value of type `T`, and the host answers with one. For now `T` is atomic: `Input <| Int` asks for an `Int`.
-- `Print` writes a line. A file is bytes: `Read` gives them, and `Write` replaces them, or makes the file when it is not there.
+- `Print` writes a line, as bytes. A file is bytes too: `Read` gives them, and `Write` replaces them, or makes the file when it is not there.
 
 More effects can be added later.
 
 **Running early.** Input needs nothing of its own in the core. A program that needs input performs `Input`, and running it stops at that request with what could be decided already done inside `k`: that is the residual program. Answering is applying `k` to the reply, and the program runs on. Since the order in which steps are taken does not matter, answering a residual gives what answering the program before running it gives: running early is a statement about handling, and it follows from that order.
 
-**The reply has its type.** The reply to `Input <| Int` is an `Int`, and the host promises it. Inside the `k` of `(Input <| Int, k)` the reply is therefore known to be an `Int`, and a check on its shape is decided from that before the answer comes. In return that `k` takes only an `Int`: whoever answers the request, the host or a handler of the program, answering with anything else fails. So that no one takes `k` out first, `(a, b) |> body` takes a pair apart only when its first item cannot still become an operation of the host: not a name, and not a definition still to be unfolded.
+**The reply has its type.** The reply to `Input <| Int` is an `Int`, and the host promises it. Inside the `k` of `(Input <| Int, k)` the reply is therefore known to be an `Int`, and a check on its shape is decided from that before the answer comes. In return that `k` takes only an `Int`: whoever answers the request, the host or a handler of the program, answering with anything else fails. So that no one takes `k` out first, `(a, b) |> body` takes a pair apart only when its first item cannot still become an operation of the host whose `k` has not been given its type: not a name, not a definition still to be unfolded, not such an operation, and not a pair whose first item is one of these.
 
 ```core-runs
 WithInput <| Int                       ⇒  Second <| (Input <| Int, x |> First <| x)
@@ -782,11 +782,11 @@ Handle <| (AddTen, WithInput <| Int)   ⇒  fails
 Handle <| (Quiet, WithInput <| Small)  ⇒  fails
 ```
 
-**Print, read and write.** Each is written with its argument, as `Print <| line`, `Read <| path` and `Write <| (path, bytes)`, and is performed like any operation. A line and a path are `Text`s. `Print` and `Write` reply with `()`, and `Read` with the bytes of the file. Their replies are not known before they come, so what depends on one waits for the answer inside `k`. Reading a file that is not there fails, and so does an argument that is not what the operation takes. A handler of the program can answer these operations itself, and then the host never sees them.
+**Print, read and write.** Each is written with its argument, as `Print <| line`, `Read <| path` and `Write <| (path, bytes)`, and is performed like any operation. A line is `Bytes` and a path a `Text`. `Print` and `Write` reply with `()`, and `Read` with the bytes of the file. Their replies have their types as an input's does: once the operation's argument is a value and it is paired with its `k`, that `k` first checks the reply with `Unit` or with `Bytes`, so whoever answers with anything else fails there. The check is made once, when the request is formed; a `k` built later around it, as `Sequence` and `Handle` build one, passes the reply on to it. These replies are not atomic, so what depends on one waits for the answer inside `k`. Reading a file that is not there fails, and so does an argument that is not what the operation takes. A handler of the program can answer these operations itself, and then the host never sees them. `PrintText` prints a text in UTF-8.
 
 A byte is an `Int` from 0 to 255, and `Bytes` is a list of them, as `Text` is a list of characters.
 
-**A format is a function.** The host reads and writes bytes and nothing else. What the bytes mean is a pair of maps written in the core: one from `Bytes` to a value and one back. `ReadAs <| (decode, path)` reads a file and finishes with `decode` of its bytes, which it first checks with `Bytes`, so a handler that answers a read with anything else fails there. `WriteAs <| (encode, path)` is a function that writes `encode` of what it is given. A generic is a function like any other, so a program defines a format of its own the same way. UTF-8 is the format of `Text`: `FromUtf8` decodes, and fails on bytes that are not UTF-8, and `ToUtf8` encodes. `ReadText` and `WriteText` read and write a text in it.
+**A format is a function.** The host reads and writes bytes and nothing else. What the bytes mean is a pair of maps written in the core: one from `Bytes` to a value and one back. `ReadAs <| (decode, path)` reads a file and finishes with `decode` of its bytes. `WriteAs <| (encode, path)` is a function that writes `encode` of what it is given. A generic is a function like any other, so a program defines a format of its own the same way. UTF-8 is the format of `Text`: `FromUtf8` decodes, and fails on bytes that are not UTF-8, and `ToUtf8` encodes. `ReadText` and `WriteText` read and write a text in it.
 
 ```core-defs
 Byte      = b |> Left <| (Holds <| (AtMost <| (Left <| (Holds <| (AtLeast <| (Int <| b, 0))), 255)))
@@ -801,10 +801,11 @@ FromUtf8  = bs |> Utf8Go <| ((0, 0), bs)
 Utf8Low   = (x, rest) |> Second <| (IntAdd <| (128, IntMod <| (x, 64)), rest)
 Utf8Char  = c |> { (x, y) |> Second <| (x, First <| ()), (x, y) |> { (x, y) |> Second <| (IntAdd <| (192, IntDiv <| (x, 64)), Utf8Low <| (x, First <| ())), (x, y) |> { (x, y) |> Second <| (IntAdd <| (224, IntDiv <| (x, 4096)), Utf8Low <| (IntDiv <| (x, 64), Utf8Low <| (x, First <| ()))), (x, y) |> Second <| (IntAdd <| (240, IntDiv <| (x, 262144)), Utf8Low <| (IntDiv <| (x, 4096), Utf8Low <| (IntDiv <| (x, 64), Utf8Low <| (x, First <| ())))) } <| (Less <| (x, 65536)) } <| (Less <| (x, 2048)) } <| (Less <| (Char <| c, 128))
 ToUtf8    = { n |> First <| (), (c, t) |> Append <| (Utf8Char <| c, ToUtf8 <| t) }
-ReadAs    = (decode, path) |> Sequence <| (Perform <| (Read <| path), b |> Finish <| (decode <| (Bytes <| b)))
+ReadAs    = (decode, path) |> Sequence <| (Perform <| (Read <| path), b |> Finish <| (decode <| b))
 WriteAs   = (encode, path) |> (v |> Perform <| (Write <| (path, encode <| v)))
 ReadText  = path |> ReadAs <| (FromUtf8, path)
 WriteText = path |> WriteAs <| (ToUtf8, path)
+PrintText = line |> Perform <| (Print <| (ToUtf8 <| line))
 ```
 
 `FromUtf8` takes one byte at a time with what it has of the character so far: how many bytes it still needs, and the bits it has. `Utf8Char` gives the bytes of one character.
@@ -822,9 +823,9 @@ FromUtf8 <| (Second <| (195, Second <| (65, First <| ())))            ⇒  fails
 `host t ⇒ r` runs `t` with the host answering its requests and says what it ends with: `r` when it finishes with `r`, `fails` when it fails, or the request it stopped at when the host has no answer for it. The lines under it give the host what it starts with and say what it must have done: `input v` is the next answer to an input request, `file "p" = "t"` is a file there at the start, holding the text in UTF-8, `prints "line"` lists the lines printed, all of them and in order, and `wrote "p" = "t"` says a file holds that text in UTF-8 at the end.
 
 ```core-defs
-Greet  = u |> Sequence <| (ReadText <| "name.txt", name |> Perform <| (Print <| (Append <| ("Hello, ", name))))
+Greet  = u |> Sequence <| (ReadText <| "name.txt", name |> PrintText <| (Append <| ("Hello, ", name)))
 Copy   = (from, to) |> Sequence <| (Perform <| (Read <| from), b |> Perform <| (Write <| (to, b)))
-AddTwo = u |> Sequence <| (Perform <| (Input <| Int), a |> Sequence <| (Perform <| (Input <| Int), b |> Perform <| (Print <| (IntText <| (IntAdd <| (a, b))))))
+AddTwo = u |> Sequence <| (Perform <| (Input <| Int), a |> Sequence <| (Perform <| (Input <| Int), b |> PrintText <| (IntText <| (IntAdd <| (a, b)))))
 SumIn  = acc |> Sequence <| (Perform <| (Input <| Int), x |> { z |> Finish <| acc, n |> SumIn <| (IntAdd <| (acc, x)) } <| (Equal <| (x, 0)))
 ```
 
@@ -850,6 +851,13 @@ host SumIn <| 0                    ⇒  12
   input 0
 host WithInput <| Int              ⇒  Second <| (Input <| Int, x |> First <| x)
 host Perform <| (Print <| 5)       ⇒  fails
+host PrintText <| "😀"             ⇒  ()
+  prints "😀"
+host Perform <| (Print <| "😀")     ⇒  fails
+Handle <| (Quiet, ReadText <| "a.txt")                          ⇒  fails
+Handle <| ({ v |> v, (o, k) |> k <| (First <| ()) }, ReadText <| "a.txt")   ⇒  ""
+Handle <| ({ v |> v, (o, k) |> k <| 5 }, ReadText <| "a.txt")    ⇒  fails
+Handle <| ({ v |> v, (o, k) |> k <| 5 }, PrintText <| "hi")      ⇒  fails
 host Perform <| (Write <| ("a.txt", "€"))   ⇒  fails
 Handle <| (Quiet, Perform <| (Print <| "hi"))   ⇒  ()
 ```

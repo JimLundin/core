@@ -69,7 +69,16 @@ def Raw.settled : Raw → Bool
   | .name _ => false
   | .define _ _ => false
   | .input => false
+  | .pair (.host _ false) _ => false
+  | .pair (.name _) _ => false
+  | .pair (.define _ _) _ => false
   | _ => true
+
+def Raw.wrapped : Raw → Raw → Option Raw
+  | .input, .fn b => some (.pair .input (.fnOf .int (b.hold .int)))
+  | .pair (.host h false) a, .fn b =>
+      if a.isValue then some (.pair (.pair (.host h true) a) (Raw.guarded h b)) else none
+  | _, _ => none
 
 def Raw.parts : Raw → Raw → Bool
   | .input, .fnOf _ _ => true
@@ -120,9 +129,9 @@ def Raw.stepIn (asked : Bool) : Raw → Option Raw
         match o.stepIn asked with
         | some o' => some (.app .second (.pair o' (.fn b)))
         | none =>
-          match o with
-          | .input => some (.app .second (.pair o (.fnOf .int (b.hold .int))))
-          | _ => (b.stepIn true).map fun b' ↦ .app .second (.pair o (.fn b'))
+          match Raw.wrapped o (.fn b) with
+          | some p => some (.app .second p)
+          | none => (b.stepIn true).map fun b' ↦ .app .second (.pair o (.fn b'))
   | .app .second (.pair o (.fnOf a b)) =>
       if o = .fail then some (.app .second .fail)
       else
@@ -149,11 +158,13 @@ def Raw.stepIn (asked : Bool) : Raw → Option Raw
       match f.stepIn asked with
       | some f' => some (.block f' g)
       | none => (g.stepIn asked).map (.block f)
-  | .pair .input (.fn b) => some (.pair .input (.fnOf .int (b.hold .int)))
   | .pair u v =>
-      match u.stepIn asked with
-      | some u' => some (.pair u' v)
-      | none => (v.stepIn asked).map (.pair u)
+      match Raw.wrapped u v with
+      | some p => some p
+      | none =>
+        match u.stepIn asked with
+        | some u' => some (.pair u' v)
+        | none => (v.stepIn asked).map (.pair u)
   | _ => none
 
 def Raw.step (t : Raw) : Option Raw := t.stepIn false
