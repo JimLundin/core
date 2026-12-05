@@ -1,4 +1,4 @@
-import Reference.Interp
+import Reference.Effects
 
 namespace Core
 
@@ -109,6 +109,24 @@ example : (Raw.app (.app tuple three) oneTwoThree).run 400 = oneTwoThree := by d
 example : (Raw.app (.app tuple three) oneTwo).run 400 = .fail := by decide
 
 example : (Raw.orElse (.app small (.lit 30)) (.lit 0)).run 20 = .lit 0 := by decide
+
+def addTen : Raw :=
+  .block (.fn (.name 0)) (.fnPair (.app (.name 0) (.app .add (.pair (.name 1) (.lit 10)))))
+
+def askTwice : Raw :=
+  .app Effects.sequence (.pair (.app Effects.perform (.lit 1)) (.fn
+    (.app Effects.sequence (.pair (.app Effects.perform (.lit 2))
+      (.fn (.app Effects.finish (.app .add (.pair (.name 1) (.name 0)))))))))
+
+example : (Raw.app Effects.handle (.pair addTen askTwice)).run 400 = .lit 23 := by decide
+
+example : (Raw.app Effects.handle
+    (.pair (Effects.otherwise (.lit 0)) (Effects.reify (.app small (.lit 30))))).run 400
+    = .lit 0 := by decide
+
+example : (Raw.app Effects.handle
+    (.pair (Effects.otherwise (.lit 0)) (Effects.reify (.app small (.lit 3))))).run 400
+    = .lit 3 := by decide
 
 end Tests
 
