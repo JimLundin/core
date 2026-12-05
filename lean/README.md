@@ -7,10 +7,12 @@ Build with `lake build`. The Lean version is in `lean-toolchain`.
 | File | Holds |
 |---|---|
 | `Calculus.lean` | written terms: the six elements, `Fail`, "otherwise", and the prelude maps; substitution |
+| `Subst.lean` | how lifting and substitution commute |
 | `Interp.lean` | one step by the rules; run until nothing more can run; supply an input |
 | `Rules.lean` | theorems that the interpreter obeys the equations |
-| `Staging.lean` | the first part of the proof that running before all input is there does not change the result |
+| `Staging.lean` | the proof that running before all input is there does not change the result |
 | `Reduce.lean` | the rules as a relation, one clause per rule, and the proof that every step of the interpreter is one of them |
+| `Confluence.lean` | the proof that the order in which steps are taken does not matter |
 | `Tests.lean` | programs and what they run to, checked by Lean when it builds |
 | `Parse.lean` | reads the core notation of the spec into terms |
 | `SpecTest.lean` | `lake test`: runs every example in `../spec/core.md` |
@@ -23,12 +25,14 @@ A definition that uses its own name becomes a `define` of itself; any other is p
 
 A function applied outside what it accepts fails; nothing gets stuck. The only reason a term stops running is that it waits for input. A definition that uses its own name is one form, as D says.
 
+A definition is used once its value is a value. A definition whose value and body are values is itself a value: it can be passed as an argument without being unfolded first. A check whose argument holds a definition not yet unfolded does not fail; the definition is unfolded first, as with an input that is not yet there.
+
 ## The track, and what is shown about it
 
 | Arrow | What has to hold | Status |
 |---|---|---|
 | 1 to 2 | each sugar rule keeps the meaning | proved in `model/Sugar.lean` |
-| 2 to 3 | running early does not change the final result | checked on examples; not proved |
+| 2 to 3 | running early does not change the final result | proved in `Staging.lean` |
 | 2 to 3 | when every shape check is decided, the residual is a term of the typed core | not proved |
 | stage 3 | a term of the typed core cannot get stuck and always finishes | proved in `model/Core.lean` |
 | 3 to 4 | the interpreter gives the value the typed core term means | checked on examples; not proved |
@@ -39,21 +43,39 @@ A term of the typed core (`model/Core.lean`) is a stage-3 program in which every
 
 | Equation | Theorem |
 |---|---|
-| D | `D`: a definition steps to its body with the definition for its name |
+| D | `D`: a definition whose value is a value steps to its body with the definition for its name |
 | S | `S`, `S_pair`: a function applied to a value steps to its body with the value for the name |
 | B | `B_first`, `B_second` |
 | E | `E`, by way of `lift_subst` |
 | F1 | `F1_fail`, `F1_value` |
 | a check | `check_int`, `check_int_fails` |
 
-`Reduce.lean` gives the rules as the relation `Red`, and `step_sound` shows that every step of the interpreter is one of its clauses.
+`Reduce.lean` gives the rules as the relation `Red`, and `step_sound` shows that every step of the interpreter is one of its clauses. `Red` allows every rule anywhere in a term, including inside a definition and on the right of "otherwise"; the interpreter picks one of those steps.
+
+## The order of steps, in `Confluence.lean`
+
+| Statement | Theorem |
+|---|---|
+| when a term has run two ways, both results run on to a common term | `confluence` |
+| a rule used inside one step after another, all at once | `Par`; `red_par`, `par_reds` relate it to `Red` |
+| every term has one result of using every rule it shows at once, and any `Par` step can be continued to it | `Raw.dev`, `par_dev` |
+| filling a slot with a value commutes with `Par` | `par_subst`, `par_lift` |
+| applying a function commutes with filling a slot and with `Par` | `apply_subst`, `apply_lift`, `par_apply` |
+
+Failing needs no special order. `(Fail, t)` fails at once whatever `t` does, and every term reached from it can still fail in one step.
 
 ## Running early, in `Staging.lean`
 
-The statement: run, supply an input, run again equals supply the input, then run. It has two parts, and the first is done.
+The statement: run, supply an input, run again equals supply the input, then run.
 
-- Proved: each rule gives the same term whether an input is supplied before the rule is used or after. `supply_S`, `supply_D` and `supply_B_first` state it per rule. Underneath is `subst_subst_closed`: supplying a value and filling a slot can be done in either order.
-- Not proved: that when several steps are possible, the order in which they are taken does not matter.
+| Statement | Theorem |
+|---|---|
+| a rule used before an input is supplied is still a step after it is supplied, for every rule | `red_subst`, `reds_subst` |
+| the two ways of running reach results that run on to a common term, whatever the number of steps on each side | `staging` |
+| when nothing more can run on either result, they are equal | `staging_normal` |
+| a result built only of numbers, `()`, pairs and cases is one on which nothing more can run | `data_normal`, `staging_data` |
+
+The per-rule forms `supply_S`, `supply_D` and `supply_B_first` are the closed-input cases of the general lemmas in `Subst.lean`.
 
 ## Not yet in the interpreter
 

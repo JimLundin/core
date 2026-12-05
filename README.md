@@ -16,10 +16,12 @@ spec/
   core.md            the specification: the equations and the syntax
 lean/                the reference interpreter (Lake package `reference`)
   Calculus.lean      written terms: the six elements, Fail, "otherwise", the prelude maps; substitution
+  Subst.lean         how lifting and substitution commute
   Interp.lean        one step by the rules; run until nothing more can run; supply an input
   Rules.lean         theorems that the interpreter obeys the equations (D, S, B, E, F1, checks)
-  Staging.lean       running early does not change the result (supply_S, supply_D, subst_subst_closed)
   Reduce.lean        the rules as a relation; every interpreter step is one of them
+  Confluence.lean    the order in which steps are taken does not matter
+  Staging.lean       running early does not change the result
   Tests.lean         programs and what they run to; types as maps
   Parse.lean         reads the spec's core notation
   SpecTest.lean      lake test: runs the spec's examples

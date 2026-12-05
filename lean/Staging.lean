@@ -1,4 +1,5 @@
 import Rules
+import Confluence
 
 namespace Core
 
@@ -69,5 +70,77 @@ theorem supply_D (s : Raw) (hs : s.Closed) (v b : Raw) (j : Nat) :
 
 theorem supply_B_first (s f u : Raw) (j : Nat) :
     (Raw.app f u).subst j s = .app (f.subst j s) (u.subst j s) := rfl
+
+theorem red_subst {t t' : Raw} (h : Red t t') (j : Nat) {s : Raw} (hs : s.isValue = true) :
+    Reds (t.subst j s) (t'.subst j s) :=
+  par_reds (par_subst (red_par h) j s s hs (par_refl s))
+
+theorem reds_subst {t t' : Raw} (h : Reds t t') (j : Nat) {s : Raw} (hs : s.isValue = true) :
+    Reds (t.subst j s) (t'.subst j s) := by
+  induction h with
+  | refl => exact .refl _
+  | step r _ ih => exact (red_subst r j hs).trans ih
+
+theorem run_reds (n : Nat) : ∀ t, Reds t (t.run n) := by
+  induction n with
+  | zero => intro t; exact .refl _
+  | succ n ih =>
+      intro t
+      simp only [Raw.run]
+      cases hs : t.step with
+      | none => exact .refl _
+      | some t' => exact .step (step_sound t t' hs) (ih t')
+
+theorem staging (t s : Raw) (hs : s.isValue = true) (n m k : Nat) :
+    ∃ c, Reds (((t.run n).supply s).run m) c ∧ Reds ((t.supply s).run k) c := by
+  have h1 : Reds (t.supply s) (((t.run n).supply s).run m) :=
+    (reds_subst (run_reds n t) 0 hs).trans (run_reds m _)
+  exact confluence h1 (run_reds k _)
+
+def Raw.Normal (t : Raw) : Prop := ∀ t', Red t t' → False
+
+theorem reds_normal {a b : Raw} (h : Reds a b) (ha : a.Normal) : b = a := by
+  cases h with
+  | refl => rfl
+  | step r _ => exact absurd r (ha _)
+
+theorem staging_normal (t s : Raw) (hs : s.isValue = true) (n m k : Nat)
+    (h1 : (((t.run n).supply s).run m).Normal) (h2 : ((t.supply s).run k).Normal) :
+    ((t.run n).supply s).run m = (t.supply s).run k := by
+  obtain ⟨c, hc1, hc2⟩ := staging t s hs n m k
+  rw [← reds_normal hc1 h1, ← reds_normal hc2 h2]
+
+def Raw.isData : Raw → Bool
+  | .lit _ => true
+  | .unit => true
+  | .pair u v => u.isData && v.isData
+  | .app .first v => v.isData
+  | .app .second v => v.isData
+  | _ => false
+
+theorem data_normal (t : Raw) (h : t.isData = true) : t.Normal := by
+  induction t with
+  | pair u v ihu ihv =>
+      intro t' r
+      simp only [Raw.isData, Bool.and_eq_true] at h
+      cases r with
+      | failLeft => simp [Raw.isData] at h
+      | failRight => simp [Raw.isData] at h
+      | inPairLeft r => exact ihu h.1 _ r
+      | inPairRight r => exact ihv h.2 _ r
+  | app f v ihf ihv =>
+      intro t' r
+      cases f <;> simp [Raw.isData] at h
+      all_goals cases r with
+        | apply _ _ ha => simp [Raw.apply] at ha
+        | failArg => simp [Raw.isData] at h
+        | inAppFn r => cases r
+        | inAppArg r => exact ihv h _ r
+  | _ => intro t' r; first | cases r; done | simp [Raw.isData] at h
+
+theorem staging_data (t s : Raw) (hs : s.isValue = true) (n m k : Nat)
+    (h1 : (((t.run n).supply s).run m).isData = true) (h2 : ((t.supply s).run k).isData = true) :
+    ((t.run n).supply s).run m = (t.supply s).run k :=
+  staging_normal t s hs n m k (data_normal _ h1) (data_normal _ h2)
 
 end Core

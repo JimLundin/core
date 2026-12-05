@@ -4,7 +4,7 @@ testDriver = "spectest"
 
 [[lean_lib]]
 name = "Reference"
-roots = ["Calculus", "Interp", "Rules", "Staging", "Reduce", "Tests", "Parse"]
+roots = ["Calculus", "Subst", "Interp", "Rules", "Staging", "Reduce", "Confluence", "Tests", "Parse"]
 
 [[lean_exe]]
 name = "spectest"

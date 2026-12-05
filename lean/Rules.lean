@@ -2,7 +2,9 @@ import Interp
 
 namespace Core
 
-theorem D (v b : Raw) : (Raw.define v b).step = some (b.subst 0 (.define v v)) := rfl
+theorem D (v b : Raw) (hv : v.isValue = true) :
+    (Raw.define v b).step = some (b.subst 0 (.define v v)) := by
+  simp [Raw.step, hv]
 
 theorem S (b v : Raw) (hv : v.isValue = true) :
     (Raw.app (.fn b) v).step = some (b.subst 0 v) := by

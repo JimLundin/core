@@ -7,16 +7,17 @@ def Raw.isValue : Raw → Bool
   | .app .first v => v.isValue
   | .app .second v => v.isValue
   | .app _ _ => false
-  | .define _ _ => false
+  | .define v b => v.isValue && b.isValue
   | .fail => false
   | .orElse _ _ => false
   | _ => true
 
-def Raw.awaitsInput : Raw → Bool
+def Raw.waits : Raw → Bool
   | .name _ => true
-  | .pair u v => u.awaitsInput || v.awaitsInput
-  | .app .first v => v.awaitsInput
-  | .app .second v => v.awaitsInput
+  | .define _ _ => true
+  | .pair u v => u.waits || v.waits
+  | .app .first v => v.waits
+  | .app .second v => v.waits
   | _ => false
 
 def Raw.shapeKnown : Raw → Bool
@@ -35,7 +36,8 @@ def Raw.apply : Raw → Raw → Option Raw
   | .first, _ => none
   | .second, _ => none
   | .name _, _ => none
-  | _, v => if v.awaitsInput then none else some .fail
+  | .define _ _, _ => none
+  | _, v => if v.waits then none else some .fail
 
 def Raw.step : Raw → Option Raw
   | .app .fail _ => some .fail
@@ -44,9 +46,14 @@ def Raw.step : Raw → Option Raw
   | .pair _ .fail => some .fail
   | .orElse .fail b => some b
   | .orElse a b => if a.isValue then some a else a.step.map (fun a' => .orElse a' b)
-  | .define v b => some (b.subst 0 (.define v v))
+  | .define v b =>
+      if v.isValue then some (b.subst 0 (.define v v))
+      else
+        match v.step with
+        | some v' => some (.define v' b)
+        | none => b.step.map (.define v)
   | .app (.define v w) u =>
-      if u.isValue && u.shapeKnown then some (.app (w.subst 0 (.define v v)) u)
+      if v.isValue && u.isValue && u.shapeKnown then some (.app (w.subst 0 (.define v v)) u)
       else u.step.map (.app (.define v w))
   | .app f v =>
       match (if f.isValue && v.isValue then Raw.apply f v else none) with
