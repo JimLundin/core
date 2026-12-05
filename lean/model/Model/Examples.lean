@@ -130,16 +130,16 @@ def tuple : TyTm (Γ.val (fun _ ↦ NatW))
 
 example : (TyTm.at (tuple (Γ := Γ)) zeroN).den = fun _ ↦ Unit := rfl
 
-example : (TyTm.at (tuple (Γ := Γ)) (succN (succN zeroN))).den
-    = fun _ ↦ (_ : Int) × (_ : Int) × Unit := rfl
+example : (TyTm.at (tuple (Γ := Γ)) (succN (succN zeroN))).den =
+    fun _ ↦ (_ : Int) × (_ : Int) × Unit := rfl
 
 def pairOfTwo : Tm Γ (TyTm.at (tuple (Γ := Γ)) (succN (succN zeroN))).den
     (fun _ ↦ ⟨(1 : Int), ⟨(2 : Int), ()⟩⟩) :=
   Tm.pair (A := fun _ ↦ Int) (B := fun _ ↦ (_ : Int) × Unit) (.lit 1)
     (Tm.pair (A := fun _ ↦ Int) (B := fun _ ↦ Unit) (.lit 2) .unit)
 
-example : (TyTm.at (tuple (Γ := Γ)) (succN (succN (succN zeroN)))).den
-    = fun _ ↦ (_ : Int) × (_ : Int) × (_ : Int) × Unit := rfl
+example : (TyTm.at (tuple (Γ := Γ)) (succN (succN (succN zeroN)))).den =
+    fun _ ↦ (_ : Int) × (_ : Int) × (_ : Int) × Unit := rfl
 
 def tripleOfInts : Tm Γ (TyTm.at (tuple (Γ := Γ)) (succN (succN (succN zeroN)))).den
     (fun _ ↦ ⟨(1 : Int), ⟨(2 : Int), ⟨(3 : Int), ()⟩⟩⟩) :=

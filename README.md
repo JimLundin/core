@@ -36,28 +36,37 @@ lean/                the reference interpreter (Lake package `reference`)
       Examples.lean  programs written in the core that Lean accepts
       Effects.lean   runs, and failing and "otherwise" over them
       Sugar.lean     lists, patterns, arms, and the other sugar that needs proof
+  lint/              the lint driver of both packages (Lake package `lint`)
+tools/
+  leanstyle/         the style checker of the Lean sources (a Python project)
 ```
 
 The READMEs in `lean/` and `lean/model/` map each equation to the theorem that proves it.
 
 ## Building
 
-CI (`.github/workflows/lean.yml`) runs on every push and pull request, once per package, with `leanprover/lean-action`:
+CI (`.github/workflows/ci.yml`) runs on every push and pull request. The `lean` job runs once per package with `leanprover/lean-action`:
 
 - `lake build --wfail`: the build fails on any warning.
 - `lake test` in `lean/`: runs every `core-runs` example in `spec/core.md` on the reference interpreter.
-- `lake lint`: Lean's built-in linters (`builtinLint = true`).
+- `lake lint`: the lint driver in `lean/lint` runs the environment linters of [Batteries](https://github.com/leanprover-community/batteries) on every declaration of the package: `simpNF`, `unusedArguments`, `synTaut`, `unusedHavesSuffices`, `impossibleInstance`, `nonClassInstance` and `simpComm`. `docBlame`, which asks for a doc comment on every definition, is left out because this project has no comments. Batteries is a dependency of `lean/lint` only; the libraries do not import it.
 - `leanchecker`: the kernel checks every declaration again.
 - An axiom audit: no theorem may rest on an axiom other than `propext`, `Classical.choice` and `Quot.sound`, so neither `sorry` nor `native_decide` gets through.
 
-A separate `style` job runs `tools/leanstyle`, a small Python checker with no dependencies, over both packages:
+Both lakefiles set `autoImplicit = false`, so every variable is bound where it is used, and turn on Lean's extra linters (`linter.extra`). To run what CI runs, in each package: `lake build --wfail && lake test && lake lint`.
+
+Each Lean package pins its Lean version in `lean-toolchain`.
 
 ```
-PYTHONPATH=tools python3 -m leanstyle lean lean/model          # check
-PYTHONPATH=tools python3 -m leanstyle --fix lean lean/model    # rewrite `fun x =>` and whitespace
+cd lean && lake build
+cd lean/model && lake build
 ```
 
-It follows the [Mathlib style guide](https://leanprover-community.github.io/contribute/style.html) where a rule can be checked from the text alone, and adds this project's own rules:
+### Style
+
+The Lean sources follow the [Mathlib style guide](https://leanprover-community.github.io/contribute/style.html) and its [naming conventions](https://leanprover-community.github.io/contribute/naming.html): a theorem is named for what it states (`step_app_fn`, `sequence_assoc`), not for the equation it proves; the tables in the Lean READMEs give the equation each one proves.
+
+`tools/leanstyle` checks the rules that can be read from the text alone, and adds this project's own:
 
 | Rule | What it asks |
 |---|---|
@@ -68,20 +77,23 @@ It follows the [Mathlib style guide](https://leanprover-community.github.io/cont
 | `fun-arrow` | `fun x ↦`, not `fun x =>` or `λ`; a `fun \| ... =>` match keeps `=>` |
 | `dollar` | `<\|`, not `$` |
 | `cdot` | focus a goal with `·`, not `.` |
-| `line-start` | `by` and `:=` end a line; neither starts one |
+| `line-start` | `by`, `:=` and operators such as `=`, `∧` and `→` end a line; none starts one |
 | `set-option` | no `pp.`, `trace.` or `profiler` options left in |
 | `type-name` | `inductive`, `structure` and `class` names are UpperCamelCase |
-| `root-imports` | the root module (`Reference.lean`, `Model.lean`) imports every module of its library, so that all of them are built and audited |
+| `theorem-name` | theorem names are snake_case: no part of the name after the last dot starts with a capital |
+| `root-imports` | a root module (`Reference.lean`, `Model.lean`) imports every module of its library, so that all of them are built and audited |
 
-The rest of the Mathlib guide (indentation of statements and proofs, where to break a long line, naming) is followed by hand. The checker itself is formatted and linted with `ruff` (configured in `tools/pyproject.toml`), and its tests run with `python3 -m unittest discover -s tests` in `tools/`.
-
-Both lakefiles set `autoImplicit = false`, so every variable is bound where it is used, and turn on the extra linters (`linter.extra`). To run what CI runs, in each package: `lake build --wfail && lake test && lake lint`.
-
-Each Lean package pins its Lean version in `lean-toolchain`.
+The rest of the guide (indentation, where to break a long line, naming beyond the case of a name) is followed by hand.
 
 ```
-cd lean && lake build
-cd lean/model && lake build
+uv run --project tools/leanstyle leanstyle lean lean/model lean/lint          # check
+uv run --project tools/leanstyle leanstyle --fix lean lean/model lean/lint    # rewrite `fun x =>` and whitespace
+```
+
+`tools/leanstyle` is written to the Python profile of [JimLundin/standards](https://github.com/JimLundin/standards): a pure core of data and functions under `core/`, a thin shell that reads and writes the files under `shell/`, ordered collections from `ordered`, and that profile's ruff, basedpyright, import-linter, test and mutation settings in its `pyproject.toml`. The `style` job runs the standards' gate on it at the `release` tier, runs the gate's workflow, link and file-mode checks on the whole repository, and then runs the checker on the Lean packages. The workflow pins the standards' commit in `STANDARDS_COMMIT`, and the `uv`, Python and `scc` versions of that commit's `tools.env`; bump them together. To run the gate locally, with a checkout of the standards at that commit:
+
+```
+STANDARDS_LOCAL_TIERS=1 uv run --frozen -q --project ../standards/checks python -I -m checks gate python release tools/leanstyle
 ```
 
 ## The one track

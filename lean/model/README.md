@@ -16,12 +16,12 @@ Build with `lake build`. The Lean version is in `lean-toolchain`.
 
 | Equation | Theorem in `Model/Core.lean` | Axioms |
 |---|---|---|
-| S | `S` | none |
-| D, no self-reference | `D`, and with S: `S_D`, `S_D_pair` | none |
-| D, with self-reference, on a built value | `D_rec`; for a type, `D_rec_type` | none |
-| D has exactly one solution under R1 | `D_rec_unique`; for a type, `D_rec_type_unique` | function extensionality |
-| B | `B_first`, `B_second` | none |
-| E | `E` | none |
+| S | `den_app_fn_eq_den_bind` | none |
+| D, no self-reference | `den_bind`, and with S: `den_app_fn`, `den_app_fnProd_pair` | none |
+| D, with self-reference, on a built value | `den_app_fold_sup`; for a type, `den_at_fold_sup` | none |
+| D has exactly one solution under R1 | `den_fold_unique`; for a type, `den_typeFold_unique` | function extensionality |
+| B | `den_app_fnSum_left`, `den_app_fnSum_right` | none |
+| E | `den_eta` | none |
 | Filling a type slot | `fill_type` | none |
 | A type by cases, at a case | `cases_first` | none |
 | Consistency | `consistent` | none |

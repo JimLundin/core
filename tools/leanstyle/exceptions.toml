@@ -1,0 +1,4 @@
+[[exception]]
+path = "src/leanstyle/shell/cli.py"
+rule = "banned-api"
+reason = "shell-effect: the command line reads argv and writes the report to stdout and the usage to stderr; every decision about them is in the core"

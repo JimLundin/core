@@ -1,0 +1,17 @@
+name = "lint"
+defaultTargets = ["lint"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+linter.extra = true
+
+[[require]]
+name = "batteries"
+git = "https://github.com/leanprover-community/batteries"
+rev = "v4.37.0-rc2"
+
+[[lean_exe]]
+name = "lint"
+root = "Lint"
+supportInterpreter = true

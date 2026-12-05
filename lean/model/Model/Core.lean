@@ -148,43 +148,44 @@ def TyTm.den {Γ : Scope} {A : Fam Γ} (_ : TyTm Γ A) : Fam Γ := A
 
 variable {Γ : Scope} {A : Fam Γ}
 
-theorem S_D {B : Fam (Γ.val A)} {b : (p : Γ.val A) → B p} {u : (ρ : Γ) → A ρ}
+theorem den_app_fn {B : Fam (Γ.val A)} {b : (p : Γ.val A) → B p} {u : (ρ : Γ) → A ρ}
     (body : Tm (Γ.val A) B b) (v : Tm Γ A u) :
     (Tm.app (.fn body) v).den = fun ρ ↦ body.den ⟨ρ, v.den ρ⟩ := rfl
 
-theorem S_D_pair {B : Fam (Γ.val A)} {C : Fam ((Γ.val A).val B)} {c : (q : (Γ.val A).val B) → C q}
+theorem den_app_fnProd_pair {B : Fam (Γ.val A)} {C : Fam ((Γ.val A).val B)}
+    {c : (q : (Γ.val A).val B) → C q}
     {u : (ρ : Γ) → A ρ} {w : (ρ : Γ) → B ⟨ρ, u ρ⟩}
     (body : Tm ((Γ.val A).val B) C c) (x : Tm Γ A u) (y : Tm Γ (fun ρ ↦ B ⟨ρ, u ρ⟩) w) :
     (Tm.app (B := fun e ↦ C ⟨⟨e.1, e.2.1⟩, e.2.2⟩) (.fnProd body) (.pair x y)).den =
       fun ρ ↦ body.den ⟨⟨ρ, x.den ρ⟩, y.den ρ⟩ := rfl
 
-theorem B_first {B : Fam Γ} {C : Fam (Γ.val (fun ρ ↦ Sum (A ρ) (B ρ)))}
+theorem den_app_fnSum_left {B : Fam Γ} {C : Fam (Γ.val (fun ρ ↦ Sum (A ρ) (B ρ)))}
     {p : (e : Γ.val A) → C ⟨e.1, .inl e.2⟩} {q : (e : Γ.val B) → C ⟨e.1, .inr e.2⟩}
     {u : (ρ : Γ) → A ρ}
     (pt : Tm (Γ.val A) (fun e ↦ C ⟨e.1, .inl e.2⟩) p)
     (qt : Tm (Γ.val B) (fun e ↦ C ⟨e.1, .inr e.2⟩) q) (ut : Tm Γ A u) :
-    (Tm.app (.fnSum pt qt) (Tm.app (B := fun e ↦ Sum (A e.1) (B e.1)) .left ut)).den
-      = fun ρ ↦ pt.den ⟨ρ, ut.den ρ⟩ := rfl
+    (Tm.app (.fnSum pt qt) (Tm.app (B := fun e ↦ Sum (A e.1) (B e.1)) .left ut)).den =
+      fun ρ ↦ pt.den ⟨ρ, ut.den ρ⟩ := rfl
 
-theorem B_second {B : Fam Γ} {C : Fam (Γ.val (fun ρ ↦ Sum (A ρ) (B ρ)))}
+theorem den_app_fnSum_right {B : Fam Γ} {C : Fam (Γ.val (fun ρ ↦ Sum (A ρ) (B ρ)))}
     {p : (e : Γ.val A) → C ⟨e.1, .inl e.2⟩} {q : (e : Γ.val B) → C ⟨e.1, .inr e.2⟩}
     {u : (ρ : Γ) → B ρ}
     (pt : Tm (Γ.val A) (fun e ↦ C ⟨e.1, .inl e.2⟩) p)
     (qt : Tm (Γ.val B) (fun e ↦ C ⟨e.1, .inr e.2⟩) q) (ut : Tm Γ B u) :
-    (Tm.app (.fnSum pt qt) (Tm.app (B := fun e ↦ Sum (A e.1) (B e.1)) .right ut)).den
-      = fun ρ ↦ qt.den ⟨ρ, ut.den ρ⟩ := rfl
+    (Tm.app (.fnSum pt qt) (Tm.app (B := fun e ↦ Sum (A e.1) (B e.1)) .right ut)).den =
+      fun ρ ↦ qt.den ⟨ρ, ut.den ρ⟩ := rfl
 
-theorem E {B : Fam (Γ.val A)} {f : (ρ : Γ) → (x : A ρ) → B ⟨ρ, x⟩}
+theorem den_eta {B : Fam (Γ.val A)} {f : (ρ : Γ) → (x : A ρ) → B ⟨ρ, x⟩}
     (ft : Tm Γ (fun ρ ↦ (x : A ρ) → B ⟨ρ, x⟩) f) :
     (fun ρ x ↦ ft.den ρ x) = ft.den := rfl
 
-theorem D_rec {S : Fam Γ} {P : Fam (Γ.val S)} {C : Fam Γ}
+theorem den_app_fold_sup {S : Fam Γ} {P : Fam (Γ.val S)} {C : Fam Γ}
     {step : (q : (Γ.val S).val (fun e ↦ P e → C e.1)) → C q.1.1}
     {s : (ρ : Γ) → S ρ} {parts : (ρ : Γ) → P ⟨ρ, s ρ⟩ → W (S ρ) (fun x ↦ P ⟨ρ, x⟩)}
     (stepT : Tm ((Γ.val S).val (fun e ↦ P e → C e.1)) (fun q ↦ C q.1.1) step)
     (st : Tm Γ S s) (pt : Tm Γ (fun ρ ↦ P ⟨ρ, s ρ⟩ → W (S ρ) (fun x ↦ P ⟨ρ, x⟩)) parts) :
-    (Tm.app (B := fun e ↦ C e.1) (.fold stepT) (.sup st pt)).den
-      = fun ρ ↦ stepT.den ⟨⟨ρ, st.den ρ⟩, fun p ↦ (Tm.fold stepT).den ρ (pt.den ρ p)⟩ := rfl
+    (Tm.app (B := fun e ↦ C e.1) (.fold stepT) (.sup st pt)).den =
+      fun ρ ↦ stepT.den ⟨⟨ρ, st.den ρ⟩, fun p ↦ (Tm.fold stepT).den ρ (pt.den ρ p)⟩ := rfl
 
 theorem fill_type {B : Fam Γ.ty} {b : (p : Γ.ty) → B p} {T : Fam Γ}
     (body : Tm Γ.ty B b) (ty : TyTm Γ T) :
@@ -192,16 +193,16 @@ theorem fill_type {B : Fam Γ.ty} {b : (p : Γ.ty) → B p} {T : Fam Γ}
 
 theorem cases_first {B : Fam Γ} {P : Fam (Γ.val A)} {Q : Fam (Γ.val B)} {u : (ρ : Γ) → A ρ}
     (pt : TyTm (Γ.val A) P) (qt : TyTm (Γ.val B) Q) (ut : Tm Γ A u) :
-    (TyTm.at (.cases pt qt) (Tm.app (B := fun e ↦ Sum (A e.1) (B e.1)) .left ut)).den
-      = (TyTm.at pt ut).den := rfl
+    (TyTm.at (.cases pt qt) (Tm.app (B := fun e ↦ Sum (A e.1) (B e.1)) .left ut)).den =
+      (TyTm.at pt ut).den := rfl
 
-theorem D_rec_type {S : Fam Γ} {P : Fam (Γ.val S)}
+theorem den_at_fold_sup {S : Fam Γ} {P : Fam (Γ.val S)}
     {F : Fam ((Γ.val S).big (fun e ↦ P e → Type))}
     {s : (ρ : Γ) → S ρ} {parts : (ρ : Γ) → P ⟨ρ, s ρ⟩ → W (S ρ) (fun x ↦ P ⟨ρ, x⟩)}
     (stepT : TyTm ((Γ.val S).big (fun e ↦ P e → Type)) F)
     (st : Tm Γ S s) (pt : Tm Γ (fun ρ ↦ P ⟨ρ, s ρ⟩ → W (S ρ) (fun x ↦ P ⟨ρ, x⟩)) parts) :
-    (TyTm.at (.fold stepT) (.sup st pt)).den
-      = fun ρ ↦ stepT.den ⟨⟨ρ, st.den ρ⟩,
+    (TyTm.at (.fold stepT) (.sup st pt)).den =
+      fun ρ ↦ stepT.den ⟨⟨ρ, st.den ρ⟩,
           fun p ↦ W.fold (fun s' parts' ↦ F ⟨⟨ρ, s'⟩, parts'⟩) (pt.den ρ p)⟩ := rfl
 
 theorem out_sup {S : Fam Γ} {P : Fam (Γ.val S)}
@@ -209,15 +210,15 @@ theorem out_sup {S : Fam Γ} {P : Fam (Γ.val S)}
     (st : Tm Γ S s) (pt : Tm Γ (fun ρ ↦ P ⟨ρ, s ρ⟩ → W (S ρ) (fun x ↦ P ⟨ρ, x⟩)) parts) :
     (Tm.out (.sup st pt)).den = fun ρ ↦ ⟨st.den ρ, pt.den ρ⟩ := rfl
 
-theorem S {B : Fam (Γ.val A)} {b : (p : Γ.val A) → B p} {u : (ρ : Γ) → A ρ}
+theorem den_app_fn_eq_den_bind {B : Fam (Γ.val A)} {b : (p : Γ.val A) → B p} {u : (ρ : Γ) → A ρ}
     (body : Tm (Γ.val A) B b) (v : Tm Γ A u) :
     (Tm.app (.fn body) v).den = (Tm.bind v body).den := rfl
 
-theorem D {B : Fam (Γ.val A)} {b : (p : Γ.val A) → B p} {u : (ρ : Γ) → A ρ}
+theorem den_bind {B : Fam (Γ.val A)} {b : (p : Γ.val A) → B p} {u : (ρ : Γ) → A ρ}
     (body : Tm (Γ.val A) B b) (v : Tm Γ A u) :
     (Tm.bind v body).den = fun ρ ↦ body.den ⟨ρ, v.den ρ⟩ := rfl
 
-theorem D_rec_unique {S : Fam Γ} {P : Fam (Γ.val S)} {C : Fam Γ}
+theorem den_fold_unique {S : Fam Γ} {P : Fam (Γ.val S)} {C : Fam Γ}
     {step : (q : (Γ.val S).val (fun e ↦ P e → C e.1)) → C q.1.1}
     (stepT : Tm ((Γ.val S).val (fun e ↦ P e → C e.1)) (fun q ↦ C q.1.1) step)
     (ρ : Γ) (g : W (S ρ) (fun x ↦ P ⟨ρ, x⟩) → C ρ)
@@ -226,7 +227,7 @@ theorem D_rec_unique {S : Fam Γ} {P : Fam (Γ.val S)} {C : Fam Γ}
   funext (W.fold_unique (S := S ρ) (P := fun x ↦ P ⟨ρ, x⟩) (C := C ρ)
     (fun s results ↦ step ⟨⟨ρ, s⟩, results⟩) g h)
 
-theorem D_rec_type_unique {S : Fam Γ} {P : Fam (Γ.val S)}
+theorem den_typeFold_unique {S : Fam Γ} {P : Fam (Γ.val S)}
     {F : Fam ((Γ.val S).big (fun e ↦ P e → Type))}
     (stepT : TyTm ((Γ.val S).big (fun e ↦ P e → Type)) F)
     (ρ : Γ) (g : W (S ρ) (fun x ↦ P ⟨ρ, x⟩) → Type)

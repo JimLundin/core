@@ -2,29 +2,30 @@ import Reference.Interp
 
 namespace Core
 
-theorem D (v b : Raw) (hv : v.isValue = true) :
+theorem step_define (v b : Raw) (hv : v.isValue = true) :
     (Raw.define v b).step = some (b.subst 0 (.define v v)) := by
   simp [Raw.step, hv]
 
-theorem S (b v : Raw) (hv : v.isValue = true) :
+theorem step_app_fn (b v : Raw) (hv : v.isValue = true) :
     (Raw.app (.fn b) v).step = some (b.subst 0 v) := by
   cases v <;> simp_all [Raw.step, Raw.isValue, Raw.apply]
 
-theorem S_pair (b u v : Raw) (hu : u.isValue = true) (hv : v.isValue = true) :
+theorem step_app_fnPair (b u v : Raw) (hu : u.isValue = true) (hv : v.isValue = true) :
     (Raw.app (.fnPair b) (.pair u v)).step = some ((b.subst 0 (v.lift 0)).subst 0 u) := by
   simp [Raw.step, Raw.isValue, Raw.apply, hu, hv]
 
-theorem B_first (f g u : Raw) (hu : u.isValue = true) :
+theorem step_app_block_first (f g u : Raw) (hu : u.isValue = true) :
     (Raw.app (.block f g) (.app .first u)).step = some (.app f u) := by
   simp [Raw.step, Raw.isValue, Raw.apply, hu]
 
-theorem B_second (f g u : Raw) (hu : u.isValue = true) :
+theorem step_app_block_second (f g u : Raw) (hu : u.isValue = true) :
     (Raw.app (.block f g) (.app .second u)).step = some (.app g u) := by
   simp [Raw.step, Raw.isValue, Raw.apply, hu]
 
-theorem F1_fail (b : Raw) : (Raw.orElse .fail b).step = some b := rfl
+theorem step_orElse_fail (b : Raw) : (Raw.orElse .fail b).step = some b := rfl
 
-theorem F1_value (a b : Raw) (ha : a.isValue = true) : (Raw.orElse a b).step = some a := by
+theorem step_orElse_of_isValue (a b : Raw) (ha : a.isValue = true) :
+    (Raw.orElse a b).step = some a := by
   cases a <;> simp_all [Raw.step, Raw.isValue]
 
 theorem check_int (n : Int) : (Raw.app .int (.lit n)).step = some (.lit n) := rfl
@@ -59,9 +60,9 @@ theorem lift_subst (t : Raw) : ∀ (c : Nat) (s : Raw), (t.lift c).subst c s = t
   | orElse a b iha ihb => intro c s; simp [Raw.lift, Raw.subst, iha, ihb]
   | _ => intro c s; simp [Raw.lift, Raw.subst]
 
-theorem E (f v : Raw) (hv : v.isValue = true) :
+theorem step_app_eta (f v : Raw) (hv : v.isValue = true) :
     (Raw.app (.fn (.app (f.lift 0) (.name 0))) v).step = some (.app f v) := by
-  rw [S _ _ hv]
+  rw [step_app_fn _ _ hv]
   simp [Raw.subst, lift_subst]
 
 theorem runFinished_run (n : Nat) : ∀ (t r : Raw), t.runFinished n = some r →

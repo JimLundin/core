@@ -2,6 +2,8 @@ name = "reference"
 defaultTargets = ["Reference", "spectest"]
 testDriver = "spectest"
 builtinLint = true
+lintDriver = "lint/lint"
+lintDriverArgs = ["Reference"]
 
 [leanOptions]
 autoImplicit = false
@@ -14,3 +16,7 @@ name = "Reference"
 [[lean_exe]]
 name = "spectest"
 root = "SpecTest"
+
+[[require]]
+name = "lint"
+path = "lint"

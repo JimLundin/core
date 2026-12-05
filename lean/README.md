@@ -46,11 +46,11 @@ A term of the typed core (`model/Model/Core.lean`) is a stage-3 program in which
 
 | Equation | Theorem |
 |---|---|
-| D | `D`: a definition whose value is a value steps to its body with the definition for its name |
-| S | `S`, `S_pair`: a function applied to a value steps to its body with the value for the name |
-| B | `B_first`, `B_second` |
-| E | `E`, by way of `lift_subst` |
-| F1 | `F1_fail`, `F1_value` |
+| D | `step_define`: a definition whose value is a value steps to its body with the definition for its name |
+| S | `step_app_fn`, `step_app_fnPair`: a function applied to a value steps to its body with the value for the name |
+| B | `step_app_block_first`, `step_app_block_second` |
+| E | `step_app_eta`, by way of `lift_subst` |
+| F1 | `step_orElse_fail`, `step_orElse_of_isValue` |
 | a check | `check_int`, `check_int_fails` |
 | the prelude's maps | `prelude_ints`; `prelude_waits` for an input among Ints |
 
@@ -89,20 +89,20 @@ A run is a sum: `First <| v` when it has finished, or `Second <| (o, k)` when it
 | Equation | Theorem |
 |---|---|
 | K1, E3 | the form of a run: `IsRun` |
-| E1 | `E1` |
-| E2 | `E2`; on a finished run, `sequence_finished`; with `k` a function, `sequence_resume` |
-| E4, M1 | `E4_finished`, `E4_finish_out`: with `out`, a handler with no request arm, a finished run and its value convert both ways; `E4_request`: a request under `out` fails |
-| E5 | `E5` |
-| E6 | `E6`: both groupings run on to a common term |
-| M2 | `S` in `Reference/Rules.lean`, since `\|E>` is `\|>` into a run |
-| H1 | `H1`, `H1_first` |
-| H2 | `H2`, `H2_first` |
-| H3 | `H3` |
-| F1 | `F1_handler_value`, `F1_handler_fail` |
+| E1 | `red_perform` |
+| E2 | `sequence_request`; on a finished run, `sequence_finished`; with `k` a function, `sequence_resume` |
+| E4, M1 | `handle_out_finished`, `finish_handle_out`: with `out`, a handler with no request arm, a finished run and its value convert both ways; `handle_out_request`: a request under `out` fails |
+| E5 | `sequence_finish` |
+| E6 | `sequence_assoc`: both groupings run on to a common term |
+| M2 | `step_app_fn` in `Reference/Rules.lean`, since `\|E>` is `\|>` into a run |
+| H1 | `handle_finished`, `handleFirst_finished` |
+| H2 | `handle_request`, `handleFirst_request_first` |
+| H3 | `handleFirst_request_second` |
+| F1 | `orElse_handle_otherwise_value`, `orElse_handle_otherwise_fail` |
 
 `IsRun` is a run written out: finished with a value, or a request whose `k` is a function whose body is again a run. E5 and E6 are proved by induction on it. Each step under `k` is a step of `Red` inside a function, so the results are terms, not functions compared at every argument.
 
-`Fail` stays a primitive: a failure leaves through applications and pairs at once, without a `k`. `reify` turns it into a request, `Second <| ((), finish)`. `F1_handler_value` and `F1_handler_fail` show that "otherwise" and `handle` with `otherwise b` reach the same result, whether the left side gives a value or fails. `Tests.lean` checks that the terms run as the spec's examples do.
+`Fail` stays a primitive: a failure leaves through applications and pairs at once, without a `k`. `reify` turns it into a request, `Second <| ((), finish)`. `orElse_handle_otherwise_value` and `orElse_handle_otherwise_fail` show that "otherwise" and `handle` with `otherwise b` reach the same result, whether the left side gives a value or fails. `Tests.lean` checks that the terms run as the spec's examples do.
 
 ## Not yet in the interpreter
 

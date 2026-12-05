@@ -46,14 +46,14 @@ def oneTwoThreeList : Raw := cons (.lit 1) (cons (.lit 2) (cons (.lit 3) nil))
 
 example : (Raw.app sum oneTwoThreeList).run 400 = .lit 6 := by decide
 
-example : (Raw.app sum (cons (.input .int 0) oneTwoThreeList)).run 400
-    = .app (.op .intAdd) (.pair (.input .int 0) (.lit 6)) := by decide
+example : (Raw.app sum (cons (.input .int 0) oneTwoThreeList)).run 400 =
+    .app (.op .intAdd) (.pair (.input .int 0) (.lit 6)) := by decide
 
-example : (((Raw.app sum (cons (.input .int 0) oneTwoThreeList)).run 400).supply (.lit 10)).run 20
-    = .lit 16 := by decide
+example : (((Raw.app sum (cons (.input .int 0) oneTwoThreeList)).run 400).supply (.lit 10)).run 20 =
+    .lit 16 := by decide
 
-example : ((Raw.app sum (cons (.input .int 0) oneTwoThreeList)).supply (.lit 10)).run 400
-    = .lit 16 := by decide
+example : ((Raw.app sum (cons (.input .int 0) oneTwoThreeList)).supply (.lit 10)).run 400 =
+    .lit 16 := by decide
 
 def small : Raw :=
   .fn (.app (.fnPair (.name 1)) (.app (.op .less) (.pair (.app .int (.name 0)) (.lit 10))))
@@ -81,8 +81,8 @@ example : (Raw.app small (.lit 3)).run 20 = .lit 3 := by decide
 
 example : (Raw.app small (.lit 30)).run 20 = .fail := by decide
 
-example : (Raw.app small (.input .int 0)).run 20
-    = .app (.fnPair (.name 1)) (.app (.op .less) (.pair (.input .int 0) (.lit 10))) := by decide
+example : (Raw.app small (.input .int 0)).run 20 =
+    .app (.fnPair (.name 1)) (.app (.op .less) (.pair (.input .int 0) (.lit 10))) := by decide
 
 example : (((Raw.app small (.input .int 0)).run 20).supply (.lit 3)).run 20 = .lit 3 := by decide
 
@@ -94,13 +94,13 @@ example : (Raw.app nat (.input .int 0)).run 20 = .fail := by decide
 
 example : (Raw.app .unitMap (.pair (.input .int 0) (.lit 1))).run 20 = .fail := by decide
 
-example : (Raw.app (pairOf .int small) (.pair (.lit 7) (.lit 3))).run 20
-    = .pair (.lit 7) (.lit 3) := by decide
+example : (Raw.app (pairOf .int small) (.pair (.lit 7) (.lit 3))).run 20 =
+    .pair (.lit 7) (.lit 3) := by decide
 
 example : (Raw.app (pairOf .int small) (.pair (.lit 7) (.lit 30))).run 20 = .fail := by decide
 
-example : (Raw.app (eitherOf .int .unitMap) (.app .second .unit)).run 20
-    = .app .second .unit := by decide
+example : (Raw.app (eitherOf .int .unitMap) (.app .second .unit)).run 20 =
+    .app .second .unit := by decide
 
 example : (Raw.app (.app (arrowOf .int small) (.fn (.app (.op .intAdd) (.pair (.name 0) (.lit 1)))))
     (.lit 2)).run 40 = .lit 3 := by decide
@@ -125,12 +125,12 @@ def askTwice : Raw :=
 example : (Raw.app Effects.handle (.pair addTen askTwice)).run 400 = .lit 23 := by decide
 
 example : (Raw.app Effects.handle
-    (.pair (Effects.otherwise (.lit 0)) (Effects.reify (.app small (.lit 30))))).run 400
-    = .lit 0 := by decide
+    (.pair (Effects.otherwise (.lit 0)) (Effects.reify (.app small (.lit 30))))).run 400 =
+    .lit 0 := by decide
 
 example : (Raw.app Effects.handle
-    (.pair (Effects.otherwise (.lit 0)) (Effects.reify (.app small (.lit 3))))).run 400
-    = .lit 3 := by decide
+    (.pair (Effects.otherwise (.lit 0)) (Effects.reify (.app small (.lit 3))))).run 400 =
+    .lit 3 := by decide
 
 end Tests
 
