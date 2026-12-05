@@ -146,6 +146,14 @@ R2  a request stands between       Chat = () |Read, Print> { line = Read[] |> Pr
 
 Anything else is a compile-time error: `Forever = (n: Int) |> Forever[n + 1]` neither finishes nor asks. Under R2 a run may go on without end, as a stream does, but each turn of it ends by handing a request out, and whoever answers decides whether there is another. Counting an `Int` down to 0 is not R1, since nothing says it started above 0; it is written over a `Nat`, or with a test that it is positive.
 
+In the core, a smaller part is one that B takes from the argument: a name bound by an arm of a block applied to the argument, or to a part of it. Where the argument is a pair, one of its places gets smaller in every use. `refused` means the term is a compile-time error and does not run.
+
+```core-runs
+Forever = (n |> Forever <| (IntAdd <| (n, 1))) |> Forever <| 0     ⇒  refused
+Down = (n |> Down <| (IntSub <| (n, 1))) |> Down <| 3              ⇒  refused
+Count = { z |> 0, n |> IntAdd <| (1, Count <| n) } |> Count <| Three  ⇒  3
+```
+
 **One universe**
 
 `Type` is the only universe that is written. `A: Type` says that `A` is a type; `Type` is not itself a member of `Type`.

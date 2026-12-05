@@ -47,11 +47,16 @@ def splitArrow (toks : Array Tok) : Option (Array Tok × Array Tok) :=
   | none => none
 
 def expected (globals : List (String × Raw)) (toks : Array Tok) : Except String Raw :=
-  if toks == #[Tok.ident "fails"] then .ok .fail else (term globals [] toks) >>= runTerm
+  if toks == #[Tok.ident "fails"] then .ok .fail
+  else term globals [] toks >>= checked >>= runTerm
 
 def checkLine (globals : List (String × Raw)) (prev : Option Raw) (toks : Array Tok) :
     Except String (Option Raw) := do
   let some (lhs, rhs) := splitArrow toks | throw "a check is written: term ⇒ result"
+  if rhs == #[Tok.ident "refused"] then
+    match checked (← term globals [] lhs) with
+    | .ok _ => throw "accepted, expected refused"
+    | .error _ => return none
   let want ← expected globals rhs
   match lhs[0]?, lhs[1]?, lhs[2]? with
   | some (Tok.ident "then"), some (Tok.ident "input"), some (Tok.sym "=") =>
@@ -62,7 +67,7 @@ def checkLine (globals : List (String × Raw)) (prev : Option Raw) (toks : Array
     if actual == want then return prev
     else throw s!"runs to {repr actual}, expected {repr want}"
   | _, _, _ =>
-    let actual ← runTerm (← term globals [] lhs)
+    let actual ← runTerm (← checked (← term globals [] lhs))
     if actual == want then return some actual
     else throw s!"runs to {repr actual}, expected {repr want}"
 

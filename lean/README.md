@@ -14,15 +14,16 @@ Build with `lake build`. The Lean version is in `lean-toolchain`.
 | `Reference/Confluence.lean` | the proof that the order in which steps are taken does not matter |
 | `Reference/Staging.lean` | the proof that running before all input is there does not change the result |
 | `Reference/Effects.lean` | requests as data: finishing, performing, sequencing and handling as core terms, and the equations they obey |
+| `Reference/Recursion.lean` | the check that a definition uses its own name only on smaller parts (R1), or inside a request's `k` |
 | `Reference/Tests.lean` | programs and what they run to, checked by Lean when it builds |
 | `Reference/Parse.lean` | reads the core notation of the spec into terms |
 | `SpecTest.lean` | `lake test`: runs every example in `../spec/core.md` |
 
 ## The spec's examples
 
-`lake test` reads `../spec/core.md`, loads every block fenced as `core-defs`, and runs each line of every `core-runs` block on this interpreter. A line `t ⇒ r` passes when `t` and `r` run to the same term. Each side is run for at most 100000 steps; a side that can still step after that fails the line as "did not finish" instead of being compared. `Raw.runFinished` is the run that tells the two apart, and `runFinished_run` in `Reference/Rules.lean` shows that when it finishes it gives what `Raw.run` gives, and that nothing more can run. `fails` stands for failing, `input Int` for an input not yet supplied that is known to be an `Int`, and `then input = v` supplies `v` to the residual of the line above; a `v` that is not a number is refused. The notation it reads is the core's: names, `|>`, `<|`, `( , )`, `{ , }`, `x = v |> body`, integers, texts in double quotes read as the list of their code points, with the given maps of the prelude by their names. The prelude's definitions are `core-defs` of the spec and are loaded with the rest.
+`lake test` reads `../spec/core.md`, loads every block fenced as `core-defs`, and runs each line of every `core-runs` block on this interpreter. A line `t ⇒ r` passes when `t` and `r` run to the same term. Each side is run for at most 100000 steps; a side that can still step after that fails the line as "did not finish" instead of being compared. `Raw.runFinished` is the run that tells the two apart, and `runFinished_run` in `Reference/Rules.lean` shows that when it finishes it gives what `Raw.run` gives, and that nothing more can run. `fails` stands for failing, `refused` for a term the check of R1 refuses before it runs, `input Int` for an input not yet supplied that is known to be an `Int`, and `then input = v` supplies `v` to the residual of the line above; a `v` that is not a number is refused. The notation it reads is the core's: names, `|>`, `<|`, `( , )`, `{ , }`, `x = v |> body`, integers, texts in double quotes read as the list of their code points, with the given maps of the prelude by their names. The prelude's definitions are `core-defs` of the spec and are loaded with the rest.
 
-A definition that uses its own name becomes a `define` of itself; any other is put in place where it is used.
+A definition that uses its own name becomes a `define` of itself; any other is put in place where it is used. Every definition and every term of a line is checked as below before it runs, and one that fails the check is refused.
 
 A function applied outside what it accepts fails; nothing gets stuck. The only reason a term stops running is that it waits for input.
 
@@ -104,9 +105,14 @@ A run is a sum: `First <| v` when it has finished, or `Second <| (o, k)` when it
 
 `Fail` stays a primitive: a failure leaves through applications and pairs at once, without a `k`. `reify` turns it into a request, `Second <| ((), finish)`. `orElse_handle_otherwise_value` and `orElse_handle_otherwise_fail` show that "otherwise" and `handle` with `otherwise b` reach the same result, whether the left side gives a value or fails. `Tests.lean` checks that the terms run as the spec's examples do.
 
+## Recursion, in `Reference/Recursion.lean`
+
+`Raw.wellFounded` checks every `define` in a term whose value uses its own name. `Raw.onSmallerParts` accepts the value when each use of the name is applied to a smaller part of the argument, at one place of it that is the same in every use: the whole argument, or the first or second place of a pair. A smaller part is a name bound by an arm of a block applied to the argument, to a place of it, or to a smaller part. A use inside a function `k` of a request `Second <| (o, k)` is also accepted, since a request stands between: this is R2 written out, and it is what `sequence`, `handle` and `handleFirst` use. Any other use, including the name passed on without being applied, is refused. The check is a syntactic test, not a proof that a run finishes; `Tests.lean` checks it on examples.
+
 ## Not yet in the interpreter
 
-- A check that a definition uses its own name only on smaller parts (R1).
+- R2 beyond a request written out: a self-use reached through `Sequence` and `Perform`, as in `Chat`, is refused.
+- A count down over an `Int` with a test that it is positive, which the spec allows, is refused: the check sees only parts that B takes apart.
 
 ## How the model connects
 

@@ -3,6 +3,7 @@ import Reference.Confluence
 import Reference.Effects
 import Reference.Interp
 import Reference.Parse
+import Reference.Recursion
 import Reference.Reduce
 import Reference.Rules
 import Reference.Staging

@@ -1,4 +1,5 @@
 import Reference.Interp
+import Reference.Recursion
 
 namespace Core
 
@@ -164,24 +165,17 @@ def term (globals : List (String × Raw)) (env : List String) (toks : Array Tok)
   let (t, j) ← expr ⟨toks, globals⟩ env 0
   if j == toks.size then return t else throw "unexpected text after a term"
 
-def mentions (c : Nat) : Raw → Bool
-  | .name n => n == c
-  | .fn b => mentions (c + 1) b
-  | .fnPair b => mentions (c + 2) b
-  | .block f g => mentions c f || mentions c g
-  | .app f v => mentions c f || mentions c v
-  | .pair u v => mentions c u || mentions c v
-  | .define v b => mentions (c + 1) v || mentions (c + 1) b
-  | .orElse a b => mentions c a || mentions c b
-  | _ => false
+def checked (t : Raw) : Except String Raw :=
+  if t.wellFounded then .ok t
+  else .error "refused: a definition uses its own name on something not smaller"
 
 def definition (globals : List (String × Raw)) (toks : Array Tok) :
     Except String (String × Raw) := do
   match toks[0]?, toks[1]? with
   | some (Tok.ident x), some (Tok.sym "=") =>
     let body ← term globals [x] (toks.extract 2 toks.size)
-    let t := if mentions 0 body then Raw.define body body else body.subst 0 .unit
-    return (x, t)
+    let t := if body.mentions 0 then Raw.define body body else body.subst 0 .unit
+    return (x, ← checked t)
   | _, _ => throw "expected a definition, Name = term"
 
 end Parse

@@ -1,4 +1,5 @@
 import Reference.Effects
+import Reference.Recursion
 
 namespace Core
 
@@ -131,6 +132,49 @@ example : (Raw.app Effects.handle
 example : (Raw.app Effects.handle
     (.pair (Effects.otherwise (.lit 0)) (Effects.reify (.app small (.lit 3))))).run 400 =
     .lit 3 := by decide
+
+example : natBody.onSmallerParts = true := by decide
+
+example : addBody.onSmallerParts = true := by decide
+
+example : sumBody.onSmallerParts = true := by decide
+
+example : tupleBody.onSmallerParts = true := by decide
+
+example : Effects.sequenceBody.onSmallerParts = true := by decide
+
+example : Effects.handleBody.onSmallerParts = true := by decide
+
+example : Effects.handleFirstBody.onSmallerParts = true := by decide
+
+example : (Raw.app Effects.handle (.pair addTen askTwice)).wellFounded = true := by decide
+
+def foreverBody : Raw := .fn (.app (.name 1) (.app (.op .intAdd) (.pair (.name 0) (.lit 1))))
+
+example : foreverBody.onSmallerParts = false := by decide
+
+example : (Raw.define foreverBody (.app (.name 0) (.lit 0))).wellFounded = false := by decide
+
+example : (Raw.fn (Raw.define foreverBody (.name 0))).wellFounded = false := by decide
+
+def countdownBody : Raw := .fn (.app (.name 1) (.app (.op .intSub) (.pair (.name 0) (.lit 1))))
+
+example : countdownBody.onSmallerParts = false := by decide
+
+example : (Raw.fn (.app (.fn (.app (.name 2) (.name 0))) (.name 0))).onSmallerParts = false := by
+  decide
+
+example : (Raw.fn (.app .second (.pair (.name 0) (.app (.name 1) (.name 0))))).onSmallerParts =
+    false := by decide
+
+def askForever : Raw := .fn (.app .second (.pair (.name 0) (.fn (.app (.name 2) (.name 0)))))
+
+example : askForever.onSmallerParts = true := by decide
+
+example : (Raw.fn (.pair (.name 0) (.name 1))).onSmallerParts = false := by decide
+
+example : (Raw.fnPair (.app (.name 2) (.pair (.name 0) (.name 1)))).onSmallerParts = false := by
+  decide
 
 end Tests
 
