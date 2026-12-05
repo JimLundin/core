@@ -19,6 +19,7 @@ lean/                the reference interpreter (Lake package `reference`)
   Interp.lean        one step by the rules; run until nothing more can run; supply an input
   Rules.lean         theorems that the interpreter obeys the equations (D, S, B, E, F1, checks)
   Staging.lean       running early does not change the result (supply_S, supply_D, subst_subst_closed)
+  Reduce.lean        the rules as a relation; every interpreter step is one of them
   Tests.lean         programs and what they run to; types as maps
   model/             the typed model (Lake package `model`)
     Core.lean        the grammar and the core's rules, 16 theorems
