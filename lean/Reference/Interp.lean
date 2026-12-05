@@ -57,17 +57,17 @@ def Op.ints : Op → Int → Int → Raw
   | .intAdd, a, b => .lit (a + b)
   | .intSub, a, b => .lit (a - b)
   | .intMul, a, b => .lit (a * b)
-  | .less, a, b => if a < b then .lit a else .fail
-  | .greater, a, b => if a > b then .lit a else .fail
-  | .atMost, a, b => if a ≤ b then .lit a else .fail
-  | .atLeast, a, b => if a ≥ b then .lit a else .fail
-  | .equal, a, b => if a = b then .lit a else .fail
-  | .differ, a, b => if a = b then .fail else .lit a
+  | .less, a, b => if a < b then .pair (.lit a) (.lit b) else .fail
+  | .greater, a, b => if a > b then .pair (.lit a) (.lit b) else .fail
+  | .atMost, a, b => if a ≤ b then .pair (.lit a) (.lit b) else .fail
+  | .atLeast, a, b => if a ≥ b then .pair (.lit a) (.lit b) else .fail
+  | .equal, a, b => if a = b then .pair (.lit a) (.lit b) else .fail
+  | .differ, a, b => if a = b then .fail else .pair (.lit a) (.lit b)
   | _, _, _ => .fail
 
 def Op.texts : Op → String → String → Raw
-  | .equal, a, b => if a = b then .str a else .fail
-  | .differ, a, b => if a = b then .fail else .str a
+  | .equal, a, b => if a = b then .pair (.str a) (.str b) else .fail
+  | .differ, a, b => if a = b then .fail else .pair (.str a) (.str b)
   | .textAdd, a, b => .str (a ++ b)
   | _, _, _ => .fail
 

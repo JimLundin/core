@@ -148,6 +148,7 @@ def Raw.isConst : Raw → Bool
   | .lit _ => true
   | .str _ => true
   | .fail => true
+  | .pair u v => u.isConst && v.isConst
   | _ => false
 
 theorem ints_const (o : Op) (a b : Int) : (o.ints a b).isConst = true := by
@@ -165,10 +166,10 @@ theorem eval_const {o : Op} {w : View} {r : Raw} (h : o.eval w = some r) : r.isC
   all_goals first | rfl | exact ints_const _ _ _ | exact texts_const _ _ _ | exact text_const _ _
 
 theorem const_lift {r : Raw} (h : r.isConst = true) (c : Nat) : r.lift c = r := by
-  cases r <;> simp_all [Raw.isConst, Raw.lift]
+  induction r <;> simp_all [Raw.isConst, Raw.lift]
 
 theorem const_subst {r : Raw} (h : r.isConst = true) (j : Nat) (s : Raw) : r.subst j s = r := by
-  cases r <;> simp_all [Raw.isConst, Raw.subst]
+  induction r <;> simp_all [Raw.isConst, Raw.subst]
 
 theorem val_lift (t : Raw) (c : Nat) : (t.lift c).val = t.val := by
   cases t

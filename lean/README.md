@@ -26,7 +26,7 @@ A definition that uses its own name becomes a `define` of itself; any other is p
 
 A function applied outside what it accepts fails; nothing gets stuck. The only reason a term stops running is that it waits for input.
 
-An input is its own term, `Raw.input`, apart from the names a function binds, and it carries an atomic shape, `Atom.int`. A check on its shape is decided at once: `Int` gives the input back, and anything that needs a pair, a case or `()` fails. Every prelude map other than `Int`, `Text`, `Unit`, `First` and `Second` is one term, `Raw.op`, with its `Op`. It sees its argument only through `Raw.view`: the integers, texts and inputs at the top of it or of its two parts. `Op.eval` decides it from that view, and gives an integer, a text or a failure. A map on Ints whose argument has an input among two Ints or inputs waits; anything else is decided at once. `Raw.supply` fills an input with `Raw.fill`; lifting and substitution leave inputs alone. A definition that uses its own name is one form, as D says.
+An input is its own term, `Raw.input`, apart from the names a function binds, and it carries an atomic shape, `Atom.int`. A check on its shape is decided at once: `Int` gives the input back, and anything that needs a pair, a case or `()` fails. Every prelude map other than `Int`, `Text`, `Unit`, `First` and `Second` is one term, `Raw.op`, with its `Op`. It sees its argument only through `Raw.view`: the integers, texts and inputs at the top of it or of its two parts. `Op.eval` decides it from that view, and gives literals: an integer, a text, or for a comparison the pair it was given; or it fails. A map on Ints whose argument has an input among two Ints or inputs waits; anything else is decided at once. `Raw.supply` fills an input with `Raw.fill`; lifting and substitution leave inputs alone. A definition that uses its own name is one form, as D says.
 
 A definition is used once its value is a value. A definition whose value and body are values is itself a value: it can be passed as an argument without being unfolded first. A check whose argument holds a definition not yet unfolded does not fail; the definition is unfolded first, as with an input that is not yet there.
 
@@ -65,7 +65,7 @@ A term of the typed core (`model/Model/Core.lean`) is a stage-3 program in which
 | every term has one result of using every rule it shows at once, and any `Par` step can be continued to it | `Raw.dev`, `par_dev` |
 | filling a slot with a value commutes with `Par` | `par_subst`, `par_lift` |
 | applying a function commutes with filling a slot and with `Par` | `apply_subst`, `apply_lift`, `par_apply` |
-| a prelude map sees only literals and inputs, which lifting, substitution and `Par` leave alone, and gives a literal or a failure | `view_lift`, `view_subst`, `par_view`, `eval_const` |
+| a prelude map sees only literals and inputs, which lifting, substitution and `Par` leave alone, and gives literals or a failure | `view_lift`, `view_subst`, `par_view`, `eval_const` |
 
 Failing needs no special order. `(Fail, t)` fails at once whatever `t` does, and every term reached from it can still fail in one step.
 

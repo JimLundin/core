@@ -56,7 +56,7 @@ example : ((Raw.app sum (cons (.input .int 0) oneTwoThreeList)).supply (.lit 10)
     = .lit 16 := by decide
 
 def small : Raw :=
-  .fn (.app (.op .less) (.pair (.app .int (.name 0)) (.lit 10)))
+  .fn (.app (.fnPair (.name 1)) (.app (.op .less) (.pair (.app .int (.name 0)) (.lit 10))))
 
 def pairOf (a b : Raw) : Raw :=
   .fnPair (.pair (.app ((a.lift 0).lift 0) (.name 1)) (.app ((b.lift 0).lift 0) (.name 0)))
@@ -82,7 +82,7 @@ example : (Raw.app small (.lit 3)).run 20 = .lit 3 := by decide
 example : (Raw.app small (.lit 30)).run 20 = .fail := by decide
 
 example : (Raw.app small (.input .int 0)).run 20
-    = .app (.op .less) (.pair (.input .int 0) (.lit 10)) := by decide
+    = .app (.fnPair (.name 1)) (.app (.op .less) (.pair (.input .int 0) (.lit 10))) := by decide
 
 example : (((Raw.app small (.input .int 0)).run 20).supply (.lit 3)).run 20 = .lit 3 := by decide
 

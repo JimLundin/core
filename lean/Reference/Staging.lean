@@ -68,7 +68,7 @@ theorem hd_fill (n : Int) (i : Nat) (t : Raw) : (t.fill i (.lit n)).hd = t.hd :=
   all_goals rfl
 
 theorem const_fill {r : Raw} (h : r.isConst = true) (i : Nat) (s : Raw) : r.fill i s = r := by
-  cases r <;> simp_all [Raw.isConst, Raw.fill]
+  induction r <;> simp_all [Raw.isConst, Raw.fill]
 
 theorem val_fill (n : Int) (i : Nat) (t : Raw) :
     (t.fill i (.lit n)).val = t.val ∨ (t.val = .input ∧ (t.fill i (.lit n)).val = .int n) := by

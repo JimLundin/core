@@ -33,7 +33,7 @@ There is one way a program runs, and compiling is the first part of it.
 **Types as maps.** A type is a core term. Each gives back what it accepts and fails otherwise. `Int`, `Unit`, `Less` and `IntAdd` are maps of the prelude, which the end of this section lists; `First` and `Second` build the two cases of a sum.
 
 ```core-defs
-Small    = n |> Less <| (Int <| n, 10)
+Small    = n |> ((a, b) |> a) <| (Less <| (Int <| n, 10))
 PairOf   = (A, B) |> ((a, b) |> (A <| a, B <| b))
 EitherOf = (A, B) |> { a |> First <| (A <| a), b |> Second <| (B <| b) }
 ArrowOf  = (A, B) |> (f |> (x |> B <| (f <| (A <| x))))
@@ -66,7 +66,7 @@ A product of maps works part by part; a sum of maps is a block; an arrow wraps a
 Small <| 3                                                ⇒  3
 Small <| 30                                               ⇒  fails
 Small <| ()                                               ⇒  fails
-Small <| input Int                                        ⇒  Less <| (input Int, 10)
+Small <| input Int                                        ⇒  ((a, b) |> a) <| (Less <| (input Int, 10))
   then input = 3                                          ⇒  3
   then input = 30                                         ⇒  fails
 PairOf <| (Int, Small) <| (7, 3)                          ⇒  (7, 3)
@@ -84,7 +84,7 @@ The shape of an input decides a check on its shape at once: `Int <| input Int` i
 A function whose argument waits for input is still run inside: what its body can decide without the argument is decided.
 
 ```core-runs
-(x |> IntAdd <| (1, 2)) <| (Small <| input Int)   ⇒  (x |> 3) <| (Less <| (input Int, 10))
+(x |> IntAdd <| (1, 2)) <| (Small <| input Int)   ⇒  (x |> 3) <| (((a, b) |> a) <| (Less <| (input Int, 10)))
   then input = 5                                  ⇒  3
   then input = 30                                 ⇒  fails
 ```
@@ -342,30 +342,30 @@ Second      any value                      the second case of a sum
 IntAdd      (Int, Int)                     the sum
 IntSub      (Int, Int)                     the left less the right
 IntMul      (Int, Int)                     the product
-Less        (Int, Int)                     the left, when it is less than the right
-Greater     (Int, Int)                     the left, when it is greater than the right
-AtMost      (Int, Int)                     the left, when it is at most the right
-AtLeast     (Int, Int)                     the left, when it is at least the right
-Equal       (Int, Int) or (Text, Text)     the left, when the two are the same
-Differ      (Int, Int) or (Text, Text)     the left, when the two are not the same
+Less        (Int, Int)                     the pair, when the left is less than the right
+Greater     (Int, Int)                     the pair, when the left is greater than the right
+AtMost      (Int, Int)                     the pair, when the left is at most the right
+AtLeast     (Int, Int)                     the pair, when the left is at least the right
+Equal       (Int, Int) or (Text, Text)     the pair, when the two are the same
+Differ      (Int, Int) or (Text, Text)     the pair, when the two are not the same
 TextAdd     (Text, Text)                   the two texts one after the other
 TextLength  a text                         the number of its characters
 TextFirst   a text                         its first character, as a text
 ```
 
-The comparisons, `Less` to `Differ`, give back their left side or fail. `TextFirst` fails on `""`. An input is an `Int`, so a map that needs an `Int` waits for the number, and one that needs a text fails at once.
+The comparisons, `Less` to `Differ`, are maps like the others: each gives back the pair it was given, or fails. A check on one number against a bound takes the number out of the pair, as `Small` does. `TextFirst` fails on `""`. An input is an `Int`, so a map that needs an `Int` waits for the number, and one that needs a text fails at once.
 
 ```core-runs
 IntSub <| (7, 10)                 ⇒  -3
 IntMul <| (6, 7)                  ⇒  42
-Greater <| (5, 3)                 ⇒  5
+Greater <| (5, 3)                 ⇒  (5, 3)
 Greater <| (3, 5)                 ⇒  fails
-AtMost <| (3, 3)                  ⇒  3
+AtMost <| (3, 3)                  ⇒  (3, 3)
 AtLeast <| (2, 3)                 ⇒  fails
-Equal <| (4, 4)                   ⇒  4
-Equal <| ("ab", "ab")             ⇒  "ab"
+Equal <| (4, 4)                   ⇒  (4, 4)
+Equal <| ("ab", "ab")             ⇒  ("ab", "ab")
 Equal <| ("ab", 4)                ⇒  fails
-Differ <| (4, 5)                  ⇒  4
+Differ <| (4, 5)                  ⇒  (4, 5)
 Differ <| ("a", "a")              ⇒  fails
 Text <| "abc"                     ⇒  "abc"
 Text <| 3                         ⇒  fails
@@ -375,7 +375,7 @@ TextFirst <| "abc"                ⇒  "a"
 TextFirst <| ""                   ⇒  fails
 TextLength <| input Int           ⇒  fails
 Equal <| (input Int, 4)           ⇒  Equal <| (input Int, 4)
-  then input = 4                  ⇒  4
+  then input = 4                  ⇒  (4, 4)
   then input = 5                  ⇒  fails
 ```
 
@@ -477,7 +477,7 @@ a * b      ≡  IntMul[a, b]         a < b      ≡  Less[a, b]
                                    a >= b     ≡  AtLeast[a, b]
 ```
 
-The comparisons fail or give back their left side. `Not` holds exactly when its test fails.
+The comparisons fail or give back the pair they compared. `Not` holds exactly when its test fails.
 
 **Text**
 
