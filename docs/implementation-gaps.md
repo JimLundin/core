@@ -11,7 +11,7 @@ The equations decide these, and each is a defect until it is fixed. Found on 4 D
 - **A request's `k` written in place.** In `Ask[One, w |> x = f[w] |> g[x]]` the `=` is read as naming a column. Naming the function first works.
 
 - **I3 and I4 are not implemented.** A generic's `: Type` or `: Effect` must be written, and so must `: Effect` on a declaration.
-- **Stages are merged.** A header in stages is treated as one product, so `AddTo <| 1` alone is refused, and `(A: Type, x: A) |> x` without a signature is refused too.
+- **Stages are merged.** A header in stages is treated as one product, so `PlusTo <| 1` alone is refused, and `(A: Type, x: A) |> x` without a signature is refused too.
 - **M2 with the row written.** `Next <Ask| { x = One |Ask> Ask[x] }` is refused: the arm's row is counted on the definition although the handler answers it. With `|>` in its place both sides give 2.
 
 - **F1 is not what runs.** A failure in an arm's result goes outward today and only a failure before the last arrow tries the next arm: with `Small = (n: Int) |Fail> (n < 10) |> n`, `{ n |Fail> (n > 0) |> Small[n] } |> { n |> 0 }` on 50 fails, where F1 gives 0.

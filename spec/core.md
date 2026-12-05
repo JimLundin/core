@@ -48,7 +48,7 @@ Succ  = n |> Second <| n
 Two   = Succ <| (Succ <| Zero)
 Three = Succ <| Two
 Nat   = { z |> First <| (Unit <| z), n |> Second <| (Nat <| n) }
-Add   = (a, b) |> { z |> b, n |> Succ <| (Add <| (n, b)) } <| a
+NatAdd = (a, b) |> { z |> b, n |> Succ <| (NatAdd <| (n, b)) } <| a
 ```
 
 `t ⇒ r` says that `t` runs to what `r` runs to. `fails` means it fails. `input` is an input not yet supplied, and `then input = v` supplies `v` to the residual on the line above and runs it again.
@@ -56,8 +56,8 @@ Add   = (a, b) |> { z |> b, n |> Succ <| (Add <| (n, b)) } <| a
 ```core-runs
 Nat <| Two                   ⇒  Two
 Nat <| (Succ <| 7)           ⇒  fails
-Add <| (Two, Two)            ⇒  Succ <| (Succ <| Two)
-Add <| (Two, input)          ⇒  Succ <| (Succ <| input)
+NatAdd <| (Two, Two)         ⇒  Succ <| (Succ <| Two)
+NatAdd <| (Two, input)       ⇒  Succ <| (Succ <| input)
 ```
 
 A product of maps works part by part; a sum of maps is a block; an arrow wraps a function so that what goes in and what comes out are both checked; a type computed from a value is a function that gives a map.
@@ -162,16 +162,16 @@ This is what keeps "every step finishes" true: with `Type` a member of itself, p
 **Stages are not a product**
 
 ```
-Add   = (a: Int, b: Int) |> a + b          takes a pair
-AddTo = (a: Int) |> (b: Int) |> a + b      takes a, gives a function
+Plus   = (a: Int, b: Int) |> a + b          takes a pair
+PlusTo = (a: Int) |> (b: Int) |> a + b      takes a, gives a function
 
-Add <| (1, 2)        3
-AddTo <| 1 <| 2      3
-AddTo <| 1           a function waiting for b
-Add <| 1             an error: expected (Int, Int)
+Plus <| (1, 2)        3
+PlusTo <| 1 <| 2      3
+PlusTo <| 1           a function waiting for b
+Plus <| 1             an error: expected (Int, Int)
 ```
 
-(A × B) → C ≅ A → (B → C) relates two types; it is not an equation between programs, like the law for sums below. Every arrow may carry a row, so a stage is a place where something can happen: `(a) |Print> (b) |> body` prints before `b` is given, and no function of a pair does that. Partial application is therefore written: in stages, or as `b |> Add <| (1, b)`.
+(A × B) → C ≅ A → (B → C) relates two types; it is not an equation between programs, like the law for sums below. Every arrow may carry a row, so a stage is a place where something can happen: `(a) |Print> (b) |> body` prints before `b` is given, and no function of a pair does that. Partial application is therefore written: in stages, or as `b |> Plus <| (1, b)`.
 
 **Two laws that relate types, not programs**
 
@@ -335,11 +335,12 @@ F = { A: (x) |> p, … }      ≡  F = (e: T) |> { A: (x) |> p, … } <| e
 **Operators.** Each is a function of the prelude, written between its arguments.
 
 ```
-a + b      ≡  IntAdd[a, b]         a < b      ≡  Less[a, b]
-a - b      ≡  IntSub[a, b]         a > b      ≡  Greater[a, b]
-a * b      ≡  IntMul[a, b]         a <= b     ≡  AtMost[a, b]
--3         ≡  the number           a >= b     ≡  AtLeast[a, b]
-!t         ≡  Not[() |Fail> t]     a != b     ≡  Differ[a, b]
+a + b      ≡  IntAdd[a, b]         a == b     ≡  Equal[a, b]
+a - b      ≡  IntSub[a, b]         a != b     ≡  Differ[a, b]
+a * b      ≡  IntMul[a, b]         a < b      ≡  Less[a, b]
+-3         ≡  the number           a > b      ≡  Greater[a, b]
+!t         ≡  Not[() |Fail> t]     a <= b     ≡  AtMost[a, b]
+                                   a >= b     ≡  AtLeast[a, b]
 ```
 
 The comparisons fail or give back their left side. `Not` holds exactly when its test fails.
@@ -366,7 +367,7 @@ F: (T) = v                  ≡  F = v, checked against T
 a file                      ≡  the product of its definitions
 ```
 
-What is left when all of this is expanded is the core of section 1: atoms, `=`, the two arrows with their effects, the two brackets, application, cases and `==`.
+What is left when all of this is expanded, and elaboration and the effects are restated by their equations, is the core of section 1: its six elements. Operators and comparisons, `==` among them, are prelude functions and are applied like any other.
 
 ## 3. The atom
 
@@ -380,7 +381,7 @@ The atom ends before any arrow. So `v: Nat |> v` is a function of a typed `v`, a
 
 ```
 Apply = (k: ((n: Int) |> Int), x: Int) |> k[x]
-First: ((xs: List[Int]) |> Int) = { … }
+Head: ((xs: List[Int]) |> Int) = { … }
 ```
 
 Signatures are optional, and results are inferred across recursion, so most definitions have none.
