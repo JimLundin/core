@@ -102,7 +102,7 @@ def given (globals : List (String × Raw)) (g : Given) (toks : Array Tok) : Exce
     | v => throw s!"the input is an Int, and {repr v} is not one"
   | some (Tok.ident "file") => do
     let (p, t) ← fileArg toks
-    return { g with world := g.world.put p t }
+    return { g with world := g.world.put p (utf8 t) }
   | some (Tok.ident "prints") => do
     if toks.size != 2 then throw "write it as: prints \"line\""
     return { g with prints := g.prints ++ [← textArg toks 1] }
@@ -126,7 +126,8 @@ def checkHost (globals : List (String × Raw)) (toks : Array Tok) (clauses : Lis
   if finished r != want then throw s!"runs to {repr (finished r)}, expected {repr want}"
   if w.printed != g.prints then throw s!"prints {repr w.printed}, expected {repr g.prints}"
   for (p, t) in g.wrote do
-    if w.file p != some t then throw s!"{p} holds {repr (w.file p)}, expected {repr t}"
+    if w.file p != some (utf8 t) then
+      throw s!"{p} holds {repr (w.file p)}, expected the bytes of {repr t}"
 
 def loadDefs (bs : List (List (List Char))) : Except String (List (String × Raw)) := do
   let mut globals : List (String × Raw) := []

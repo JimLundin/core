@@ -147,11 +147,13 @@ R2  a request stands between       Chat = () |Read, Print> { line = Read[] |> Pr
 
 Anything else is a compile-time error: `Forever = (n: Int) |> Forever[n + 1]` neither finishes nor asks. Under R2 a run may go on without end, as a stream does, but each turn of it ends by handing a request out, and whoever answers decides whether there is another. Counting an `Int` down to 0 is not R1, since nothing says it started above 0; it is written over a `Nat`, or with a test that it is positive.
 
-In the core, an argument gets smaller in two ways:
+In the core, an argument gets smaller in these ways:
 
 - A part that B takes from it is smaller: a name bound by an arm of a block applied to the argument, or to a part of it.
 - A part applied to a value is smaller too. In a request `(o, k)`, `k` is a part of the run, and `k <| w` is the rest of it; this is how `Sequence` and `Handle` walk a run.
 - An `Int` gets smaller when a comparison bounds it on one side and the use steps it by a nonzero integer towards that bound. A comparison gives its pair as `First` when it holds and as `Second` when it does not, so the arm B picks for it knows a bound on each number of the pair: in `{ (m, z) |> …, w |> … } <| (Greater <| (n, 0))` the first arm has `m` above 0, and `IntSub <| (m, 1)` of that `m` is smaller. The second arm has the opposite bound, `w` at most 0. `Holds` passes the bound of the first arm on. The bound is a fixed value, or another place of the argument that the use passes on unchanged. The use steps the number the comparison gave, not the name compared: a function body is run inside before its argument is known, so a use of `n` itself would unfold again before the comparison is decided.
+
+- An `Int` also gets smaller when the use divides it by an integer of at least 2 and a comparison bounds it below by a number of at least 1: `IntDiv <| (m, 10)` of an `m` that is at least 10 is smaller. Below 1 it is not, since `IntDiv <| (0, 2)` is 0 again.
 
 Where the argument is a product, its places may get smaller in turn. There must be an order of measures in which each use makes one smaller and passes on unchanged the places of those that come before it. `refused` means the term is a compile-time error and does not run.
 
@@ -165,6 +167,9 @@ Down = (n |> Down <| (IntSub <| (n, 1))) |> Down <| 3                           
 Sum = (n |> { (m, z) |> IntAdd <| (m, Sum <| (IntSub <| (m, 1))), w |> 0 } <| (Greater <| (n, 0))) |> Sum <| 4  ⇒  10
 Sum = (n |> { (m, z) |> IntAdd <| (m, Sum <| (IntSub <| (n, 1))), w |> 0 } <| (Greater <| (n, 0))) |> Sum <| 4  ⇒  refused
 Count = { z |> 0, n |> IntAdd <| (1, Count <| n) } |> Count <| Three                    ⇒  3
+Bits = (n |> { (m, z) |> IntAdd <| (1, Bits <| (IntDiv <| (m, 2))), w |> 0 } <| (AtLeast <| (n, 1))) |> Bits <| 8   ⇒  4
+Bits = (n |> { (m, z) |> IntAdd <| (1, Bits <| (IntDiv <| (m, 2))), w |> 0 } <| (AtLeast <| (n, 0))) |> Bits <| 8   ⇒  refused
+Bits = (n |> { (m, z) |> IntAdd <| (1, Bits <| (IntDiv <| (m, 1))), w |> 0 } <| (AtLeast <| (n, 1))) |> Bits <| 8   ⇒  refused
 Ack = ((m, n) |> { z |> Succ <| n, k |> { z |> Ack <| (k, Succ <| Zero), j |> Ack <| (k, Ack <| (m, j)) } <| n } <| m) |> Ack <| (Two, Two)  ⇒  NatAdd <| (Three, Succ <| Three)
 ```
 
@@ -379,6 +384,8 @@ Second      any value     the second case of a sum
 IntAdd      (Int, Int)    the sum
 IntSub      (Int, Int)    the left less the right
 IntMul      (Int, Int)    the product
+IntDiv      (Int, Int)    the left divided by the right, rounded so that the remainder is not negative; fails when the right is 0
+IntMod      (Int, Int)    that remainder: at least 0 and less than the size of the right; fails when the right is 0
 Less        (Int, Int)    First <| the pair when the left is less than the right, else Second <| the pair
 Greater     (Int, Int)    First <| the pair when the left is greater than the right, else Second <| the pair
 AtMost      (Int, Int)    First <| the pair when the left is at most the right, else Second <| the pair
@@ -392,6 +399,13 @@ The comparisons, `Less` to `Differ`, never fail on two `Int`s: each gives back t
 ```core-runs
 IntSub <| (7, 10)                 ⇒  -3
 IntMul <| (6, 7)                  ⇒  42
+IntDiv <| (7, 2)                  ⇒  3
+IntMod <| (7, 2)                  ⇒  1
+IntDiv <| (-7, 2)                 ⇒  -4
+IntMod <| (-7, 2)                 ⇒  1
+IntDiv <| (7, -2)                 ⇒  -3
+IntMod <| (7, -2)                 ⇒  1
+IntDiv <| (7, 0)                  ⇒  fails
 Greater <| (5, 3)                 ⇒  First <| (5, 3)
 Greater <| (3, 5)                 ⇒  Second <| (3, 5)
 AtMost <| (3, 3)                  ⇒  First <| (3, 3)
@@ -410,7 +424,7 @@ WithInput <| (n |> Equal <| (n, 4))   ⇒  Second <| (Input <| Int, n |> Finish 
 
 **Defined in the core.** A list is `First <| ()` when it is empty and `Second <| (head, tail)` otherwise. `Left` takes the left of a pair. `Coin` is the sum of two `()`s. `Append` puts one list after another.
 
-A character is a Unicode code point, an `Int` from 0 to 1114111, and a text is a list of characters. `"ab"` is sugar for that list (section 2), so the examples below write texts in quotes. `TextJoin` joins a list of texts, `TextLength` counts the characters, `TextFirst` gives the first character as a text and fails on `""`, and `TextEqual` compares two texts as the comparisons compare numbers: the pair, as `First` when they are the same and as `Second` when they are not. `TextSame` is the `Coin` it decides from.
+A character is a Unicode code point, an `Int` from 0 to 1114111, and a text is a list of characters. `"ab"` is sugar for that list (section 2), so the examples below write texts in quotes. `TextJoin` joins a list of texts, `TextLength` counts the characters, `TextFirst` gives the first character as a text and fails on `""`, and `TextEqual` compares two texts as the comparisons compare numbers: the pair, as `First` when they are the same and as `Second` when they are not. `TextSame` is the `Coin` it decides from. `IntText` writes a number in decimal, with `-` before a negative one; `IntDigits` writes one that is not negative.
 
 `Test` is a comparison as a test: it finishes with the pair when the comparison holds, and performs `Fail` when it does not, so that "otherwise" can answer it.
 
@@ -429,6 +443,8 @@ TextSame   = (s, t) |> { n |> { m |> First <| (), e |> Second <| () } <| t, (c, 
 TextEqual  = (s, t) |> { y |> First <| (s, t), n |> Second <| (s, t) } <| (TextSame <| (s, t))
 Test       = { v |> Finish <| v, w |> Perform <| () }
 Not        = { v |> Perform <| (), (o, k) |> Finish <| () }
+IntDigits  = n |> { (x, y) |> Second <| (IntAdd <| (48, x), First <| ()), (x, y) |> Append <| (IntDigits <| (IntDiv <| (x, 10)), Second <| (IntAdd <| (48, IntMod <| (x, 10)), First <| ())) } <| (Less <| (n, 10))
+IntText    = n |> { (x, y) |> Second <| (45, IntDigits <| (IntSub <| (0, x))), (x, y) |> IntDigits <| x } <| (Less <| (Int <| n, 0))
 ```
 
 ```core-runs
@@ -447,6 +463,9 @@ TextFirst <| ""                                                       ⇒  fails
 TextEqual <| ("ab", "ab")                                             ⇒  First <| ("ab", "ab")
 TextEqual <| ("ab", "abc")                                            ⇒  Second <| ("ab", "abc")
 TextEqual <| ("ab", "ac")                                             ⇒  Second <| ("ab", "ac")
+IntText <| 0                                                          ⇒  "0"
+IntText <| 1907                                                       ⇒  "1907"
+IntText <| -45                                                        ⇒  "-45"
 Handle <| (Otherwise <| 0, Sequence <| (Test <| (Less <| (1, 2)), x |> Finish <| 5))   ⇒  5
 Handle <| (Otherwise <| 0, Sequence <| (Test <| (Less <| (2, 1)), x |> Finish <| 5))   ⇒  0
 Handle <| (Otherwise <| 0, Handle <| (Not, Finish <| 3))              ⇒  0
@@ -742,13 +761,13 @@ The host is what runs a program: the implementation, or the interface between th
 Host: Effect = {
   Input: (T: Type) |> T
   Print: (line: Text) |> ()
-  Read: (path: Text) |> Text
-  Write: (path: Text, text: Text) |> ()
+  Read: (path: Text) |> Bytes
+  Write: (path: Text, bytes: Bytes) |> ()
 }
 ```
 
 - `Input` asks for a value of type `T`, and the host answers with one. For now `T` is atomic: `Input <| Int` asks for an `Int`.
-- `Print` writes a line; `Read` gives the text of a file; `Write` replaces it, or makes it when it is not there.
+- `Print` writes a line. A file is bytes: `Read` gives them, and `Write` replaces them, or makes the file when it is not there.
 
 More effects can be added later.
 
@@ -763,37 +782,74 @@ Handle <| (AddTen, WithInput <| Int)   ⇒  fails
 Handle <| (Quiet, WithInput <| Small)  ⇒  fails
 ```
 
-**Print, read and write.** Each is written with its argument, as `Print <| line`, `Read <| path` and `Write <| (path, text)`, and is performed like any operation. A line, a path and a text are `Text`s. `Print` and `Write` reply with `()`, and `Read` with the text of the file. Their replies are not known before they come, so what depends on one waits for the answer inside `k`. Reading a file that is not there fails, and so does an argument that is not a `Text`. A handler of the program can answer these operations itself, and then the host never sees them.
+**Print, read and write.** Each is written with its argument, as `Print <| line`, `Read <| path` and `Write <| (path, bytes)`, and is performed like any operation. A line and a path are `Text`s. `Print` and `Write` reply with `()`, and `Read` with the bytes of the file. Their replies are not known before they come, so what depends on one waits for the answer inside `k`. Reading a file that is not there fails, and so does an argument that is not what the operation takes. A handler of the program can answer these operations itself, and then the host never sees them.
 
-`host t ⇒ r` runs `t` with the host answering its requests and says what it ends with: `r` when it finishes with `r`, `fails` when it fails, or the request it stopped at when the host has no answer for it. The lines under it give the host what it starts with and say what it must have done: `input v` is the next answer to an input request, `file "p" = "t"` is a file there at the start, `prints "line"` lists the lines printed, all of them and in order, and `wrote "p" = "t"` is what a file holds at the end.
+A byte is an `Int` from 0 to 255, and `Bytes` is a list of them, as `Text` is a list of characters.
+
+**A format is a function.** The host reads and writes bytes and nothing else. What the bytes mean is a pair of maps written in the core: one from `Bytes` to a value and one back. `ReadAs <| (decode, path)` reads a file and finishes with `decode` of its bytes, which it first checks with `Bytes`, so a handler that answers a read with anything else fails there. `WriteAs <| (encode, path)` is a function that writes `encode` of what it is given. A generic is a function like any other, so a program defines a format of its own the same way. UTF-8 is the format of `Text`: `FromUtf8` decodes, and fails on bytes that are not UTF-8, and `ToUtf8` encodes. `ReadText` and `WriteText` read and write a text in it.
 
 ```core-defs
-Greet  = u |> Sequence <| (Perform <| (Read <| "name.txt"), name |> Perform <| (Print <| (Append <| ("Hello, ", name))))
-Copy   = (from, to) |> Sequence <| (Perform <| (Read <| from), t |> Perform <| (Write <| (to, t)))
-Digit  = d |> Second <| (IntAdd <| (48, d), First <| ())
-AddTwo = u |> Sequence <| (Perform <| (Input <| Int), a |> Sequence <| (Perform <| (Input <| Int), b |> Perform <| (Print <| (Digit <| (IntAdd <| (a, b))))))
+Byte      = b |> Left <| (Holds <| (AtMost <| (Left <| (Holds <| (AtLeast <| (Int <| b, 0))), 255)))
+Bytes     = { n |> First <| (Unit <| n), (b, t) |> Second <| (Byte <| b, Bytes <| t) }
+Follow    = c |> IntSub <| (Left <| (Holds <| (Less <| (Left <| (Holds <| (AtLeast <| (Int <| c, 128))), 192))), 128)
+Utf8Lead  = b |> { (x, y) |> First <| (x, (0, 0)), (x, y) |> { (x, y) |> {} <| (), (x, y) |> { (x, y) |> Second <| (1, IntSub <| (x, 192)), (x, y) |> { (x, y) |> Second <| (2, IntSub <| (x, 224)), (x, y) |> { (x, y) |> Second <| (3, IntSub <| (x, 240)), (x, y) |> {} <| () } <| (Less <| (x, 248)) } <| (Less <| (x, 240)) } <| (Less <| (x, 224)) } <| (Less <| (x, 192)) } <| (Less <| (Byte <| b, 128))
+Utf8More  = (need, acc) |> { z |> First <| (Char <| acc, (0, 0)), m |> Second <| (IntSub <| (need, 1), acc) } <| (Equal <| (need, 1))
+Utf8Step  = (s, b) |> ((need, acc) |> { z |> Utf8Lead <| b, m |> Utf8More <| (need, IntAdd <| (IntMul <| (acc, 64), Follow <| b)) } <| (Equal <| (need, 0))) <| s
+Utf8End   = (need, acc) |> { z |> First <| (), m |> {} <| () } <| (Equal <| (need, 0))
+Utf8Go    = (s, bs) |> { n |> Utf8End <| s, (b, t) |> { (c, r) |> Second <| (c, Utf8Go <| (r, t)), r |> Utf8Go <| (r, t) } <| (Utf8Step <| (s, b)) } <| bs
+FromUtf8  = bs |> Utf8Go <| ((0, 0), bs)
+Utf8Low   = (x, rest) |> Second <| (IntAdd <| (128, IntMod <| (x, 64)), rest)
+Utf8Char  = c |> { (x, y) |> Second <| (x, First <| ()), (x, y) |> { (x, y) |> Second <| (IntAdd <| (192, IntDiv <| (x, 64)), Utf8Low <| (x, First <| ())), (x, y) |> { (x, y) |> Second <| (IntAdd <| (224, IntDiv <| (x, 4096)), Utf8Low <| (IntDiv <| (x, 64), Utf8Low <| (x, First <| ()))), (x, y) |> Second <| (IntAdd <| (240, IntDiv <| (x, 262144)), Utf8Low <| (IntDiv <| (x, 4096), Utf8Low <| (IntDiv <| (x, 64), Utf8Low <| (x, First <| ())))) } <| (Less <| (x, 65536)) } <| (Less <| (x, 2048)) } <| (Less <| (Char <| c, 128))
+ToUtf8    = { n |> First <| (), (c, t) |> Append <| (Utf8Char <| c, ToUtf8 <| t) }
+ReadAs    = (decode, path) |> Sequence <| (Perform <| (Read <| path), b |> Finish <| (decode <| (Bytes <| b)))
+WriteAs   = (encode, path) |> (v |> Perform <| (Write <| (path, encode <| v)))
+ReadText  = path |> ReadAs <| (FromUtf8, path)
+WriteText = path |> WriteAs <| (ToUtf8, path)
+```
+
+`FromUtf8` takes one byte at a time with what it has of the character so far: how many bytes it still needs, and the bits it has. `Utf8Char` gives the bytes of one character.
+
+```core-runs
+Bytes <| (Second <| (255, First <| ()))                               ⇒  Second <| (255, First <| ())
+Bytes <| (Second <| (256, First <| ()))                               ⇒  fails
+ToUtf8 <| "aÅ€😀"                                                     ⇒  Second <| (97, Second <| (195, Second <| (133, Second <| (226, Second <| (130, Second <| (172, Second <| (240, Second <| (159, Second <| (152, Second <| (128, First <| ()))))))))))
+FromUtf8 <| (ToUtf8 <| "aÅ€😀")                                       ⇒  "aÅ€😀"
+FromUtf8 <| (Second <| (195, First <| ()))                            ⇒  fails
+FromUtf8 <| (Second <| (133, First <| ()))                            ⇒  fails
+FromUtf8 <| (Second <| (195, Second <| (65, First <| ())))            ⇒  fails
+```
+
+`host t ⇒ r` runs `t` with the host answering its requests and says what it ends with: `r` when it finishes with `r`, `fails` when it fails, or the request it stopped at when the host has no answer for it. The lines under it give the host what it starts with and say what it must have done: `input v` is the next answer to an input request, `file "p" = "t"` is a file there at the start, holding the text in UTF-8, `prints "line"` lists the lines printed, all of them and in order, and `wrote "p" = "t"` says a file holds that text in UTF-8 at the end.
+
+```core-defs
+Greet  = u |> Sequence <| (ReadText <| "name.txt", name |> Perform <| (Print <| (Append <| ("Hello, ", name))))
+Copy   = (from, to) |> Sequence <| (Perform <| (Read <| from), b |> Perform <| (Write <| (to, b)))
+AddTwo = u |> Sequence <| (Perform <| (Input <| Int), a |> Sequence <| (Perform <| (Input <| Int), b |> Perform <| (Print <| (IntText <| (IntAdd <| (a, b))))))
 SumIn  = acc |> Sequence <| (Perform <| (Input <| Int), x |> { z |> Finish <| acc, n |> SumIn <| (IntAdd <| (acc, x)) } <| (Equal <| (x, 0)))
 ```
 
-`Digit` gives the text of a number from 0 to 9. `SumIn` adds up inputs until a 0 comes.
+`Copy` copies the bytes as they are. `SumIn` adds up inputs until a 0 comes.
 
 ```core-runs
 host Greet <| ()                   ⇒  ()
-  file "name.txt" = "Ada"
-  prints "Hello, Ada"
+  file "name.txt" = "Åsa"
+  prints "Hello, Åsa"
 host Greet <| ()                   ⇒  fails
 host Copy <| ("a.txt", "b.txt")    ⇒  ()
-  file "a.txt" = "some text"
-  wrote "b.txt" = "some text"
+  file "a.txt" = "naïve €5"
+  wrote "b.txt" = "naïve €5"
+host WriteText <| "out.txt" <| "日本 😀"   ⇒  ()
+  wrote "out.txt" = "日本 😀"
 host AddTwo <| ()                  ⇒  ()
-  input 3
-  input 4
-  prints "7"
+  input 30
+  input -72
+  prints "-42"
 host SumIn <| 0                    ⇒  12
   input 5
   input 7
   input 0
 host WithInput <| Int              ⇒  Second <| (Input <| Int, x |> First <| x)
 host Perform <| (Print <| 5)       ⇒  fails
+host Perform <| (Write <| ("a.txt", "€"))   ⇒  fails
 Handle <| (Quiet, Perform <| (Print <| "hi"))   ⇒  ()
 ```

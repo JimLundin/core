@@ -51,6 +51,8 @@ def Op.ints : Op → Int → Int → Raw
   | .intAdd, a, b => .lit (a + b)
   | .intSub, a, b => .lit (a - b)
   | .intMul, a, b => .lit (a * b)
+  | .intDiv, a, b => if b = 0 then .fail else .lit (a.ediv b)
+  | .intMod, a, b => if b = 0 then .fail else .lit (a.emod b)
   | .less, a, b => Op.sorted (decide (a < b)) a b
   | .greater, a, b => Op.sorted (decide (a > b)) a b
   | .atMost, a, b => Op.sorted (decide (a ≤ b)) a b
@@ -63,10 +65,6 @@ def Op.eval : Op → View → Option Raw
   | _, .two a b => if a.intLike && b.intLike then none else some .fail
   | _, .one _ => some .fail
 
-def Raw.shapeKnown : Raw → Bool
-  | .name _ => false
-  | _ => true
-
 def Raw.settled : Raw → Bool
   | .name _ => false
   | .define _ _ => false
@@ -76,6 +74,11 @@ def Raw.settled : Raw → Bool
 def Raw.parts : Raw → Raw → Bool
   | .input, .fnOf _ _ => true
   | u, _ => u.settled
+
+def Raw.shapeKnown : Raw → Bool
+  | .name _ => false
+  | .pair u v => u.parts v
+  | _ => true
 
 def Raw.apply : Raw → Raw → Option Raw
   | .fn b, v => some (b.subst 0 v)

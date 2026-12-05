@@ -12,16 +12,27 @@ def Raw.text : Raw → Option String
       else none
   | _ => none
 
+def Raw.ofBytes (bs : List Nat) : Raw :=
+  bs.foldr (fun (b : Nat) acc ↦ .app .second (.pair (.lit b) acc)) (.app .first .unit)
+
+def Raw.bytes : Raw → Option (List Nat)
+  | .app .first .unit => some []
+  | .app .second (.pair (.lit b) rest) =>
+      if 0 ≤ b ∧ b < 256 then rest.bytes.map (b.toNat :: ·) else none
+  | _ => none
+
+def utf8 (t : String) : List Nat := t.toUTF8.toList.map UInt8.toNat
+
 structure World where
   inputs : List Int
-  files : List (String × String)
+  files : List (String × List Nat)
   printed : List String
   deriving DecidableEq, Repr
 
-def World.file (w : World) (p : String) : Option String :=
+def World.file (w : World) (p : String) : Option (List Nat) :=
   (w.files.find? (·.1 == p)).map (·.2)
 
-def World.put (w : World) (p t : String) : World :=
+def World.put (w : World) (p : String) (t : List Nat) : World :=
   { w with files := (p, t) :: w.files.filter (·.1 != p) }
 
 def World.answer (w : World) : Raw → Raw → Option (Raw × World)
@@ -35,10 +46,10 @@ def World.answer (w : World) : Raw → Raw → Option (Raw × World)
       | none => some (.fail, w)
   | .pair (.host .read) path, k =>
       match path.text.bind w.file with
-      | some t => some (.app k (Raw.ofText t), w)
+      | some t => some (.app k (Raw.ofBytes t), w)
       | none => some (.fail, w)
   | .pair (.host .write) (.pair path text), k =>
-      match path.text, text.text with
+      match path.text, text.bytes with
       | some p, some t => some (.app k .unit, w.put p t)
       | _, _ => some (.fail, w)
   | .pair (.host .write) _, _ => some (.fail, w)

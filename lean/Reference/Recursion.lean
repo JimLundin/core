@@ -11,6 +11,7 @@ abbrev Place := List Side
 
 inductive Bound where
   | fixed
+  | lit : Int → Bound
   | place : Place → Bound
   deriving DecidableEq, Repr
 
@@ -105,7 +106,11 @@ def Raw.uses (lo hi : Nat) : Raw → Bool
   | _ => false
 
 def Raw.boundBy (self : Nat) (y : Raw) (s : Slot) : Option Bound :=
-  if y.uses 0 self then s.place?.map .place else some .fixed
+  if y.uses 0 self then s.place?.map .place
+  else
+    match y with
+    | .lit n => some (.lit n)
+    | _ => some .fixed
 
 def Raw.compared (self : Nat) (o : Op) (l r : Raw) (sl sr : Slot) (holds : Bool) : Info :=
   match o.bounds holds with
@@ -161,6 +166,7 @@ def Raw.intStep : Raw → Option (Raw × Bool)
 def Bound.measure (keep : Place → Bool) (make : Option Place → Measure) :
     Option Bound → List Measure
   | some .fixed => [make none]
+  | some (.lit _) => [make none]
   | some (.place q) => if keep q then [make (some q)] else []
   | none => []
 
@@ -181,7 +187,15 @@ def Raw.measuresAt (self : Nat) (env : List Info) (keep : Place → Bool) (p : P
         else Bound.measure keep (.up p) hi
       | _ => []
     | none => []
-  parts ++ steps
+  let halves :=
+    match t with
+    | .app (.op .intDiv) (.pair x (.lit c)) =>
+      match (x.slots self env).1 with
+      | .bounded q (some (.lit lo)) _ =>
+        if q = p && 2 ≤ c && 1 ≤ lo then [Measure.down p none] else []
+      | _ => []
+    | _ => []
+  parts ++ steps ++ halves
 
 def Raw.call (self : Nat) (env : List Info) (a : Raw) : Call :=
   let keep := fun p ↦ a.keeps self env [] p

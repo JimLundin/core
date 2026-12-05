@@ -8,6 +8,8 @@ inductive Op where
   | intAdd
   | intSub
   | intMul
+  | intDiv
+  | intMod
   | less
   | greater
   | atMost

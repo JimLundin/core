@@ -55,6 +55,7 @@ def lex (cs : List Char) : Except String (Array Tok) := lexFrom cs #[]
 def preludeMaps : List (String × Raw) :=
   [("Int", .int), ("Unit", .unitMap), ("First", .first), ("Second", .second),
    ("IntAdd", .op .intAdd), ("IntSub", .op .intSub), ("IntMul", .op .intMul),
+   ("IntDiv", .op .intDiv), ("IntMod", .op .intMod),
    ("Less", .op .less), ("Greater", .op .greater), ("AtMost", .op .atMost),
    ("AtLeast", .op .atLeast), ("Equal", .op .equal), ("Differ", .op .differ)]
 

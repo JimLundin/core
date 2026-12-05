@@ -310,8 +310,10 @@ example : World.answer ⟨[], [], []⟩ (.pair (.host .print) (Raw.ofText "hi"))
     some (.app (.fn (.name 0)) .unit, ⟨[], [], ["hi"]⟩) := by decide
 
 example :
-    World.answer ⟨[], [("a", "xy")], []⟩ (.pair (.host .read) (Raw.ofText "a")) (.fn (.name 0)) =
-      some (.app (.fn (.name 0)) (Raw.ofText "xy"), ⟨[], [("a", "xy")], []⟩) := by decide
+    World.answer ⟨[], [("a", [120, 255])], []⟩ (.pair (.host .read) (Raw.ofText "a"))
+      (.fn (.name 0)) =
+      some (.app (.fn (.name 0)) (Raw.ofBytes [120, 255]), ⟨[], [("a", [120, 255])], []⟩) := by
+  decide
 
 example : World.answer ⟨[], [], []⟩ (.pair (.host .read) (Raw.ofText "a")) (.fn (.name 0)) =
     some (.fail, ⟨[], [], []⟩) := by decide
@@ -325,9 +327,19 @@ example : Raw.serve 100 10 ⟨[3], [], []⟩ (ask (.app .first (.name 0))) =
     some (.app .first (.lit 3), ⟨[], [], []⟩) := by decide
 
 example : Raw.serve 100 10 ⟨[], [], []⟩
-    (.app .second (.pair (.pair (.host .write) (.pair (Raw.ofText "a") (Raw.ofText "z")))
+    (.app .second (.pair (.pair (.host .write) (.pair (Raw.ofText "a") (Raw.ofBytes [0, 200])))
       (.fn (.app .first (.name 0))))) =
-    some (.app .first .unit, ⟨[], [("a", "z")], []⟩) := by decide
+    some (.app .first .unit, ⟨[], [("a", [0, 200])], []⟩) := by decide
+
+example : World.answer ⟨[], [], []⟩
+    (.pair (.host .write) (.pair (Raw.ofText "a") (Raw.ofBytes [256]))) (.fn (.name 0)) =
+    some (.fail, ⟨[], [], []⟩) := by decide
+
+example : (Raw.app (.op .intDiv) (.pair (.lit (-7)) (.lit 2))).step = some (.lit (-4)) := by decide
+
+example : (Raw.app (.op .intMod) (.pair (.lit (-7)) (.lit 2))).step = some (.lit 1) := by decide
+
+example : (Raw.app (.op .intDiv) (.pair (.lit 7) (.lit 0))).step = some .fail := by decide
 
 end Tests
 
