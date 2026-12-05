@@ -4,6 +4,21 @@ inductive Atom where
   | int
   deriving DecidableEq, Repr
 
+inductive Op where
+  | intAdd
+  | intSub
+  | intMul
+  | less
+  | greater
+  | atMost
+  | atLeast
+  | equal
+  | differ
+  | textAdd
+  | textLength
+  | textFirst
+  deriving DecidableEq, Repr
+
 inductive Raw where
   | name : Nat → Raw
   | fn : Raw → Raw
@@ -19,10 +34,11 @@ inductive Raw where
   | fail : Raw
   | orElse : Raw → Raw → Raw
   | lit : Int → Raw
+  | str : String → Raw
   | int : Raw
+  | text : Raw
   | unitMap : Raw
-  | less : Raw
-  | add : Raw
+  | op : Op → Raw
   | input : Atom → Nat → Raw
   deriving DecidableEq, Repr
 

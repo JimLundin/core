@@ -67,6 +67,33 @@ theorem hd_fill (n : Int) (i : Nat) (t : Raw) : (t.fill i (.lit n)).hd = t.hd :=
   case input a j => simp only [Raw.fill]; split <;> rfl
   all_goals rfl
 
+theorem const_fill {r : Raw} (h : r.isConst = true) (i : Nat) (s : Raw) : r.fill i s = r := by
+  cases r <;> simp_all [Raw.isConst, Raw.fill]
+
+theorem val_fill (n : Int) (i : Nat) (t : Raw) :
+    (t.fill i (.lit n)).val = t.val ∨ (t.val = .input ∧ (t.fill i (.lit n)).val = .int n) := by
+  cases t
+  case input a j => simp only [Raw.fill]; split <;> simp [Raw.val]
+  all_goals exact .inl rfl
+
+theorem eval_fill {o : Op} {a a' b b' : Val} {m : Int} {r : Raw}
+    (ha : a' = a ∨ (a = .input ∧ a' = .int m)) (hb : b' = b ∨ (b = .input ∧ b' = .int m))
+    (h : o.eval (.two a b) = some r) : o.eval (.two a' b') = some r := by
+  rcases ha with rfl | ⟨rfl, rfl⟩ <;> rcases hb with rfl | ⟨rfl, rfl⟩
+  · exact h
+  · cases a' <;> cases o <;> simp_all [Op.eval, Val.intLike, Op.onInts, Op.ints]
+  · cases b' <;> cases o <;> simp_all [Op.eval, Val.intLike, Op.onInts, Op.ints]
+  · cases o <;> simp_all [Op.eval, Val.intLike, Op.onInts, Op.ints]
+
+theorem eval_view_fill (n : Int) (i : Nat) (v : Raw) {o : Op} {r : Raw}
+    (h : o.eval v.view = some r) : o.eval (v.fill i (.lit n)).view = some r := by
+  cases v
+  case pair u w =>
+    simp only [Raw.fill, Raw.view] at h ⊢
+    exact eval_fill (val_fill n i u) (val_fill n i w) h
+  case input a j => simp only [Raw.fill]; split <;> simp_all [Raw.view, Raw.val, Op.eval]
+  all_goals exact h
+
 theorem apply_fill (n : Int) (i : Nat) (f v r : Raw) (h : Raw.apply f v = some r) :
     Raw.apply (f.fill i (.lit n)) (v.fill i (.lit n)) = some (r.fill i (.lit n)) := by
   unfold Raw.apply at h
@@ -74,13 +101,17 @@ theorem apply_fill (n : Int) (i : Nat) (f v r : Raw) (h : Raw.apply f v = some r
   all_goals try subst h
   case h_1 => simp [Raw.apply, Raw.fill, fill_subst]
   case h_2 => simp [Raw.apply, Raw.fill, fill_subst, fill_lift]
-  case h_6 => simp [Raw.apply, Raw.fill]; split <;> rfl
-  case h_8 => simp only [Raw.fill]; split <;> rfl
+  case h_5 =>
+    obtain ⟨hw, he⟩ := op_result h
+    simp [Raw.apply, Raw.fill, waits_fill, hw, eval_view_fill n i _ he,
+      const_fill (eval_const he)]
+  case h_7 => simp only [Raw.fill]; split <;> rfl
   case h_14 =>
-    obtain ⟨rfl, hw, ha⟩ := catch_result h
+    obtain ⟨rfl, hw⟩ := catch_result h
     exact apply_catch (by assumption) (by assumption) (by assumption) (by assumption)
       (by assumption) (by assumption) (by assumption) (by assumption) (by assumption)
-      (by assumption) (by assumption) hw ha (hd_fill n i f) (top_fill n i v)
+      (by assumption) (by assumption) (by assumption) (by assumption) hw
+      (hd_fill n i f) (top_fill n i v)
   all_goals simp [Raw.apply, Raw.fill]
 
 theorem par_fill (n : Int) (i : Nat) {t t' : Raw} (h : Par t t') :
@@ -148,6 +179,7 @@ theorem staging_normal (t : Raw) (v : Int) (n m k : Nat)
 
 def Raw.isData : Raw → Bool
   | .lit _ => true
+  | .str _ => true
   | .unit => true
   | .pair u v => u.isData && v.isData
   | .app .first v => v.isData

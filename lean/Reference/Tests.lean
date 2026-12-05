@@ -38,7 +38,7 @@ def nil : Raw := .app .first .unit
 def cons (head tail : Raw) : Raw := .app .second (.pair head tail)
 
 def sumBody : Raw :=
-  .block (.fn (.lit 0)) (.fnPair (.app .add (.pair (.name 1) (.app (.name 2) (.name 0)))))
+  .block (.fn (.lit 0)) (.fnPair (.app (.op .intAdd) (.pair (.name 1) (.app (.name 2) (.name 0)))))
 
 def sum : Raw := .define sumBody sumBody
 
@@ -47,7 +47,7 @@ def oneTwoThreeList : Raw := cons (.lit 1) (cons (.lit 2) (cons (.lit 3) nil))
 example : (Raw.app sum oneTwoThreeList).run 400 = .lit 6 := by decide
 
 example : (Raw.app sum (cons (.input .int 0) oneTwoThreeList)).run 400
-    = .app .add (.pair (.input .int 0) (.lit 6)) := by decide
+    = .app (.op .intAdd) (.pair (.input .int 0) (.lit 6)) := by decide
 
 example : (((Raw.app sum (cons (.input .int 0) oneTwoThreeList)).run 400).supply (.lit 10)).run 20
     = .lit 16 := by decide
@@ -56,7 +56,7 @@ example : ((Raw.app sum (cons (.input .int 0) oneTwoThreeList)).supply (.lit 10)
     = .lit 16 := by decide
 
 def small : Raw :=
-  .fn (.app .less (.pair (.app .int (.name 0)) (.lit 10)))
+  .fn (.app (.op .less) (.pair (.app .int (.name 0)) (.lit 10)))
 
 def pairOf (a b : Raw) : Raw :=
   .fnPair (.pair (.app ((a.lift 0).lift 0) (.name 1)) (.app ((b.lift 0).lift 0) (.name 0)))
@@ -82,7 +82,7 @@ example : (Raw.app small (.lit 3)).run 20 = .lit 3 := by decide
 example : (Raw.app small (.lit 30)).run 20 = .fail := by decide
 
 example : (Raw.app small (.input .int 0)).run 20
-    = .app .less (.pair (.input .int 0) (.lit 10)) := by decide
+    = .app (.op .less) (.pair (.input .int 0) (.lit 10)) := by decide
 
 example : (((Raw.app small (.input .int 0)).run 20).supply (.lit 3)).run 20 = .lit 3 := by decide
 
@@ -102,10 +102,10 @@ example : (Raw.app (pairOf .int small) (.pair (.lit 7) (.lit 30))).run 20 = .fai
 example : (Raw.app (eitherOf .int .unitMap) (.app .second .unit)).run 20
     = .app .second .unit := by decide
 
-example : (Raw.app (.app (arrowOf .int small) (.fn (.app .add (.pair (.name 0) (.lit 1)))))
+example : (Raw.app (.app (arrowOf .int small) (.fn (.app (.op .intAdd) (.pair (.name 0) (.lit 1)))))
     (.lit 2)).run 40 = .lit 3 := by decide
 
-example : (Raw.app (.app (arrowOf .int small) (.fn (.app .add (.pair (.name 0) (.lit 1)))))
+example : (Raw.app (.app (arrowOf .int small) (.fn (.app (.op .intAdd) (.pair (.name 0) (.lit 1)))))
     (.lit 20)).run 40 = .fail := by decide
 
 example : (Raw.app (.app tuple three) oneTwoThree).run 400 = oneTwoThree := by decide
@@ -115,12 +115,12 @@ example : (Raw.app (.app tuple three) oneTwo).run 400 = .fail := by decide
 example : (Raw.orElse (.app small (.lit 30)) (.lit 0)).run 20 = .lit 0 := by decide
 
 def addTen : Raw :=
-  .block (.fn (.name 0)) (.fnPair (.app (.name 0) (.app .add (.pair (.name 1) (.lit 10)))))
+  .block (.fn (.name 0)) (.fnPair (.app (.name 0) (.app (.op .intAdd) (.pair (.name 1) (.lit 10)))))
 
 def askTwice : Raw :=
   .app Effects.sequence (.pair (.app Effects.perform (.lit 1)) (.fn
     (.app Effects.sequence (.pair (.app Effects.perform (.lit 2))
-      (.fn (.app Effects.finish (.app .add (.pair (.name 1) (.name 0)))))))))
+      (.fn (.app Effects.finish (.app (.op .intAdd) (.pair (.name 1) (.name 0)))))))))
 
 example : (Raw.app Effects.handle (.pair addTen askTwice)).run 400 = .lit 23 := by decide
 

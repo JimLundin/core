@@ -66,8 +66,14 @@ def Raw.hd : Raw → Raw
   | .input _ _ => .lit 0
   | t => t
 
-theorem top_eq_lit {t : Raw} (h : t.top = .lit 0) : t.intLike = true := by
-  cases t <;> simp_all [Raw.top, Raw.intLike]
+theorem top_eq_lit {t : Raw} (h : t.top = .lit 0) :
+    (∃ n, t = .lit n) ∨ ∃ a i, t = .input a i := by
+  cases t <;> simp [Raw.top] at h
+  · exact .inl ⟨_, rfl⟩
+  · exact .inr ⟨_, _, rfl⟩
+
+theorem top_eq_str {t : Raw} {s : String} (h : t.top = .str s) : t = .str s := by
+  cases t <;> simp_all [Raw.top]
 
 theorem top_eq_unit {t : Raw} (h : t.top = .unit) : t = .unit := by
   cases t <;> simp_all [Raw.top]
@@ -94,33 +100,23 @@ theorem waits_top (t : Raw) : t.top.waits = t.waits := by
   | pair u v ihu ihv => simp_all [Raw.top, Raw.waits]
   | _ => simp [Raw.top, Raw.waits]
 
-theorem intLike_top (t : Raw) : t.top.intLike = t.intLike := by
-  cases t <;> simp [Raw.top, Raw.intLike]
-
-theorem arithWaits_hd_top (f v : Raw) : Raw.arithWaits f.hd v.top = Raw.arithWaits f v := by
-  cases f <;> cases v <;> simp [Raw.hd, Raw.top, Raw.arithWaits, intLike_top]
-
-theorem arithWaits_eq {f v f' v' : Raw} (hf : f'.hd = f.hd) (hv : v'.top = v.top) :
-    Raw.arithWaits f' v' = Raw.arithWaits f v := by
-  rw [← arithWaits_hd_top f' v', hf, hv, arithWaits_hd_top]
-
 theorem apply_catch {f v f' v' : Raw}
     (h1 : ∀ b, f = .fn b → False) (h2 : f = .first → False) (h3 : f = .second → False)
     (h4 : ∀ n, f = .name n → False) (h5 : ∀ a b, f = .define a b → False)
     (h6 : ∀ b u w, f = .fnPair b → v = .pair u w → False)
     (h7 : ∀ g a u, f = .block g a → v = .app .first u → False)
     (h8 : ∀ a g u, f = .block a g → v = .app .second u → False)
-    (h11 : ∀ n : Int, f = .int → v = .lit n → False)
-    (h11i : ∀ i, f = .int → v = .input .int i → False)
-    (h12 : f = .unitMap → v = .unit → False)
-    (hw : v.waits = false) (ha : Raw.arithWaits f v = false)
-    (hf : f'.hd = f.hd) (hv : v'.top = v.top) :
+    (h9 : ∀ o, f = .op o → False)
+    (h10 : ∀ n : Int, f = .int → v = .lit n → False)
+    (h11 : ∀ i, f = .int → v = .input .int i → False)
+    (h12 : ∀ s, f = .text → v = .str s → False)
+    (h13 : f = .unitMap → v = .unit → False)
+    (hw : v.waits = false) (hf : f'.hd = f.hd) (hv : v'.top = v.top) :
     Raw.apply f' v' = some .fail := by
   have hw' : v'.waits = false := by rw [← waits_top, hv, waits_top, hw]
-  have ha' : Raw.arithWaits f' v' = false := by rw [arithWaits_eq hf hv, ha]
   unfold Raw.apply
   split
-  case h_14 => simp [hw', ha']
+  case h_14 => simp [hw']
   all_goals exfalso
   all_goals (try simp only [Raw.top] at hv)
   all_goals (cases f <;> simp [Raw.hd] at hf)
@@ -136,19 +132,69 @@ theorem apply_catch {f v f' v' : Raw}
     obtain ⟨g, u, rfl, hg, -⟩ := top_eq_app hv.symm
     cases top_eq_second hg
     exact h8 _ _ _ rfl rfl
-  case h_5.add | h_6.less =>
-    obtain ⟨u, w, rfl, hu, hx⟩ := top_eq_pair hv.symm
-    simp [Raw.arithWaits, top_eq_lit hu, top_eq_lit hx] at ha
-  case h_7.int | h_8.int =>
-    have hl := top_eq_lit hv.symm
-    cases v <;> simp [Raw.intLike] at hl
-    · exact h11 _ rfl rfl
-    · rename_i a i; cases a; exact h11i i rfl rfl
-  case h_9.unitMap => cases top_eq_unit hv.symm; exact h12 rfl rfl
+  case h_5.op => subst hf; exact h9 _ rfl
+  case h_6.int | h_7.int =>
+    rcases top_eq_lit hv.symm with ⟨n, rfl⟩ | ⟨a, i, rfl⟩
+    · exact h10 _ rfl rfl
+    · cases a; exact h11 i rfl rfl
+  case h_8.text => cases top_eq_str hv.symm; exact h12 _ rfl rfl
+  case h_9.unitMap => cases top_eq_unit hv.symm; exact h13 rfl rfl
   case h_10.first => exact h2 rfl
   case h_11.second => exact h3 rfl
   case h_12.name => exact h4 _ rfl
   case h_13.define => exact h5 _ _ rfl
+
+def Raw.isConst : Raw → Bool
+  | .lit _ => true
+  | .str _ => true
+  | .fail => true
+  | _ => false
+
+theorem ints_const (o : Op) (a b : Int) : (o.ints a b).isConst = true := by
+  cases o <;> simp only [Op.ints] <;> (try split) <;> rfl
+
+theorem texts_const (o : Op) (a b : String) : (o.texts a b).isConst = true := by
+  cases o <;> simp only [Op.texts] <;> (try split) <;> rfl
+
+theorem text_const (o : Op) (s : String) : (o.text s).isConst = true := by
+  cases o <;> simp only [Op.text] <;> (try split) <;> rfl
+
+theorem eval_const {o : Op} {w : View} {r : Raw} (h : o.eval w = some r) : r.isConst = true := by
+  unfold Op.eval at h
+  split at h <;> (try split at h) <;> simp only [Option.some.injEq, reduceCtorEq] at h <;> subst h
+  all_goals first | rfl | exact ints_const _ _ _ | exact texts_const _ _ _ | exact text_const _ _
+
+theorem const_lift {r : Raw} (h : r.isConst = true) (c : Nat) : r.lift c = r := by
+  cases r <;> simp_all [Raw.isConst, Raw.lift]
+
+theorem const_subst {r : Raw} (h : r.isConst = true) (j : Nat) (s : Raw) : r.subst j s = r := by
+  cases r <;> simp_all [Raw.isConst, Raw.subst]
+
+theorem val_lift (t : Raw) (c : Nat) : (t.lift c).val = t.val := by
+  cases t
+  case name n => simp only [Raw.lift]; split <;> rfl
+  all_goals rfl
+
+theorem view_lift (t : Raw) (c : Nat) : (t.lift c).view = t.view := by
+  cases t
+  case name n => simp only [Raw.lift]; split <;> rfl
+  case pair u w => simp [Raw.lift, Raw.view, val_lift]
+  all_goals rfl
+
+theorem val_subst (t : Raw) (j : Nat) (s : Raw) (h : t.waits = false) :
+    (t.subst j s).val = t.val := by
+  cases t
+  case name n => simp [Raw.waits] at h
+  all_goals rfl
+
+theorem view_subst (t : Raw) (j : Nat) (s : Raw) (h : t.waits = false) :
+    (t.subst j s).view = t.view := by
+  cases t
+  case name n => simp [Raw.waits] at h
+  case pair u w =>
+    simp only [Raw.waits, Bool.or_eq_false_iff] at h
+    simp [Raw.subst, Raw.view, val_subst _ _ _ h.1, val_subst _ _ _ h.2]
+  all_goals rfl
 
 theorem hd_lift (t : Raw) (c : Nat) : (t.lift c).hd = t.hd := by
   cases t
@@ -179,11 +225,15 @@ theorem top_subst (t : Raw) : ∀ j s, t.isValue = true → t.waits = false →
       cases f <;> simp_all [Raw.subst, Raw.top, Raw.isValue, Raw.waits]
   | _ => intro j s hv hw; rfl
 
-theorem catch_result {f v r : Raw}
-    (h : (if v.waits = true then none else if Raw.arithWaits f v = true then none
-      else some Raw.fail) = some r) :
-    r = .fail ∧ v.waits = false ∧ Raw.arithWaits f v = false := by
-  cases hw : v.waits <;> cases ha : Raw.arithWaits f v <;> simp_all
+theorem catch_result {v r : Raw}
+    (h : (if v.waits = true then none else some Raw.fail) = some r) :
+    r = .fail ∧ v.waits = false := by
+  cases hw : v.waits <;> simp_all
+
+theorem op_result {v r : Raw} {o : Op}
+    (h : (if v.waits = true then none else o.eval v.view) = some r) :
+    v.waits = false ∧ o.eval v.view = some r := by
+  cases hw : v.waits <;> simp_all
 
 theorem apply_lift (f v r : Raw) (c : Nat) (h : Raw.apply f v = some r) :
     Raw.apply (f.lift c) (v.lift c) = some (r.lift c) := by
@@ -194,12 +244,15 @@ theorem apply_lift (f v r : Raw) (c : Nat) (h : Raw.apply f v = some r) :
   case h_2 =>
     simp [Raw.apply, Raw.lift, lift_subst_hi _ 0 c _ (Nat.zero_le _),
       lift_subst_hi _ 0 (c + 1) _ (Nat.zero_le _), lift_lift _ 0 c (Nat.zero_le _)]
-  case h_6 => simp [Raw.apply, Raw.lift]; split <;> rfl
+  case h_5 =>
+    obtain ⟨hw, he⟩ := op_result h
+    simp [Raw.apply, Raw.lift, waits_lift, view_lift, hw, he, const_lift (eval_const he)]
   case h_14 =>
-    obtain ⟨rfl, hw, ha⟩ := catch_result h
+    obtain ⟨rfl, hw⟩ := catch_result h
     exact apply_catch (by assumption) (by assumption) (by assumption) (by assumption)
       (by assumption) (by assumption) (by assumption) (by assumption) (by assumption)
-      (by assumption) (by assumption) hw ha (hd_lift _ _) (top_lift _ _)
+      (by assumption) (by assumption) (by assumption) (by assumption) hw
+      (hd_lift _ _) (top_lift _ _)
   all_goals simp [Raw.apply, Raw.lift]
 
 theorem apply_subst (f v r : Raw) (j : Nat) (s : Raw) (hv : v.isValue = true)
@@ -212,13 +265,16 @@ theorem apply_subst (f v r : Raw) (j : Nat) (s : Raw) (hv : v.isValue = true)
   case h_2 =>
     simp [Raw.apply, Raw.subst, subst_subst _ 0 j _ _ (Nat.zero_le _),
       subst_subst _ 0 (j + 1) _ _ (Nat.zero_le _), lift_subst_lo _ 0 j _ (Nat.zero_le _)]
-  case h_6 => simp [Raw.apply, Raw.subst]; split <;> rfl
+  case h_5 =>
+    obtain ⟨hw, he⟩ := op_result h
+    simp [Raw.apply, Raw.subst, waits_subst _ _ _ hv hw, view_subst _ _ _ hw, he,
+      const_subst (eval_const he)]
   case h_14 =>
-    obtain ⟨rfl, hw, ha⟩ := catch_result h
+    obtain ⟨rfl, hw⟩ := catch_result h
     exact apply_catch (by assumption) (by assumption) (by assumption) (by assumption)
       (by assumption) (by assumption) (by assumption) (by assumption) (by assumption)
-      (by assumption) (by assumption) hw ha (hd_subst _ _ _ (by assumption))
-      (top_subst _ _ _ hv hw)
+      (by assumption) (by assumption) (by assumption) (by assumption) hw
+      (hd_subst _ _ _ (by assumption)) (top_subst _ _ _ hv hw)
   all_goals simp [Raw.apply, Raw.subst]
 
 inductive Par : Raw → Raw → Prop where
@@ -229,10 +285,11 @@ inductive Par : Raw → Raw → Prop where
   | second : Par .second .second
   | fail : Par .fail .fail
   | lit (n : Int) : Par (.lit n) (.lit n)
+  | str (s : String) : Par (.str s) (.str s)
   | int : Par .int .int
+  | text : Par .text .text
   | unitMap : Par .unitMap .unitMap
-  | less : Par .less .less
-  | add : Par .add .add
+  | op (o : Op) : Par (.op o) (.op o)
   | input (a : Atom) (i : Nat) : Par (.input a i) (.input a i)
   | fn {b b' : Raw} : Par b b' → Par (.fn b) (.fn b')
   | fnPair {b b' : Raw} : Par b b' → Par (.fnPair b) (.fnPair b')
@@ -268,10 +325,11 @@ theorem par_refl (t : Raw) : Par t t := by
   | fail => exact .fail
   | orElse a b iha ihb => exact .orElse iha ihb
   | lit n => exact .lit n
+  | str s => exact .str s
   | int => exact .int
+  | text => exact .text
   | unitMap => exact .unitMap
-  | less => exact .less
-  | add => exact .add
+  | op o => exact .op o
   | input a i => exact .input a i
 
 theorem par_fail {t : Raw} (h : Par .fail t) : t = .fail := by cases h; rfl
@@ -420,6 +478,31 @@ theorem par_top {v v' : Raw} (h : Par v v') : v.isValue = true → v.waits = fal
   | failArg => intro hv; have := (isValue_app hv).2; simp [Raw.isValue] at this
   | _ => intro hv _; first | rfl | simp [Raw.isValue] at hv
 
+theorem par_val {t t' : Raw} (h : Par t t') (hv : t.isValue = true) (hw : t.waits = false) :
+    t'.val = t.val := by
+  cases h with
+  | apply _ _ hf _ ha =>
+      rcases (isValue_app hv).1 with rfl | rfl
+      · cases par_first hf; simp [Raw.apply] at ha
+      · cases par_second hf; simp [Raw.apply] at ha
+  | unfold => simp [Raw.waits] at hw
+  | failArg => have := (isValue_app hv).2; simp [Raw.isValue] at this
+  | _ => first | rfl | simp [Raw.isValue] at hv
+
+theorem par_view {t t' : Raw} (h : Par t t') (hv : t.isValue = true) (hw : t.waits = false) :
+    t'.view = t.view := by
+  cases h with
+  | pair pu pw =>
+      simp only [Raw.isValue, Raw.waits, Bool.and_eq_true, Bool.or_eq_false_iff] at hv hw
+      simp [Raw.view, par_val pu hv.1 hw.1, par_val pw hv.2 hw.2]
+  | apply _ _ hf _ ha =>
+      rcases (isValue_app hv).1 with rfl | rfl
+      · cases par_first hf; simp [Raw.apply] at ha
+      · cases par_second hf; simp [Raw.apply] at ha
+  | unfold => simp [Raw.waits] at hw
+  | failArg => have := (isValue_app hv).2; simp [Raw.isValue] at this
+  | _ => first | rfl | simp [Raw.isValue] at hv
+
 theorem par_apply {f v f' v' r : Raw} (hf : f.isValue = true) (hv : v.isValue = true)
     (pf : Par f f') (pv : Par v v') (h : Raw.apply f v = some r) :
     ∃ r', Raw.apply f' v' = some r' ∧ Par r r' := by
@@ -454,16 +537,17 @@ theorem par_apply {f v f' v' r : Raw} (hf : f.isValue = true) (hv : v.isValue = 
       | apply _ _ p1 _ ha => cases par_second p1; simp [Raw.apply] at ha
       | failArg => simp [Raw.isValue] at hv
   case h_14 =>
-    obtain ⟨rfl, hw, ha⟩ := catch_result h
+    obtain ⟨rfl, hw⟩ := catch_result h
     refine ⟨_, apply_catch (by assumption) (by assumption) (by assumption) (by assumption)
       (by assumption) (by assumption) (by assumption) (by assumption) (by assumption)
-      (by assumption) (by assumption) hw ha (par_hd pf hf (by assumption))
-      (par_top pv hv hw), .fail⟩
-  case h_5 | h_6 =>
+      (by assumption) (by assumption) (by assumption) (by assumption) hw
+      (par_hd pf hf (by assumption)) (par_top pv hv hw), .fail⟩
+  case h_5 =>
+    obtain ⟨hw, he⟩ := op_result h
     cases pf
-    cases pv with
-    | pair pu pw => cases pu; cases pw; exact ⟨_, rfl, par_refl _⟩
-  case h_7 | h_8 | h_9 => cases pf; cases pv; exact ⟨_, rfl, par_refl _⟩
+    have hw' : v'.waits = false := by rw [← waits_top, par_top pv hv hw, waits_top, hw]
+    exact ⟨_, by simp [Raw.apply, hw', par_view pv hv hw, he], par_refl _⟩
+  case h_6 | h_7 | h_8 | h_9 => cases pf; cases pv; exact ⟨_, rfl, par_refl _⟩
 
 def Raw.dev : Raw → Raw
   | .fn b => .fn b.dev

@@ -30,7 +30,7 @@ There is one way a program runs, and compiling is the first part of it.
 - **A check is an application.** A type is a map that gives back what it accepts. Running a check at compile time has three outcomes: it gives the value back and disappears; it fails, which is a compile-time error; or it depends on input not yet there, and then it stays and the arrow around it names `Fail`.
 - **Shapes are always decided.** Whether a value is an `Int`, a pair or a given case is known at compile time, because every value comes from a literal, a case, a prelude operation that says what it gives, or an input, which says its shape. An input's shape is atomic, an `Int`; a pair or a case that comes in is written as a pair or a case of inputs, so which case it is is known. A value whose case is known only when the program runs arrives through a request. Only a further condition on a value of known shape, such as small or trimmed, can be left for later. An input is supplied only with a value of its shape.
 
-**Types as maps.** A type is a core term. Each gives back what it accepts and fails otherwise. `Int`, `Unit`, `Less` and `IntAdd` are maps of the prelude; `First` and `Second` build the two cases of a sum.
+**Types as maps.** A type is a core term. Each gives back what it accepts and fails otherwise. `Int`, `Unit`, `Less` and `IntAdd` are maps of the prelude, which the end of this section lists; `First` and `Second` build the two cases of a sum.
 
 ```core-defs
 Small    = n |> Less <| (Int <| n, 10)
@@ -324,6 +324,79 @@ I4  E  in a header          ≡  E: Effect         when E stands inside an arrow
 A generic is a stage of its own, a function of a type that gives a function of values. I1 says a stage that the later ones fix is applied for you. `Same[A = Int, 1]` writes that stage by name. In `(A: Type, x: A) |> x` the type is an item of a pair and is always written.
 
 `(A: Type, x: A)` is a dependent product: once `x` is given, `A` has one possible value. The core has every slot written; these four say when the writing may be dropped, and inference is the relation from what is written to the core. A slot that nothing fixes must be written, and leaving it out is a compile-time error.
+
+### The prelude
+
+The prelude is what every program starts with: literals, maps the interpreter gives, and definitions written in the core.
+
+**Literals.** An integer, `42` or `-3`, and a text in double quotes, `"abc"`. Inside a text, `\"` is a quote and `\\` a backslash; a text with a value put into it is sugar (section 2).
+
+**Given maps.** Each accepts what is listed and fails on anything else.
+
+```
+Int         an Int                         gives it back
+Text        a text                         gives it back
+Unit        ()                             gives it back
+First       any value                      the first case of a sum
+Second      any value                      the second case of a sum
+IntAdd      (Int, Int)                     the sum
+IntSub      (Int, Int)                     the left less the right
+IntMul      (Int, Int)                     the product
+Less        (Int, Int)                     the left, when it is less than the right
+Greater     (Int, Int)                     the left, when it is greater than the right
+AtMost      (Int, Int)                     the left, when it is at most the right
+AtLeast     (Int, Int)                     the left, when it is at least the right
+Equal       (Int, Int) or (Text, Text)     the left, when the two are the same
+Differ      (Int, Int) or (Text, Text)     the left, when the two are not the same
+TextAdd     (Text, Text)                   the two texts one after the other
+TextLength  a text                         the number of its characters
+TextFirst   a text                         its first character, as a text
+```
+
+The comparisons, `Less` to `Differ`, give back their left side or fail. `TextFirst` fails on `""`. An input is an `Int`, so a map that needs an `Int` waits for the number, and one that needs a text fails at once.
+
+```core-runs
+IntSub <| (7, 10)                 ⇒  -3
+IntMul <| (6, 7)                  ⇒  42
+Greater <| (5, 3)                 ⇒  5
+Greater <| (3, 5)                 ⇒  fails
+AtMost <| (3, 3)                  ⇒  3
+AtLeast <| (2, 3)                 ⇒  fails
+Equal <| (4, 4)                   ⇒  4
+Equal <| ("ab", "ab")             ⇒  "ab"
+Equal <| ("ab", 4)                ⇒  fails
+Differ <| (4, 5)                  ⇒  4
+Differ <| ("a", "a")              ⇒  fails
+Text <| "abc"                     ⇒  "abc"
+Text <| 3                         ⇒  fails
+TextAdd <| ("ab", "cd")           ⇒  "abcd"
+TextLength <| "abc"               ⇒  3
+TextFirst <| "abc"                ⇒  "a"
+TextFirst <| ""                   ⇒  fails
+TextLength <| input Int           ⇒  fails
+Equal <| (input Int, 4)           ⇒  Equal <| (input Int, 4)
+  then input = 4                  ⇒  4
+  then input = 5                  ⇒  fails
+```
+
+**Defined in the core.** A list is `First <| ()` when it is empty and `Second <| (head, tail)` otherwise. `Coin` is the sum of two `()`s. `Append` puts one list after another, and `TextJoin` joins a list of texts. `Not` is a handler: it answers the `Fail` of its test, and fails in turn when the test holds.
+
+```core-defs
+Coin     = { a |> First <| (Unit <| a), b |> Second <| (Unit <| b) }
+Append   = (xs, ys) |> { n |> ys, (h, t) |> Second <| (h, Append <| (t, ys)) } <| xs
+TextJoin = { n |> "", (t, rest) |> TextAdd <| (t, TextJoin <| rest) }
+Not      = { v |> Perform <| (), (o, k) |> Finish <| () }
+```
+
+```core-runs
+Coin <| (Second <| ())                                                   ⇒  Second <| ()
+Coin <| (Second <| 1)                                                    ⇒  fails
+Append <| (Second <| (1, First <| ()), Second <| (2, First <| ()))      ⇒  Second <| (1, Second <| (2, First <| ()))
+TextJoin <| (Second <| ("a ", Second <| ("b", First <| ())))           ⇒  "a b"
+TextJoin <| (Second <| ("a ", Second <| (1, First <| ())))             ⇒  fails
+Handle <| (Otherwise <| 0, Handle <| (Not, Finish <| 3))                ⇒  0
+Handle <| (Otherwise <| 0, Handle <| (Not, Perform <| ()))              ⇒  ()
+```
 
 ## 2. The sugar, by equation
 

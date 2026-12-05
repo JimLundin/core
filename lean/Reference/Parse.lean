@@ -7,6 +7,7 @@ namespace Parse
 inductive Tok where
   | ident : String → Tok
   | num : Int → Tok
+  | text : String → Tok
   | sym : String → Tok
   deriving Repr, BEq, Inhabited
 
@@ -18,10 +19,21 @@ def isIdentChar (c : Char) : Bool := c.isAlphanum || c == '_'
 
 def digitsValue (ds : List Char) : Nat := ds.foldl (fun n d => n * 10 + (d.toNat - '0'.toNat)) 0
 
+partial def lexText : List Char → String → Except String (String × List Char)
+  | [], _ => .error "a text is not closed"
+  | '"' :: cs, acc => .ok (acc, cs)
+  | '\\' :: '"' :: cs, acc => lexText cs (acc.push '"')
+  | '\\' :: '\\' :: cs, acc => lexText cs (acc.push '\\')
+  | '\\' :: _, _ => .error "in a text, a backslash comes before a quote or a backslash"
+  | c :: cs, acc => lexText cs (acc.push c)
+
 partial def lexFrom : List Char → Array Tok → Except String (Array Tok)
   | [], acc => .ok acc
   | c :: cs, acc =>
     if c.isWhitespace then lexFrom cs acc
+    else if c == '"' then do
+      let (t, rest) ← lexText cs ""
+      lexFrom rest (acc.push (.text t))
     else if c == '|' && cs.head? == some '>' then lexFrom cs.tail (acc.push (.sym "|>"))
     else if c == '<' && cs.head? == some '|' then lexFrom cs.tail (acc.push (.sym "<|"))
     else if c == '(' || c == ')' || c == '{' || c == '}' || c == ',' || c == '=' || c == '⇒' then
@@ -40,8 +52,11 @@ partial def lexFrom : List Char → Array Tok → Except String (Array Tok)
 def lex (cs : List Char) : Except String (Array Tok) := lexFrom cs #[]
 
 def preludeMaps : List (String × Raw) :=
-  [("Int", .int), ("Unit", .unitMap), ("Less", .less), ("IntAdd", .add),
-   ("First", .first), ("Second", .second)]
+  [("Int", .int), ("Text", .text), ("Unit", .unitMap), ("First", .first), ("Second", .second),
+   ("IntAdd", .op .intAdd), ("IntSub", .op .intSub), ("IntMul", .op .intMul),
+   ("Less", .op .less), ("Greater", .op .greater), ("AtMost", .op .atMost),
+   ("AtLeast", .op .atLeast), ("Equal", .op .equal), ("Differ", .op .differ),
+   ("TextAdd", .op .textAdd), ("TextLength", .op .textLength), ("TextFirst", .op .textFirst)]
 
 def lookup (x : String) : List (String × Raw) → Option Raw
   | [] => none
@@ -113,6 +128,7 @@ partial def atom (cx : Ctx) (env : List String) (i : Nat) : Except String (Raw �
     | _ => throw "an input says its shape: input Int"
   | some (.ident x) => return (← resolve cx env x, i + 1)
   | some (.num n) => return (.lit n, i + 1)
+  | some (.text t) => return (.str t, i + 1)
   | some (.sym "(") =>
     match cx.toks[i + 1]? with
     | some (.sym ")") => return (.unit, i + 2)

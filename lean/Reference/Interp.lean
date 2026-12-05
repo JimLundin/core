@@ -20,15 +20,71 @@ def Raw.waits : Raw → Bool
   | .app .second v => v.waits
   | _ => false
 
-def Raw.intLike : Raw → Bool
-  | .lit _ => true
-  | .input .int _ => true
+inductive Val where
+  | int : Int → Val
+  | text : String → Val
+  | input : Val
+  | other : Val
+  deriving DecidableEq, Repr
+
+def Val.intLike : Val → Bool
+  | .int _ => true
+  | .input => true
   | _ => false
 
-def Raw.arithWaits : Raw → Raw → Bool
-  | .add, .pair u v => u.intLike && v.intLike
-  | .less, .pair u v => u.intLike && v.intLike
-  | _, _ => false
+inductive View where
+  | one : Val → View
+  | two : Val → Val → View
+  deriving DecidableEq, Repr
+
+def Raw.val : Raw → Val
+  | .lit n => .int n
+  | .str s => .text s
+  | .input _ _ => .input
+  | _ => .other
+
+def Raw.view : Raw → View
+  | .pair u v => .two u.val v.val
+  | t => .one t.val
+
+def Op.onInts : Op → Bool
+  | .textAdd => false
+  | .textLength => false
+  | .textFirst => false
+  | _ => true
+
+def Op.ints : Op → Int → Int → Raw
+  | .intAdd, a, b => .lit (a + b)
+  | .intSub, a, b => .lit (a - b)
+  | .intMul, a, b => .lit (a * b)
+  | .less, a, b => if a < b then .lit a else .fail
+  | .greater, a, b => if a > b then .lit a else .fail
+  | .atMost, a, b => if a ≤ b then .lit a else .fail
+  | .atLeast, a, b => if a ≥ b then .lit a else .fail
+  | .equal, a, b => if a = b then .lit a else .fail
+  | .differ, a, b => if a = b then .fail else .lit a
+  | _, _, _ => .fail
+
+def Op.texts : Op → String → String → Raw
+  | .equal, a, b => if a = b then .str a else .fail
+  | .differ, a, b => if a = b then .fail else .str a
+  | .textAdd, a, b => .str (a ++ b)
+  | _, _, _ => .fail
+
+def Op.text : Op → String → Raw
+  | .textLength, s => .lit s.length
+  | .textFirst, s =>
+      match s.toList with
+      | [] => .fail
+      | c :: _ => .str (String.singleton c)
+  | _, _ => .fail
+
+def Op.eval : Op → View → Option Raw
+  | o, .two (.int a) (.int b) => some (o.ints a b)
+  | o, .two (.text a) (.text b) => some (o.texts a b)
+  | o, .two a b => if o.onInts && a.intLike && b.intLike then none else some .fail
+  | o, .one (.text s) => some (o.text s)
+  | _, .one _ => some .fail
 
 def Raw.shapeKnown : Raw → Bool
   | .name _ => false
@@ -39,16 +95,16 @@ def Raw.apply : Raw → Raw → Option Raw
   | .fnPair b, .pair u v => some ((b.subst 0 (v.lift 0)).subst 0 u)
   | .block f _, .app .first u => some (.app f u)
   | .block _ g, .app .second u => some (.app g u)
-  | .add, .pair (.lit a) (.lit b) => some (.lit (a + b))
-  | .less, .pair (.lit a) (.lit b) => some (if a < b then .lit a else .fail)
+  | .op o, v => if v.waits then none else o.eval v.view
   | .int, .lit n => some (.lit n)
   | .int, .input .int i => some (.input .int i)
+  | .text, .str s => some (.str s)
   | .unitMap, .unit => some .unit
   | .first, _ => none
   | .second, _ => none
   | .name _, _ => none
   | .define _ _, _ => none
-  | f, v => if v.waits then none else if Raw.arithWaits f v then none else some .fail
+  | _, v => if v.waits then none else some .fail
 
 def Raw.step : Raw → Option Raw
   | .app .fail _ => some .fail
