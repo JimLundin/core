@@ -35,6 +35,8 @@ The READMEs in `lean/` and `lean/model/` map each equation to the theorem that p
 
 ## Building
 
+CI (`.github/workflows/lean.yml`) builds both packages on every push and pull request, and fails on any warning or `sorry`.
+
 Each Lean package pins its Lean version in `lean-toolchain`.
 
 ```

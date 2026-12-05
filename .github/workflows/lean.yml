@@ -1,0 +1,22 @@
+name: Lean
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    name: lake build (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [lean, lean/model]
+    steps:
+      - uses: actions/checkout@v4
+      - name: No sorry
+        run: "! grep -rnw --include='*.lean' sorry ${{ matrix.package }}"
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: ${{ matrix.package }}
+          build-args: --wfail
