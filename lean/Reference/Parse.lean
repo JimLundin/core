@@ -52,11 +52,13 @@ partial def lexFrom : List Char → Array Tok → Except String (Array Tok)
 def lex (cs : List Char) : Except String (Array Tok) := lexFrom cs #[]
 
 def preludeMaps : List (String × Raw) :=
-  [("Int", .int), ("Text", .text), ("Unit", .unitMap), ("First", .first), ("Second", .second),
+  [("Int", .int), ("Unit", .unitMap), ("First", .first), ("Second", .second),
    ("IntAdd", .op .intAdd), ("IntSub", .op .intSub), ("IntMul", .op .intMul),
    ("Less", .op .less), ("Greater", .op .greater), ("AtMost", .op .atMost),
-   ("AtLeast", .op .atLeast), ("Equal", .op .equal), ("Differ", .op .differ),
-   ("TextAdd", .op .textAdd), ("TextLength", .op .textLength), ("TextFirst", .op .textFirst)]
+   ("AtLeast", .op .atLeast), ("Equal", .op .equal), ("Differ", .op .differ)]
+
+def codePoints (t : String) : Raw :=
+  t.toList.foldr (fun c acc => .app .second (.pair (.lit c.toNat) acc)) (.app .first .unit)
 
 def lookup (x : String) : List (String × Raw) → Option Raw
   | [] => none
@@ -128,7 +130,7 @@ partial def atom (cx : Ctx) (env : List String) (i : Nat) : Except String (Raw �
     | _ => throw "an input says its shape: input Int"
   | some (.ident x) => return (← resolve cx env x, i + 1)
   | some (.num n) => return (.lit n, i + 1)
-  | some (.text t) => return (.str t, i + 1)
+  | some (.text t) => return (codePoints t, i + 1)
   | some (.sym "(") =>
     match cx.toks[i + 1]? with
     | some (.sym ")") => return (.unit, i + 2)

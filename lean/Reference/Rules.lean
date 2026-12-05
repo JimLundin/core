@@ -31,23 +31,13 @@ theorem check_int (n : Int) : (Raw.app .int (.lit n)).step = some (.lit n) := rf
 
 theorem check_int_fails : (Raw.app .int .unit).step = some .fail := rfl
 
-theorem check_text (s : String) : (Raw.app .text (.str s)).step = some (.str s) := rfl
-
 theorem prelude_ints (o : Op) (a b : Int) :
     (Raw.app (.op o) (.pair (.lit a) (.lit b))).step = some (o.ints a b) := by
   simp [Raw.step, Raw.isValue, Raw.apply, Raw.waits, Raw.view, Raw.val, Op.eval]
 
-theorem prelude_texts (o : Op) (a b : String) :
-    (Raw.app (.op o) (.pair (.str a) (.str b))).step = some (o.texts a b) := by
-  simp [Raw.step, Raw.isValue, Raw.apply, Raw.waits, Raw.view, Raw.val, Op.eval]
-
-theorem prelude_text (o : Op) (s : String) :
-    (Raw.app (.op o) (.str s)).step = some (o.text s) := by
-  simp [Raw.step, Raw.isValue, Raw.apply, Raw.waits, Raw.view, Raw.val, Op.eval]
-
-theorem prelude_waits (o : Op) (h : o.onInts = true) (i : Nat) (n : Int) :
+theorem prelude_waits (o : Op) (i : Nat) (n : Int) :
     (Raw.app (.op o) (.pair (.input .int i) (.lit n))).step = none := by
-  simp [Raw.step, Raw.isValue, Raw.apply, Raw.waits, Raw.view, Raw.val, Op.eval, Val.intLike, h]
+  simp [Raw.step, Raw.isValue, Raw.apply, Raw.waits, Raw.view, Raw.val, Op.eval, Val.intLike]
 
 theorem lift_subst (t : Raw) : ∀ (c : Nat) (s : Raw), (t.lift c).subst c s = t := by
   induction t with

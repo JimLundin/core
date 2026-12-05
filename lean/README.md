@@ -6,7 +6,7 @@ Build with `lake build`. The Lean version is in `lean-toolchain`.
 
 | File | Holds |
 |---|---|
-| `Reference/Calculus.lean` | written terms: the six elements, `Fail`, "otherwise", integer and text literals, and the prelude's given maps; substitution |
+| `Reference/Calculus.lean` | written terms: the six elements, `Fail`, "otherwise", integer literals, and the prelude's given maps; substitution |
 | `Reference/Subst.lean` | how lifting and substitution commute |
 | `Reference/Interp.lean` | what each prelude map gives; one step by the rules; run until nothing more can run; supply an input |
 | `Reference/Rules.lean` | theorems that the interpreter obeys the equations |
@@ -20,13 +20,13 @@ Build with `lake build`. The Lean version is in `lean-toolchain`.
 
 ## The spec's examples
 
-`lake test` reads `../spec/core.md`, loads every block fenced as `core-defs`, and runs each line of every `core-runs` block on this interpreter. A line `t ⇒ r` passes when `t` and `r` run to the same term. Each side is run for at most 100000 steps; a side that can still step after that fails the line as "did not finish" instead of being compared. `Raw.runFinished` is the run that tells the two apart, and `runFinished_run` in `Reference/Rules.lean` shows that when it finishes it gives what `Raw.run` gives, and that nothing more can run. `fails` stands for failing, `input Int` for an input not yet supplied that is known to be an `Int`, and `then input = v` supplies `v` to the residual of the line above; a `v` that is not a number is refused. The notation it reads is the core's: names, `|>`, `<|`, `( , )`, `{ , }`, `x = v |> body`, integers and texts in double quotes, with the given maps of the prelude by their names. The prelude's definitions are `core-defs` of the spec and are loaded with the rest.
+`lake test` reads `../spec/core.md`, loads every block fenced as `core-defs`, and runs each line of every `core-runs` block on this interpreter. A line `t ⇒ r` passes when `t` and `r` run to the same term. Each side is run for at most 100000 steps; a side that can still step after that fails the line as "did not finish" instead of being compared. `Raw.runFinished` is the run that tells the two apart, and `runFinished_run` in `Reference/Rules.lean` shows that when it finishes it gives what `Raw.run` gives, and that nothing more can run. `fails` stands for failing, `input Int` for an input not yet supplied that is known to be an `Int`, and `then input = v` supplies `v` to the residual of the line above; a `v` that is not a number is refused. The notation it reads is the core's: names, `|>`, `<|`, `( , )`, `{ , }`, `x = v |> body`, integers, texts in double quotes read as the list of their code points, with the given maps of the prelude by their names. The prelude's definitions are `core-defs` of the spec and are loaded with the rest.
 
 A definition that uses its own name becomes a `define` of itself; any other is put in place where it is used.
 
 A function applied outside what it accepts fails; nothing gets stuck. The only reason a term stops running is that it waits for input.
 
-An input is its own term, `Raw.input`, apart from the names a function binds, and it carries an atomic shape, `Atom.int`. A check on its shape is decided at once: `Int` gives the input back, and anything that needs a pair, a case or `()` fails. Every prelude map other than `Int`, `Text`, `Unit`, `First` and `Second` is one term, `Raw.op`, with its `Op`. It sees its argument only through `Raw.view`: the integers, texts and inputs at the top of it or of its two parts. `Op.eval` decides it from that view, and gives literals: an integer, a text, or for a comparison the pair it was given; or it fails. A map on Ints whose argument has an input among two Ints or inputs waits; anything else is decided at once. `Raw.supply` fills an input with `Raw.fill`; lifting and substitution leave inputs alone. A definition that uses its own name is one form, as D says.
+An input is its own term, `Raw.input`, apart from the names a function binds, and it carries an atomic shape, `Atom.int`. A check on its shape is decided at once: `Int` gives the input back, and anything that needs a pair, a case or `()` fails. Every prelude map other than `Int`, `Unit`, `First` and `Second` is one term, `Raw.op`, with its `Op`. It sees its argument only through `Raw.view`: the integers and inputs at the top of it or of its two parts. `Op.eval` decides it from that view, and gives an integer, or for a comparison the pair it was given; or it fails. A map whose argument is two Ints or inputs, with an input among them, waits; anything else is decided at once. Integers are Lean's `Int`, which has no bound. `Raw.supply` fills an input with `Raw.fill`; lifting and substitution leave inputs alone. A definition that uses its own name is one form, as D says.
 
 A definition is used once its value is a value. A definition whose value and body are values is itself a value: it can be passed as an argument without being unfolded first. A check whose argument holds a definition not yet unfolded does not fail; the definition is unfolded first, as with an input that is not yet there.
 
@@ -51,8 +51,8 @@ A term of the typed core (`model/Model/Core.lean`) is a stage-3 program in which
 | B | `B_first`, `B_second` |
 | E | `E`, by way of `lift_subst` |
 | F1 | `F1_fail`, `F1_value` |
-| a check | `check_int`, `check_int_fails`, `check_text` |
-| the prelude's maps | `prelude_ints`, `prelude_texts`, `prelude_text`; `prelude_waits` for an input among Ints |
+| a check | `check_int`, `check_int_fails` |
+| the prelude's maps | `prelude_ints`; `prelude_waits` for an input among Ints |
 
 `Reference/Reduce.lean` gives the rules as the relation `Red`, and `step_sound` shows that every step of the interpreter is one of its clauses. `Red` allows every rule anywhere in a term, including inside a definition and on the right of "otherwise"; the interpreter picks one of those steps.
 
@@ -80,7 +80,7 @@ The statement: run, supply an input, run again equals supply the input, then run
 | a rule used before an input is supplied is still a step after it is supplied, for every rule | `par_fill`, `red_fill`, `reds_fill` |
 | the two ways of running reach results that run on to a common term, whatever the number of steps on each side | `staging` |
 | when nothing more can run on either result, they are equal | `staging_normal` |
-| a result built only of numbers, texts, `()`, pairs and cases is one on which nothing more can run | `data_normal`, `staging_data` |
+| a result built only of numbers, `()`, pairs and cases is one on which nothing more can run | `data_normal`, `staging_data` |
 
 ## Effects, in `Reference/Effects.lean`
 

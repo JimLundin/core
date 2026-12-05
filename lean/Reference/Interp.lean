@@ -22,7 +22,6 @@ def Raw.waits : Raw → Bool
 
 inductive Val where
   | int : Int → Val
-  | text : String → Val
   | input : Val
   | other : Val
   deriving DecidableEq, Repr
@@ -30,7 +29,7 @@ inductive Val where
 def Val.intLike : Val → Bool
   | .int _ => true
   | .input => true
-  | _ => false
+  | .other => false
 
 inductive View where
   | one : Val → View
@@ -39,19 +38,12 @@ inductive View where
 
 def Raw.val : Raw → Val
   | .lit n => .int n
-  | .str s => .text s
   | .input _ _ => .input
   | _ => .other
 
 def Raw.view : Raw → View
   | .pair u v => .two u.val v.val
   | t => .one t.val
-
-def Op.onInts : Op → Bool
-  | .textAdd => false
-  | .textLength => false
-  | .textFirst => false
-  | _ => true
 
 def Op.ints : Op → Int → Int → Raw
   | .intAdd, a, b => .lit (a + b)
@@ -63,27 +55,10 @@ def Op.ints : Op → Int → Int → Raw
   | .atLeast, a, b => if a ≥ b then .pair (.lit a) (.lit b) else .fail
   | .equal, a, b => if a = b then .pair (.lit a) (.lit b) else .fail
   | .differ, a, b => if a = b then .fail else .pair (.lit a) (.lit b)
-  | _, _, _ => .fail
-
-def Op.texts : Op → String → String → Raw
-  | .equal, a, b => if a = b then .pair (.str a) (.str b) else .fail
-  | .differ, a, b => if a = b then .fail else .pair (.str a) (.str b)
-  | .textAdd, a, b => .str (a ++ b)
-  | _, _, _ => .fail
-
-def Op.text : Op → String → Raw
-  | .textLength, s => .lit s.length
-  | .textFirst, s =>
-      match s.toList with
-      | [] => .fail
-      | c :: _ => .str (String.singleton c)
-  | _, _ => .fail
 
 def Op.eval : Op → View → Option Raw
   | o, .two (.int a) (.int b) => some (o.ints a b)
-  | o, .two (.text a) (.text b) => some (o.texts a b)
-  | o, .two a b => if o.onInts && a.intLike && b.intLike then none else some .fail
-  | o, .one (.text s) => some (o.text s)
+  | _, .two a b => if a.intLike && b.intLike then none else some .fail
   | _, .one _ => some .fail
 
 def Raw.shapeKnown : Raw → Bool
@@ -98,7 +73,6 @@ def Raw.apply : Raw → Raw → Option Raw
   | .op o, v => if v.waits then none else o.eval v.view
   | .int, .lit n => some (.lit n)
   | .int, .input .int i => some (.input .int i)
-  | .text, .str s => some (.str s)
   | .unitMap, .unit => some .unit
   | .first, _ => none
   | .second, _ => none

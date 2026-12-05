@@ -81,9 +81,9 @@ theorem eval_fill {o : Op} {a a' b b' : Val} {m : Int} {r : Raw}
     (h : o.eval (.two a b) = some r) : o.eval (.two a' b') = some r := by
   rcases ha with rfl | ⟨rfl, rfl⟩ <;> rcases hb with rfl | ⟨rfl, rfl⟩
   · exact h
-  · cases a' <;> cases o <;> simp_all [Op.eval, Val.intLike, Op.onInts, Op.ints]
-  · cases b' <;> cases o <;> simp_all [Op.eval, Val.intLike, Op.onInts, Op.ints]
-  · cases o <;> simp_all [Op.eval, Val.intLike, Op.onInts, Op.ints]
+  · cases a' <;> simp_all [Op.eval, Val.intLike]
+  · cases b' <;> simp_all [Op.eval, Val.intLike]
+  · simp_all [Op.eval, Val.intLike]
 
 theorem eval_view_fill (n : Int) (i : Nat) (v : Raw) {o : Op} {r : Raw}
     (h : o.eval v.view = some r) : o.eval (v.fill i (.lit n)).view = some r := by
@@ -106,11 +106,11 @@ theorem apply_fill (n : Int) (i : Nat) (f v r : Raw) (h : Raw.apply f v = some r
     simp [Raw.apply, Raw.fill, waits_fill, hw, eval_view_fill n i _ he,
       const_fill (eval_const he)]
   case h_7 => simp only [Raw.fill]; split <;> rfl
-  case h_14 =>
+  case h_13 =>
     obtain ⟨rfl, hw⟩ := catch_result h
     exact apply_catch (by assumption) (by assumption) (by assumption) (by assumption)
       (by assumption) (by assumption) (by assumption) (by assumption) (by assumption)
-      (by assumption) (by assumption) (by assumption) (by assumption) hw
+      (by assumption) (by assumption) (by assumption) hw
       (hd_fill n i f) (top_fill n i v)
   all_goals simp [Raw.apply, Raw.fill]
 
@@ -179,7 +179,6 @@ theorem staging_normal (t : Raw) (v : Int) (n m k : Nat)
 
 def Raw.isData : Raw → Bool
   | .lit _ => true
-  | .str _ => true
   | .unit => true
   | .pair u v => u.isData && v.isData
   | .app .first v => v.isData

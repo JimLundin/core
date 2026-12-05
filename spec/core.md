@@ -327,33 +327,29 @@ A generic is a stage of its own, a function of a type that gives a function of v
 
 ### The prelude
 
-The prelude is what every program starts with: literals, maps the interpreter gives, and definitions written in the core.
+The prelude is what every program starts with: integers, maps the interpreter gives, and definitions written in the core.
 
-**Literals.** An integer, `42` or `-3`, and a text in double quotes, `"abc"`. Inside a text, `\"` is a quote and `\\` a backslash; a text with a value put into it is sugar (section 2).
+**Integers.** An integer is written `42` or `-3`. Integers have no bound: no sum or product overflows, so `IntAdd` and `IntMul` are associative and commutative, and running early may group and order them as it likes without changing a result. The integer is the only data the interpreter gives; everything else is built from it with products and sums.
 
 **Given maps.** Each accepts what is listed and fails on anything else.
 
 ```
-Int         an Int                         gives it back
-Text        a text                         gives it back
-Unit        ()                             gives it back
-First       any value                      the first case of a sum
-Second      any value                      the second case of a sum
-IntAdd      (Int, Int)                     the sum
-IntSub      (Int, Int)                     the left less the right
-IntMul      (Int, Int)                     the product
-Less        (Int, Int)                     the pair, when the left is less than the right
-Greater     (Int, Int)                     the pair, when the left is greater than the right
-AtMost      (Int, Int)                     the pair, when the left is at most the right
-AtLeast     (Int, Int)                     the pair, when the left is at least the right
-Equal       (Int, Int) or (Text, Text)     the pair, when the two are the same
-Differ      (Int, Int) or (Text, Text)     the pair, when the two are not the same
-TextAdd     (Text, Text)                   the two texts one after the other
-TextLength  a text                         the number of its characters
-TextFirst   a text                         its first character, as a text
+Int         an Int        gives it back
+Unit        ()            gives it back
+First       any value     the first case of a sum
+Second      any value     the second case of a sum
+IntAdd      (Int, Int)    the sum
+IntSub      (Int, Int)    the left less the right
+IntMul      (Int, Int)    the product
+Less        (Int, Int)    the pair, when the left is less than the right
+Greater     (Int, Int)    the pair, when the left is greater than the right
+AtMost      (Int, Int)    the pair, when the left is at most the right
+AtLeast     (Int, Int)    the pair, when the left is at least the right
+Equal       (Int, Int)    the pair, when the two are the same
+Differ      (Int, Int)    the pair, when the two are not the same
 ```
 
-The comparisons, `Less` to `Differ`, are maps like the others: each gives back the pair it was given, or fails. A check on one number against a bound takes the number out of the pair, as `Small` does. `TextFirst` fails on `""`. An input is an `Int`, so a map that needs an `Int` waits for the number, and one that needs a text fails at once.
+The comparisons, `Less` to `Differ`, are maps like the others: each gives back the pair it was given, or fails. A check on one number against a bound takes the number out of the pair, as `Small` does. An input is an `Int`, so a map that needs a number waits for it.
 
 ```core-runs
 IntSub <| (7, 10)                 ⇒  -3
@@ -363,39 +359,52 @@ Greater <| (3, 5)                 ⇒  fails
 AtMost <| (3, 3)                  ⇒  (3, 3)
 AtLeast <| (2, 3)                 ⇒  fails
 Equal <| (4, 4)                   ⇒  (4, 4)
-Equal <| ("ab", "ab")             ⇒  ("ab", "ab")
-Equal <| ("ab", 4)                ⇒  fails
+Equal <| ((), 4)                  ⇒  fails
 Differ <| (4, 5)                  ⇒  (4, 5)
-Differ <| ("a", "a")              ⇒  fails
-Text <| "abc"                     ⇒  "abc"
-Text <| 3                         ⇒  fails
-TextAdd <| ("ab", "cd")           ⇒  "abcd"
-TextLength <| "abc"               ⇒  3
-TextFirst <| "abc"                ⇒  "a"
-TextFirst <| ""                   ⇒  fails
-TextLength <| input Int           ⇒  fails
+Differ <| (4, 4)                  ⇒  fails
+IntMul <| (99999999999, 99999999999)   ⇒  9999999999800000000001
 Equal <| (input Int, 4)           ⇒  Equal <| (input Int, 4)
   then input = 4                  ⇒  (4, 4)
   then input = 5                  ⇒  fails
 ```
 
-**Defined in the core.** A list is `First <| ()` when it is empty and `Second <| (head, tail)` otherwise. `Coin` is the sum of two `()`s. `Append` puts one list after another, and `TextJoin` joins a list of texts. `Not` is a handler: it answers the `Fail` of its test, and fails in turn when the test holds.
+**Defined in the core.** A list is `First <| ()` when it is empty and `Second <| (head, tail)` otherwise. `Left` takes the left of a pair. `Coin` is the sum of two `()`s. `Append` puts one list after another.
+
+A character is a Unicode code point, an `Int` from 0 to 1114111, and a text is a list of characters. `"ab"` is sugar for that list (section 2), so the examples below write texts in quotes. `TextJoin` joins a list of texts, `TextLength` counts the characters, `TextFirst` gives the first character as a text and fails on `""`, and `TextEqual` gives back the pair of texts when they are the same.
+
+`Not` is a handler: it answers the `Fail` of its test, and fails in turn when the test holds.
 
 ```core-defs
-Coin     = { a |> First <| (Unit <| a), b |> Second <| (Unit <| b) }
-Append   = (xs, ys) |> { n |> ys, (h, t) |> Second <| (h, Append <| (t, ys)) } <| xs
-TextJoin = { n |> "", (t, rest) |> TextAdd <| (t, TextJoin <| rest) }
-Not      = { v |> Perform <| (), (o, k) |> Finish <| () }
+Left       = (a, b) |> a
+Coin       = { a |> First <| (Unit <| a), b |> Second <| (Unit <| b) }
+Append     = (xs, ys) |> { n |> ys, (h, t) |> Second <| (h, Append <| (t, ys)) } <| xs
+Char       = c |> Left <| (AtMost <| (Left <| (AtLeast <| (Int <| c, 0)), 1114111))
+Text       = { n |> First <| (Unit <| n), (c, t) |> Second <| (Char <| c, Text <| t) }
+TextJoin   = { n |> First <| (), (t, rest) |> Append <| (t, TextJoin <| rest) }
+TextLength = { n |> 0, (c, t) |> IntAdd <| (1, TextLength <| t) }
+TextFirst  = { n |> {} <| (), (c, t) |> Second <| (c, First <| ()) }
+TextEqual  = (s, t) |> (x |> (s, t)) <| ({ n |> { m |> (), e |> {} <| () } <| t, (c, r) |> { m |> {} <| (), (d, q) |> (Equal <| (c, d), TextEqual <| (r, q)) } <| t } <| s)
+Not        = { v |> Perform <| (), (o, k) |> Finish <| () }
 ```
 
 ```core-runs
-Coin <| (Second <| ())                                                   ⇒  Second <| ()
-Coin <| (Second <| 1)                                                    ⇒  fails
-Append <| (Second <| (1, First <| ()), Second <| (2, First <| ()))      ⇒  Second <| (1, Second <| (2, First <| ()))
-TextJoin <| (Second <| ("a ", Second <| ("b", First <| ())))           ⇒  "a b"
-TextJoin <| (Second <| ("a ", Second <| (1, First <| ())))             ⇒  fails
-Handle <| (Otherwise <| 0, Handle <| (Not, Finish <| 3))                ⇒  0
-Handle <| (Otherwise <| 0, Handle <| (Not, Perform <| ()))              ⇒  ()
+Coin <| (Second <| ())                                                ⇒  Second <| ()
+Coin <| (Second <| 1)                                                 ⇒  fails
+Append <| (Second <| (1, First <| ()), Second <| (2, First <| ()))   ⇒  Second <| (1, Second <| (2, First <| ()))
+"ab"                                                                  ⇒  Second <| (97, Second <| (98, First <| ()))
+Text <| "abc"                                                         ⇒  "abc"
+Text <| 3                                                             ⇒  fails
+Text <| (Second <| (-1, First <| ()))                                 ⇒  fails
+Text <| input Int                                                     ⇒  fails
+TextJoin <| (Second <| ("a ", Second <| ("b", First <| ())))         ⇒  "a b"
+TextLength <| "abc"                                                   ⇒  3
+TextFirst <| "abc"                                                    ⇒  "a"
+TextFirst <| ""                                                       ⇒  fails
+TextEqual <| ("ab", "ab")                                             ⇒  ("ab", "ab")
+TextEqual <| ("ab", "abc")                                            ⇒  fails
+TextEqual <| ("ab", "ac")                                             ⇒  fails
+Handle <| (Otherwise <| 0, Handle <| (Not, Finish <| 3))              ⇒  0
+Handle <| (Otherwise <| 0, Handle <| (Not, Perform <| ()))            ⇒  ()
 ```
 
 ## 2. The sugar, by equation
@@ -482,6 +491,7 @@ The comparisons fail or give back the pair they compared. `Not` holds exactly wh
 **Text**
 
 ```
+"ab"                        ≡  [97, 98]                 the list of its code points
 "a \(x) b"                  ≡  TextJoin[["a ", x, " b"]]
 ```
 

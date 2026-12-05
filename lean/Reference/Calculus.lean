@@ -14,9 +14,6 @@ inductive Op where
   | atLeast
   | equal
   | differ
-  | textAdd
-  | textLength
-  | textFirst
   deriving DecidableEq, Repr
 
 inductive Raw where
@@ -34,9 +31,7 @@ inductive Raw where
   | fail : Raw
   | orElse : Raw → Raw → Raw
   | lit : Int → Raw
-  | str : String → Raw
   | int : Raw
-  | text : Raw
   | unitMap : Raw
   | op : Op → Raw
   | input : Atom → Nat → Raw
