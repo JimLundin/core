@@ -6,13 +6,13 @@ def fuel : Nat := 100000
 
 def splitLines (cs : List Char) : List (List Char) :=
   let (cur, acc) := cs.foldl
-    (fun (cur, acc) c => if c == '\n' then ([], cur.reverse :: acc) else (c :: cur, acc))
+    (fun (cur, acc) c ↦ if c == '\n' then ([], cur.reverse :: acc) else (c :: cur, acc))
     (([] : List Char), ([] : List (List Char)))
   (cur.reverse :: acc).reverse
 
 def isFence (line : List Char) : Bool := line.take 3 == ['`', '`', '`']
 
-def info (line : List Char) : List Char := (line.drop 3).filter (fun c => !c.isWhitespace)
+def info (line : List Char) : List Char := (line.drop 3).filter (fun c ↦ !c.isWhitespace)
 
 inductive Mode where
   | outside

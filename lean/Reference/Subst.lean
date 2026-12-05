@@ -46,7 +46,8 @@ theorem lift_subst_lo (t : Raw) : ∀ (c j : Nat) (s : Raw), c ≤ j →
       all_goals first
         | omega
         | rfl
-        | (simp only [Raw.lift, Raw.subst]; repeat' split) <;> first | omega | rfl | (congr 1; omega)
+        | (simp only [Raw.lift, Raw.subst]; repeat' split) <;>
+            first | omega | rfl | (congr 1; omega)
   | fn b ih =>
       intro c j s h
       simp [Raw.lift, Raw.subst, ← ih (c + 1) (j + 1) (s.lift 0) (by omega),
@@ -75,7 +76,8 @@ theorem lift_subst_hi (t : Raw) : ∀ (j c : Nat) (s : Raw), j ≤ c →
       all_goals first
         | omega
         | rfl
-        | (simp only [Raw.lift, Raw.subst]; repeat' split) <;> first | omega | rfl | (congr 1; omega)
+        | (simp only [Raw.lift, Raw.subst]; repeat' split) <;>
+            first | omega | rfl | (congr 1; omega)
   | fn b ih =>
       intro j c s h
       simp [Raw.lift, Raw.subst, ih (j + 1) (c + 1) (s.lift 0) (by omega),

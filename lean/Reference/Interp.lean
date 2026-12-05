@@ -86,7 +86,7 @@ def Raw.step : Raw → Option Raw
   | .pair .fail _ => some .fail
   | .pair _ .fail => some .fail
   | .orElse .fail b => some b
-  | .orElse a b => if a.isValue then some a else a.step.map (fun a' => .orElse a' b)
+  | .orElse a b => if a.isValue then some a else a.step.map (fun a' ↦ .orElse a' b)
   | .define v b =>
       if v.isValue then some (b.subst 0 (.define v v))
       else

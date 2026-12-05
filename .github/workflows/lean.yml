@@ -13,6 +13,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  style:
+    name: style
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Lint the checker
+        working-directory: tools
+        run: |
+          pipx run ruff==0.16.9 format --check .
+          pipx run ruff==0.16.9 check .
+
+      - name: Test the checker
+        working-directory: tools
+        run: python -m unittest discover -s tests
+
+      - name: Check the Lean sources
+        env:
+          PYTHONPATH: tools
+        run: python -m leanstyle lean lean/model
+
   lean:
     name: ${{ matrix.package }}
     runs-on: ubuntu-latest
@@ -29,16 +54,6 @@ jobs:
         working-directory: ${{ matrix.package }}
     steps:
       - uses: actions/checkout@v6
-
-      - name: No sorry in the source
-        run: "! grep -rnw --include='*.lean' --exclude-dir=.lake sorry ."
-
-      - name: The root module imports every module
-        env:
-          LIB: ${{ matrix.lib }}
-        run: |
-          diff <(find "$LIB" -name '*.lean' | sed 's/\.lean$//; s|/|.|g' | sort) \
-               <(sed -n 's/^import //p' "$LIB.lean" | sort)
 
       - uses: leanprover/lean-action@v1
         with:

@@ -17,7 +17,7 @@ def isIdentStart (c : Char) : Bool := c.isAlpha || c == '_'
 
 def isIdentChar (c : Char) : Bool := c.isAlphanum || c == '_'
 
-def digitsValue (ds : List Char) : Nat := ds.foldl (fun n d => n * 10 + (d.toNat - '0'.toNat)) 0
+def digitsValue (ds : List Char) : Nat := ds.foldl (fun n d ↦ n * 10 + (d.toNat - '0'.toNat)) 0
 
 partial def lexText : List Char → String → Except String (String × List Char)
   | [], _ => .error "a text is not closed"
@@ -58,7 +58,7 @@ def preludeMaps : List (String × Raw) :=
    ("AtLeast", .op .atLeast), ("Equal", .op .equal), ("Differ", .op .differ)]
 
 def codePoints (t : String) : Raw :=
-  t.toList.foldr (fun c acc => .app .second (.pair (.lit c.toNat) acc)) (.app .first .unit)
+  t.toList.foldr (fun c acc ↦ .app .second (.pair (.lit c.toNat) acc)) (.app .first .unit)
 
 def lookup (x : String) : List (String × Raw) → Option Raw
   | [] => none

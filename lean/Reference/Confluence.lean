@@ -5,7 +5,9 @@ namespace Core
 
 theorem isValue_lift (t : Raw) : ∀ c, (t.lift c).isValue = t.isValue := by
   induction t with
-  | app f v ihf ihv => intro c; cases f <;> simp only [Raw.lift] <;> (try split) <;> simp_all [Raw.isValue]
+  | app f v ihf ihv =>
+    intro c
+    cases f <;> simp only [Raw.lift] <;> (try split) <;> simp_all [Raw.isValue]
   | pair u v ihu ihv => intro c; simp_all [Raw.lift, Raw.isValue]
   | define v b ihv ihb => intro c; simp_all [Raw.lift, Raw.isValue]
   | name n => intro c; simp only [Raw.lift]; split <;> rfl
@@ -13,7 +15,9 @@ theorem isValue_lift (t : Raw) : ∀ c, (t.lift c).isValue = t.isValue := by
 
 theorem waits_lift (t : Raw) : ∀ c, (t.lift c).waits = t.waits := by
   induction t with
-  | app f v ihf ihv => intro c; cases f <;> simp only [Raw.lift] <;> (try split) <;> simp_all [Raw.waits]
+  | app f v ihf ihv =>
+    intro c
+    cases f <;> simp only [Raw.lift] <;> (try split) <;> simp_all [Raw.waits]
   | pair u v ihu ihv => intro c; simp_all [Raw.lift, Raw.waits]
   | name n => intro c; simp only [Raw.lift]; split <;> rfl
   | _ => intro c; simp_all [Raw.lift, Raw.waits]
@@ -27,7 +31,8 @@ theorem isValue_subst (t : Raw) : ∀ j s, t.isValue = true → s.isValue = true
   | define v b ihv ihb =>
       intro j s ht hs
       simp only [Raw.subst, Raw.isValue, Bool.and_eq_true] at ht ⊢
-      exact ⟨ihv _ _ ht.1 (by rw [isValue_lift]; exact hs), ihb _ _ ht.2 (by rw [isValue_lift]; exact hs)⟩
+      exact ⟨ihv _ _ ht.1 (by rw [isValue_lift]; exact hs),
+        ihb _ _ ht.2 (by rw [isValue_lift]; exact hs)⟩
   | name n => intro j s ht hs; simp only [Raw.subst]; repeat' split
               all_goals first | exact hs | rfl
   | _ => intro j s ht hs; simp_all [Raw.subst, Raw.isValue]

@@ -49,7 +49,31 @@ CI (`.github/workflows/lean.yml`) runs on every push and pull request, once per 
 - `lake lint`: Lean's built-in linters (`builtinLint = true`).
 - `leanchecker`: the kernel checks every declaration again.
 - An axiom audit: no theorem may rest on an axiom other than `propext`, `Classical.choice` and `Quot.sound`, so neither `sorry` nor `native_decide` gets through.
-- The root module (`Reference.lean`, `Model.lean`) must import every module of its library, so that all of them are built and audited.
+
+A separate `style` job runs `tools/leanstyle`, a small Python checker with no dependencies, over both packages:
+
+```
+PYTHONPATH=tools python3 -m leanstyle lean lean/model          # check
+PYTHONPATH=tools python3 -m leanstyle --fix lean lean/model    # rewrite `fun x =>` and whitespace
+```
+
+It follows the [Mathlib style guide](https://leanprover-community.github.io/contribute/style.html) where a rule can be checked from the text alone, and adds this project's own rules:
+
+| Rule | What it asks |
+|---|---|
+| `comment` | no comments of any kind, doc comments included: the code and its proofs say what is meant |
+| `sorry` | no `sorry` |
+| `line-length` | at most 100 characters a line |
+| `whitespace` | no tabs, carriage returns or trailing spaces; the file ends in one newline |
+| `fun-arrow` | `fun x ↦`, not `fun x =>` or `λ`; a `fun \| ... =>` match keeps `=>` |
+| `dollar` | `<\|`, not `$` |
+| `cdot` | focus a goal with `·`, not `.` |
+| `line-start` | `by` and `:=` end a line; neither starts one |
+| `set-option` | no `pp.`, `trace.` or `profiler` options left in |
+| `type-name` | `inductive`, `structure` and `class` names are UpperCamelCase |
+| `root-imports` | the root module (`Reference.lean`, `Model.lean`) imports every module of its library, so that all of them are built and audited |
+
+The rest of the Mathlib guide (indentation of statements and proofs, where to break a long line, naming) is followed by hand. The checker itself is formatted and linted with `ruff` (configured in `tools/pyproject.toml`), and its tests run with `python3 -m unittest discover -s tests` in `tools/`.
 
 Both lakefiles set `autoImplicit = false`, so every variable is bound where it is used, and turn on the extra linters (`linter.extra`). To run what CI runs, in each package: `lake build --wfail && lake test && lake lint`.
 

@@ -292,7 +292,7 @@ theorem IsRun.isValue {c : Raw} (h : IsRun c) : c.isValue = true := by
 
 theorem under_request (u : Raw) {b b' : Raw} (r : Reds b b') :
     Reds (.app .second (.pair u (.fn b))) (.app .second (.pair u (.fn b'))) :=
-  Reds.map (fun x => .app .second (.pair u (.fn x))) (fun r => .inAppArg (.inPairRight (.inFn r))) r
+  Reds.map (fun x ↦ .app .second (.pair u (.fn x))) (fun r ↦ .inAppArg (.inPairRight (.inFn r))) r
 
 theorem sequence_resume (u b rest : Raw) (hu : u.isValue = true) (hr : rest.isValue = true) :
     Reds (.app sequence (.pair (.app .second (.pair u (.fn b))) rest))
@@ -323,7 +323,7 @@ theorem E6 {c : Raw} (h : IsRun c) : ∀ f g, f.isValue = true → g.isValue = t
   | @finished v hv =>
       intro f g hf hg
       refine ⟨.app sequence (.pair (.app f v) g), ?_, ?_⟩
-      · exact Reds.map (fun x => .app sequence (.pair x g)) (fun r => .inAppArg (.inPairLeft r))
+      · exact Reds.map (fun x ↦ .app sequence (.pair x g)) (fun r ↦ .inAppArg (.inPairLeft r))
           (sequence_finished _ f hv hf)
       · refine (sequence_finished _ _ hv rfl).trans ?_
         refine .step (.apply rfl hv rfl) ?_
@@ -333,12 +333,13 @@ theorem E6 {c : Raw} (h : IsRun c) : ∀ f g, f.isValue = true → g.isValue = t
       intro f g hf hg
       obtain ⟨d, h1, h2⟩ := ih (f.lift 0) (g.lift 0) (isValue_lift' f 0 hf) (isValue_lift' g 0 hg)
       refine ⟨.app .second (.pair u (.fn d)), ?_, ?_⟩
-      · refine (Reds.map (fun x => .app sequence (.pair x g)) (fun r => .inAppArg (.inPairLeft r))
+      · refine (Reds.map (fun x ↦ .app sequence (.pair x g)) (fun r ↦ .inAppArg (.inPairLeft r))
           (sequence_resume u b f hu hf)).trans ?_
         refine (sequence_resume u _ g hu hg).trans (under_request u h1)
       · refine (sequence_resume u b _ hu rfl).trans (under_request u ?_)
-        have e : (Raw.fn (.app sequence (.pair (.app (f.lift 0) (.name 0)) (g.lift 0)))).lift 0
-            = .fn (.app sequence (.pair (.app ((f.lift 0).lift 0) (.name 0)) ((g.lift 0).lift 0))) := by
+        have e : (Raw.fn (.app sequence (.pair (.app (f.lift 0) (.name 0)) (g.lift 0)))).lift 0 =
+            .fn (.app sequence
+              (.pair (.app ((f.lift 0).lift 0) (.name 0)) ((g.lift 0).lift 0))) := by
           simp [Raw.lift, lift_lift f 0 0 (Nat.le_refl 0), lift_lift g 0 0 (Nat.le_refl 0)]
         rw [e]
         exact h2
@@ -347,14 +348,14 @@ def reify (a : Raw) : Raw := .orElse (.app .first a) (.app .second (.pair .unit 
 
 theorem handle_arg (h : Raw) {a a' : Raw} (r : Reds a a') :
     Reds (.app handle (.pair h a)) (.app handle (.pair h a')) :=
-  Reds.map (fun x => .app handle (.pair h x)) (fun r => .inAppArg (.inPairRight r)) r
+  Reds.map (fun x ↦ .app handle (.pair h x)) (fun r ↦ .inAppArg (.inPairRight r)) r
 
 theorem F1_handler_value (a b v : Raw) (r : Reds a v) (hv : v.isValue = true) :
     Reds (.orElse a b) v ∧ Reds (.app handle (.pair (otherwise b) (reify a))) v := by
   constructor
-  · exact (Reds.map (fun x => .orElse x b) .inOrElseLeft r).trans (.single (.settled hv))
+  · exact (Reds.map (fun x ↦ .orElse x b) .inOrElseLeft r).trans (.single (.settled hv))
   · have r1 : Reds (reify a) (.app .first v) :=
-      (Reds.map (fun x => .orElse (.app .first x) _) (fun r => .inOrElseLeft (.inAppArg r)) r).trans
+      (Reds.map (fun x ↦ .orElse (.app .first x) _) (fun r ↦ .inOrElseLeft (.inAppArg r)) r).trans
         (.single (.settled (by simp [Raw.isValue, hv])))
     refine (handle_arg _ r1).trans ((H1 _ v rfl hv).trans ?_)
     refine .step (.apply rfl (by simp [Raw.isValue, hv]) rfl) ?_
@@ -363,9 +364,9 @@ theorem F1_handler_value (a b v : Raw) (r : Reds a v) (hv : v.isValue = true) :
 theorem F1_handler_fail (a b : Raw) (r : Reds a .fail) :
     Reds (.orElse a b) b ∧ Reds (.app handle (.pair (otherwise b) (reify a))) b := by
   constructor
-  · exact (Reds.map (fun x => .orElse x b) .inOrElseLeft r).trans (.single .otherwise)
+  · exact (Reds.map (fun x ↦ .orElse x b) .inOrElseLeft r).trans (.single .otherwise)
   · have r1 : Reds (reify a) (.app .second (.pair .unit finish)) :=
-      (Reds.map (fun x => .orElse (.app .first x) _) (fun r => .inOrElseLeft (.inAppArg r)) r).trans
+      (Reds.map (fun x ↦ .orElse (.app .first x) _) (fun r ↦ .inOrElseLeft (.inAppArg r)) r).trans
         (.step (.inOrElseLeft .failArg) (.single .otherwise))
     refine (handle_arg _ r1).trans ((H2 _ .unit finish rfl rfl rfl).trans ?_)
     refine .step (.apply rfl (by simp [Raw.isValue]) rfl) ?_
