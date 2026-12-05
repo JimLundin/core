@@ -25,68 +25,6 @@ def handle (ret : B → C) (on : (u : Ops) → (Reply u → C) → C) : Run Ops 
 def bind (c : Run Ops Reply A) (rest : A → Run Ops Reply B) : Run Ops Reply B :=
   handle rest ask c
 
-theorem E1 (u : Ops) : perform (Reply := Reply) u = ask u (fun r => done r) := rfl
-
-theorem D_done (a : A) (rest : A → Run Ops Reply B) : bind (done a) rest = rest a := rfl
-
-theorem E2 (u : Ops) (k : Reply u → Run Ops Reply A) (rest : A → Run Ops Reply B) :
-    bind (ask u k) rest = ask u (fun w => bind (k w) rest) := rfl
-
-theorem H1 (ret : B → C) (on : (u : Ops) → (Reply u → C) → C) (b : B) :
-    handle ret on (done b) = ret b := rfl
-
-theorem H2 (ret : B → C) (on : (u : Ops) → (Reply u → C) → C)
-    (u : Ops) (k : Reply u → Run Ops Reply B) :
-    handle ret on (ask u k) = on u (fun w => handle ret on (k w)) := rfl
-
-theorem bind_done : (c : Run Ops Reply B) → bind c done = c
-  | .mk (.inl b) parts => by
-      have h : parts = fromEmpty := funext fun e => (e : Empty).elim
-      subst h
-      rfl
-  | .mk (.inr u) k => by
-      have ih : (fun w => bind (k w) done) = k := funext fun w => bind_done (k w)
-      exact congrArg (ask u) ih
-
-theorem bind_assoc (f : A → Run Ops Reply B) (g : B → Run Ops Reply C) :
-    (c : Run Ops Reply A) → bind (bind c f) g = bind c (fun a => bind (f a) g)
-  | .mk (.inl _) parts => by
-      have h : parts = fromEmpty := funext fun e => (e : Empty).elim
-      subst h
-      rfl
-  | .mk (.inr u) k => by
-      have ih : (fun w => bind (bind (k w) f) g) = fun w => bind (k w) (fun a => bind (f a) g) :=
-        funext fun w => bind_assoc f g (k w)
-      exact congrArg (ask u) ih
-
-def out {R0 : Empty → Type} : Run Empty R0 B → B := handle id (fun u _ => nomatch u)
-
-theorem E4_out_done {R0 : Empty → Type} (b : B) : out (R0 := R0) (done b) = b := rfl
-
-theorem E4_done_out {R0 : Empty → Type} : (c : Run Empty R0 B) → done (out c) = c
-  | .mk (.inl _) parts => by
-      have h : parts = fromEmpty := funext fun e => (e : Empty).elim
-      subst h
-      rfl
-  | .mk (.inr u) _ => nomatch u
-
-def handleIn {Ops1 Ops2 : Type} {R1 : Ops1 → Type} {R2 : Ops2 → Type}
-    (ret : B → Run Ops2 R2 C)
-    (on : (u : Ops1) → (R1 u → Run Ops2 R2 C) → Run Ops2 R2 C) :
-    Run (Sum Ops1 Ops2) (typeCases R1 R2) B → Run Ops2 R2 C :=
-  handle ret (sumElim (C := fun u => (typeCases R1 R2 u → Run Ops2 R2 C) → Run Ops2 R2 C)
-    on (fun u results => ask u results))
-
-theorem H2_in {Ops1 Ops2 : Type} {R1 : Ops1 → Type} {R2 : Ops2 → Type}
-    (ret : B → Run Ops2 R2 C) (on : (u : Ops1) → (R1 u → Run Ops2 R2 C) → Run Ops2 R2 C)
-    (u : Ops1) (k : R1 u → Run (Sum Ops1 Ops2) (typeCases R1 R2) B) :
-    handleIn ret on (ask (.inl u) k) = on u (fun w => handleIn ret on (k w)) := rfl
-
-theorem H3 {Ops1 Ops2 : Type} {R1 : Ops1 → Type} {R2 : Ops2 → Type}
-    (ret : B → Run Ops2 R2 C) (on : (u : Ops1) → (R1 u → Run Ops2 R2 C) → Run Ops2 R2 C)
-    (u : Ops2) (k : R2 u → Run (Sum Ops1 Ops2) (typeCases R1 R2) B) :
-    handleIn ret on (ask (.inr u) k) = ask u (fun w => handleIn ret on (k w)) := rfl
-
 abbrev Failing (B : Type) : Type := Run Unit (fun _ => Empty) B
 
 def fail : Failing B := ask () fromEmpty
@@ -102,10 +40,6 @@ theorem orElse_fail : (a : Failing B) → orElse a fail = a
       have h : k = fromEmpty := funext fun e => (e : Empty).elim
       subst h
       rfl
-
-theorem F1_holds (x : B) (b : Failing B) : orElse (done x) b = done x := rfl
-
-theorem F1_fails (k : Empty → Failing B) (b : Failing B) : orElse (ask () k) b = b := rfl
 
 end Run
 

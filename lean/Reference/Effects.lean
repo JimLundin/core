@@ -55,6 +55,8 @@ theorem handleFirst_closed : handleFirst.Closed := by
   constructor <;> intro c <;> (try intro x) <;>
     simp [handleFirst, handleFirstBody, Raw.lift, Raw.subst]
 
+@[simp] theorem finish_lift (c : Nat) : finish.lift c = finish := finish_closed.1 c
+
 @[simp] theorem finish_subst (j : Nat) (x : Raw) : finish.subst j x = finish := finish_closed.2 j x
 
 @[simp] theorem sequence_lift (c : Nat) : sequence.lift c = sequence := sequence_closed.1 c
@@ -107,31 +109,85 @@ theorem handle_unfold (x : Raw) : Red (.app handle x) (.app handleStep x) :=
 theorem handleFirst_unfold (x : Raw) : Red (.app handleFirst x) (.app handleFirstStep x) :=
   .inAppFn (.unfold rfl)
 
+def Raw.lifts : Nat → Raw → Raw
+  | 0, t => t
+  | n + 1, t => (Raw.lifts n t).lift 0
+
+theorem lifts_lift (n : Nat) : ∀ j, j ≤ n → ∀ t : Raw,
+    (Raw.lifts n t).lift 0 = (Raw.lifts n t).lift j := by
+  induction n with
+  | zero => intro j h t; rw [Nat.le_zero.mp h]
+  | succ n ih =>
+      intro j h t
+      cases j with
+      | zero => rfl
+      | succ j =>
+          simp only [Raw.lifts]
+          rw [lift_lift _ 0 j (Nat.zero_le j), ← ih j (by omega)]
+
+theorem lifts_subst (n j : Nat) (h : j ≤ n) (t s : Raw) :
+    (Raw.lifts (n + 1) t).subst j s = Raw.lifts n t := by
+  simp only [Raw.lifts]
+  rw [lifts_lift n j h, lift_subst]
+
+@[simp] theorem lift2_subst1 (t s : Raw) : ((t.lift 0).lift 0).subst 1 s = t.lift 0 :=
+  lifts_subst 1 1 (by omega) t s
+
+@[simp] theorem lift3_subst1 (t s : Raw) :
+    (((t.lift 0).lift 0).lift 0).subst 1 s = (t.lift 0).lift 0 := lifts_subst 2 1 (by omega) t s
+
+@[simp] theorem lift3_subst2 (t s : Raw) :
+    (((t.lift 0).lift 0).lift 0).subst 2 s = (t.lift 0).lift 0 := lifts_subst 2 2 (by omega) t s
+
+@[simp] theorem lift4_subst3 (t s : Raw) :
+    ((((t.lift 0).lift 0).lift 0).lift 0).subst 3 s = ((t.lift 0).lift 0).lift 0 :=
+  lifts_subst 3 3 (by omega) t s
+
+theorem lift_subst_name (t : Raw) : ∀ c, (t.lift (c + 1)).subst c (.name c) = t := by
+  induction t with
+  | name n =>
+      intro c
+      by_cases h : n < c + 1
+      · by_cases h' : n = c
+        · subst h'; simp [Raw.lift, Raw.subst]
+        · have : ¬ n > c := by omega
+          simp [Raw.lift, Raw.subst, h, h', this]
+      · have h1 : ¬ n + 1 = c := by omega
+        have h2 : n + 1 > c := by omega
+        simp [Raw.lift, Raw.subst, h, h1, h2]
+  | fn b ih => intro c; simp [Raw.lift, Raw.subst, ih (c + 1)]
+  | fnPair b ih => intro c; simp [Raw.lift, Raw.subst, ih (c + 2)]
+  | block f g ihf ihg => intro c; simp [Raw.lift, Raw.subst, ihf, ihg]
+  | app f v ihf ihv => intro c; simp [Raw.lift, Raw.subst, ihf, ihv]
+  | pair u v ihu ihv => intro c; simp [Raw.lift, Raw.subst, ihu, ihv]
+  | define v b ihv ihb => intro c; simp [Raw.lift, Raw.subst, ihv (c + 1), ihb (c + 1)]
+  | orElse a b iha ihb => intro c; simp [Raw.lift, Raw.subst, iha, ihb]
+  | _ => intro c; simp [Raw.lift, Raw.subst]
+
+theorem resume (b : Raw) : Red (.app ((Raw.fn b).lift 0) (.name 0)) b := by
+  refine .apply rfl rfl ?_
+  simp [Raw.apply, Raw.lift, lift_subst_name b 0]
+
 theorem E1 (u : Raw) (hu : u.isValue = true) :
     Red (.app perform u) (.app .second (.pair u finish)) := by
   refine Red.apply rfl hu ?_
   simp [perform, Raw.apply, Raw.subst]
 
-theorem sequence_finished (v rest : Raw) (hv : v.isValue = true) (hr : rest.isValue = true)
-    (cv : v.Closed) (cr : rest.Closed) :
+theorem sequence_finished (v rest : Raw) (hv : v.isValue = true) (hr : rest.isValue = true) :
     Reds (.app sequence (.pair (.app .first v) rest)) (.app rest v) := by
-  obtain ⟨lv, sv⟩ := cv
-  obtain ⟨lr, sr⟩ := cr
   refine .step (sequence_unfold _) ?_
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
   simp [Raw.subst, Raw.lift, *]
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
   refine .step (.apply rfl hv rfl) ?_
-  simp [Raw.subst, *]
+  simp [Raw.subst, lift_subst]
   exact .refl _
 
 theorem E2 (u k rest : Raw) (hu : u.isValue = true) (hk : k.isValue = true)
-    (hr : rest.isValue = true) (cu : u.Closed) (ck : k.Closed) (cr : rest.Closed) :
+    (hr : rest.isValue = true) :
     Reds (.app sequence (.pair (.app .second (.pair u k)) rest))
-      (.app .second (.pair u (.fn (.app sequence (.pair (.app k (.name 0)) rest))))) := by
-  obtain ⟨lu, su⟩ := cu
-  obtain ⟨lk, sk⟩ := ck
-  obtain ⟨lr, sr⟩ := cr
+      (.app .second (.pair u
+        (.fn (.app sequence (.pair (.app (k.lift 0) (.name 0)) (rest.lift 0)))))) := by
   refine .step (sequence_unfold _) ?_
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
   simp [Raw.subst, Raw.lift, *]
@@ -140,115 +196,178 @@ theorem E2 (u k rest : Raw) (hu : u.isValue = true) (hk : k.isValue = true)
   simp [Raw.subst, *]
   exact .refl _
 
-theorem H1 (h v : Raw) (hh : h.isValue = true) (hv : v.isValue = true)
-    (ch : h.Closed) (cv : v.Closed) :
+theorem H1 (h v : Raw) (hh : h.isValue = true) (hv : v.isValue = true) :
     Reds (.app handle (.pair h (.app .first v))) (.app h (.app .first v)) := by
-  obtain ⟨lh, sh⟩ := ch
-  obtain ⟨lv, sv⟩ := cv
   refine .step (handle_unfold _) ?_
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  simp [Raw.subst, Raw.lift, *]
+  simp [Raw.subst, Raw.lift, lift_subst, *]
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
   refine .step (.apply rfl hv rfl) ?_
-  simp [Raw.subst, *]
+  simp [Raw.subst, lift_subst]
   exact .refl _
 
-theorem H2 (h u k : Raw) (hh : h.isValue = true) (hu : u.isValue = true) (hk : k.isValue = true)
-    (ch : h.Closed) (cu : u.Closed) (ck : k.Closed) :
+theorem H2 (h u k : Raw) (hh : h.isValue = true) (hu : u.isValue = true) (hk : k.isValue = true) :
     Reds (.app handle (.pair h (.app .second (.pair u k))))
-      (.app h (.app .second (.pair u (.fn (.app handle (.pair h (.app k (.name 0)))))))) := by
-  obtain ⟨lh, sh⟩ := ch
-  obtain ⟨lu, su⟩ := cu
-  obtain ⟨lk, sk⟩ := ck
+      (.app h (.app .second (.pair u
+        (.fn (.app handle (.pair (h.lift 0) (.app (k.lift 0) (.name 0)))))))) := by
   refine .step (handle_unfold _) ?_
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  simp [Raw.subst, Raw.lift, *]
+  simp [Raw.subst, Raw.lift, lift_subst, *]
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  simp [Raw.subst, *]
+  simp [Raw.subst, lift_subst, *]
   exact .refl _
 
-theorem H1_first (h v : Raw) (hh : h.isValue = true) (hv : v.isValue = true)
-    (ch : h.Closed) (cv : v.Closed) :
+theorem H1_first (h v : Raw) (hh : h.isValue = true) (hv : v.isValue = true) :
     Reds (.app handleFirst (.pair h (.app .first v))) (.app h (.app .first v)) := by
-  obtain ⟨lh, sh⟩ := ch
-  obtain ⟨lv, sv⟩ := cv
   refine .step (handleFirst_unfold _) ?_
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  simp [Raw.subst, Raw.lift, *]
+  simp [Raw.subst, Raw.lift, lift_subst, *]
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
   refine .step (.apply rfl hv rfl) ?_
-  simp [Raw.subst, *]
+  simp [Raw.subst, lift_subst]
   exact .refl _
 
 theorem H2_first (h e k : Raw) (hh : h.isValue = true) (he : e.isValue = true)
-    (hk : k.isValue = true) (ch : h.Closed) (ce : e.Closed) (ck : k.Closed) :
+    (hk : k.isValue = true) :
     Reds (.app handleFirst (.pair h (.app .second (.pair (.app .first e) k))))
       (.app h (.app .second (.pair e
-        (.fn (.app handleFirst (.pair h (.app k (.name 0)))))))) := by
-  obtain ⟨lh, sh⟩ := ch
-  obtain ⟨le, se⟩ := ce
-  obtain ⟨lk, sk⟩ := ck
+        (.fn (.app handleFirst (.pair (h.lift 0) (.app (k.lift 0) (.name 0)))))))) := by
   refine .step (handleFirst_unfold _) ?_
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  simp [Raw.subst, Raw.lift, *]
+  simp [Raw.subst, Raw.lift, lift_subst, *]
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  simp [Raw.subst, Raw.lift, *]
+  simp [Raw.subst, *]
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
   refine .step (.apply rfl he rfl) ?_
-  simp [Raw.subst, *]
+  simp [Raw.subst, lift_subst, *]
   exact .refl _
 
 theorem H3 (h f k : Raw) (hh : h.isValue = true) (hf : f.isValue = true)
-    (hk : k.isValue = true) (ch : h.Closed) (cf : f.Closed) (ck : k.Closed) :
+    (hk : k.isValue = true) :
     Reds (.app handleFirst (.pair h (.app .second (.pair (.app .second f) k))))
-      (.app .second (.pair f (.fn (.app handleFirst (.pair h (.app k (.name 0))))))) := by
-  obtain ⟨lh, sh⟩ := ch
-  obtain ⟨lf, sf⟩ := cf
-  obtain ⟨lk, sk⟩ := ck
+      (.app .second (.pair f
+        (.fn (.app handleFirst (.pair (h.lift 0) (.app (k.lift 0) (.name 0))))))) := by
   refine .step (handleFirst_unfold _) ?_
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  simp [Raw.subst, Raw.lift, *]
+  simp [Raw.subst, Raw.lift, lift_subst, *]
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  simp [Raw.subst, Raw.lift, *]
+  simp [Raw.subst, *]
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
   refine .step (.apply rfl hf rfl) ?_
   simp [Raw.subst, *]
   exact .refl _
 
-def reify (a : Raw) : Raw := .orElse (.app .first a) (.app .second (.pair .unit finish))
+def out : Raw := .block (.fn (.name 0)) .noArms
 
-theorem otherwise_closed (b : Raw) (cb : b.Closed) : (otherwise b).Closed := by
-  obtain ⟨lb, sb⟩ := cb
-  constructor <;> intro c <;> (try intro x) <;> simp [otherwise, Raw.lift, Raw.subst, *]
+theorem E4_finished (v : Raw) (hv : v.isValue = true) :
+    Reds (.app handle (.pair out (.app .first v))) v := by
+  refine (H1 out v rfl hv).trans ?_
+  refine .step (.apply rfl (by simp [Raw.isValue, hv]) rfl) ?_
+  exact .step (.apply rfl hv rfl) (by simp [Raw.subst]; exact .refl _)
+
+theorem E4_finish_out (v : Raw) (hv : v.isValue = true) :
+    Reds (.app finish (.app handle (.pair out (.app .first v)))) (.app .first v) := by
+  refine (Reds.map (Raw.app finish) .inAppArg (E4_finished v hv)).trans ?_
+  refine .step (.apply rfl hv rfl) ?_
+  simp [Raw.subst]
+  exact .refl _
+
+theorem E4_request (u k : Raw) (hu : u.isValue = true) (hk : k.isValue = true)
+    (hw : u.waits = false) :
+    Reds (.app handle (.pair out (.app .second (.pair u k)))) .fail := by
+  refine (H2 out u k rfl hu hk).trans ?_
+  refine .step (.apply rfl (by simp [Raw.isValue, hu]) rfl) ?_
+  refine .step (.apply rfl (by simp [Raw.isValue, hu]) ?_) (.refl _)
+  simp [Raw.apply, Raw.waits, hw]
+
+inductive IsRun : Raw → Prop where
+  | finished {v : Raw} : v.isValue = true → IsRun (.app .first v)
+  | asks {u b : Raw} : u.isValue = true → IsRun b → IsRun (.app .second (.pair u (.fn b)))
+
+theorem IsRun.isValue {c : Raw} (h : IsRun c) : c.isValue = true := by
+  cases h <;> simp [Raw.isValue, *]
+
+theorem under_request (u : Raw) {b b' : Raw} (r : Reds b b') :
+    Reds (.app .second (.pair u (.fn b))) (.app .second (.pair u (.fn b'))) :=
+  Reds.map (fun x => .app .second (.pair u (.fn x))) (fun r => .inAppArg (.inPairRight (.inFn r))) r
+
+theorem sequence_resume (u b rest : Raw) (hu : u.isValue = true) (hr : rest.isValue = true) :
+    Reds (.app sequence (.pair (.app .second (.pair u (.fn b))) rest))
+      (.app .second (.pair u (.fn (.app sequence (.pair b (rest.lift 0)))))) :=
+  (E2 u (.fn b) rest hu rfl hr).trans
+    (under_request u (.single (.inAppArg (.inPairLeft (resume b)))))
+
+theorem E5 {c : Raw} (h : IsRun c) : Reds (.app sequence (.pair c finish)) c := by
+  induction h with
+  | finished hv =>
+      refine (sequence_finished _ finish hv rfl).trans ?_
+      refine .step (.apply rfl hv rfl) ?_
+      simp [Raw.subst]
+      exact .refl _
+  | asks hu _ ih =>
+      refine (sequence_resume _ _ finish hu rfl).trans ?_
+      simp only [finish_lift]
+      exact under_request _ ih
+
+theorem isValue_lift' (t : Raw) (c : Nat) (h : t.isValue = true) : (t.lift c).isValue = true := by
+  rw [isValue_lift]; exact h
+
+theorem E6 {c : Raw} (h : IsRun c) : ∀ f g, f.isValue = true → g.isValue = true →
+    ∃ d, Reds (.app sequence (.pair (.app sequence (.pair c f)) g)) d ∧
+      Reds (.app sequence (.pair c
+        (.fn (.app sequence (.pair (.app (f.lift 0) (.name 0)) (g.lift 0)))))) d := by
+  induction h with
+  | @finished v hv =>
+      intro f g hf hg
+      refine ⟨.app sequence (.pair (.app f v) g), ?_, ?_⟩
+      · exact Reds.map (fun x => .app sequence (.pair x g)) (fun r => .inAppArg (.inPairLeft r))
+          (sequence_finished _ f hv hf)
+      · refine (sequence_finished _ _ hv rfl).trans ?_
+        refine .step (.apply rfl hv rfl) ?_
+        simp [Raw.subst, lift_subst]
+        exact .refl _
+  | @asks u b hu _ ih =>
+      intro f g hf hg
+      obtain ⟨d, h1, h2⟩ := ih (f.lift 0) (g.lift 0) (isValue_lift' f 0 hf) (isValue_lift' g 0 hg)
+      refine ⟨.app .second (.pair u (.fn d)), ?_, ?_⟩
+      · refine (Reds.map (fun x => .app sequence (.pair x g)) (fun r => .inAppArg (.inPairLeft r))
+          (sequence_resume u b f hu hf)).trans ?_
+        refine (sequence_resume u _ g hu hg).trans (under_request u h1)
+      · refine (sequence_resume u b _ hu rfl).trans (under_request u ?_)
+        have e : (Raw.fn (.app sequence (.pair (.app (f.lift 0) (.name 0)) (g.lift 0)))).lift 0
+            = .fn (.app sequence (.pair (.app ((f.lift 0).lift 0) (.name 0)) ((g.lift 0).lift 0))) := by
+          simp [Raw.lift, lift_lift f 0 0 (Nat.le_refl 0), lift_lift g 0 0 (Nat.le_refl 0)]
+        rw [e]
+        exact h2
+
+def reify (a : Raw) : Raw := .orElse (.app .first a) (.app .second (.pair .unit finish))
 
 theorem handle_arg (h : Raw) {a a' : Raw} (r : Reds a a') :
     Reds (.app handle (.pair h a)) (.app handle (.pair h a')) :=
   Reds.map (fun x => .app handle (.pair h x)) (fun r => .inAppArg (.inPairRight r)) r
 
-theorem F1_handler_value (a b v : Raw) (r : Reds a v) (hv : v.isValue = true) (cv : v.Closed)
-    (cb : b.Closed) :
+theorem F1_handler_value (a b v : Raw) (r : Reds a v) (hv : v.isValue = true) :
     Reds (.orElse a b) v ∧ Reds (.app handle (.pair (otherwise b) (reify a))) v := by
   constructor
   · exact (Reds.map (fun x => .orElse x b) .inOrElseLeft r).trans (.single (.settled hv))
   · have r1 : Reds (reify a) (.app .first v) :=
       (Reds.map (fun x => .orElse (.app .first x) _) (fun r => .inOrElseLeft (.inAppArg r)) r).trans
         (.single (.settled (by simp [Raw.isValue, hv])))
-    refine (handle_arg _ r1).trans ((H1 _ v rfl hv (otherwise_closed b cb) cv).trans ?_)
+    refine (handle_arg _ r1).trans ((H1 _ v rfl hv).trans ?_)
     refine .step (.apply rfl (by simp [Raw.isValue, hv]) rfl) ?_
     exact .step (.apply rfl hv rfl) (by simp [Raw.subst]; exact .refl _)
 
-theorem F1_handler_fail (a b : Raw) (r : Reds a .fail) (cb : b.Closed) :
+theorem F1_handler_fail (a b : Raw) (r : Reds a .fail) :
     Reds (.orElse a b) b ∧ Reds (.app handle (.pair (otherwise b) (reify a))) b := by
   constructor
   · exact (Reds.map (fun x => .orElse x b) .inOrElseLeft r).trans (.single .otherwise)
   · have r1 : Reds (reify a) (.app .second (.pair .unit finish)) :=
       (Reds.map (fun x => .orElse (.app .first x) _) (fun r => .inOrElseLeft (.inAppArg r)) r).trans
         (.step (.inOrElseLeft .failArg) (.single .otherwise))
-    refine (handle_arg _ r1).trans ((H2 _ .unit finish rfl rfl rfl (otherwise_closed b cb)
-      ⟨fun _ => rfl, fun _ _ => rfl⟩ finish_closed).trans ?_)
+    refine (handle_arg _ r1).trans ((H2 _ .unit finish rfl rfl rfl).trans ?_)
     refine .step (.apply rfl (by simp [Raw.isValue]) rfl) ?_
     refine .step (.apply rfl (by simp [Raw.isValue]) rfl) ?_
     simp [lift_subst]

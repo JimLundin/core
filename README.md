@@ -24,7 +24,7 @@ lean/                the reference interpreter (Lake package `reference`)
     Reduce.lean      the rules as a relation; every interpreter step is one of them
     Confluence.lean  the order in which steps are taken does not matter
     Staging.lean     running early does not change the result
-    Effects.lean     requests, sequencing and handlers as core terms; E1, E2, H1–H3, F1
+    Effects.lean     requests, sequencing and handlers as core terms; E1–E6, M1, H1–H3, F1
     Tests.lean       programs and what they run to; types as maps
     Parse.lean       reads the spec's core notation
   SpecTest.lean      lake test: runs the spec's examples
@@ -34,7 +34,7 @@ lean/                the reference interpreter (Lake package `reference`)
       Core.lean      the grammar and the core's rules
       Laws.lean      the two type laws as pairs of core functions that undo each other
       Examples.lean  programs written in the core that Lean accepts
-      Effects.lean   runs, E1–E6, H1–H3, F1
+      Effects.lean   runs, and failing and "otherwise" over them
       Sugar.lean     lists, patterns, arms, and the other sugar that needs proof
 ```
 

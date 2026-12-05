@@ -80,20 +80,25 @@ The per-rule forms `supply_S`, `supply_D` and `supply_B_first` are the closed-in
 
 ## Effects, in `Reference/Effects.lean`
 
-A run is a sum: `First <| v` when it has finished, or `Second <| (o, k)` when it asks, with `o` the operation and its columns and `k` the rest of the run. `finish`, `perform`, `sequence`, `handle` and `handleFirst` are the spec's `Finish`, `Perform`, `Sequence`, `Handle` and `HandleFirst` as terms. They are core terms, so the interpreter runs them with the rules it already has, and `Red`, confluence and staging cover them unchanged. `handleFirst` answers the operations under `First` in a row and passes on those under `Second`. The theorems are about closed values.
+A run is a sum: `First <| v` when it has finished, or `Second <| (o, k)` when it asks, with `o` the operation and its columns and `k` the rest of the run. `finish`, `perform`, `sequence`, `handle` and `handleFirst` are the spec's `Finish`, `Perform`, `Sequence`, `Handle` and `HandleFirst` as terms. They are core terms, so the interpreter runs them with the rules it already has, and `Red`, confluence and staging cover them unchanged. `handleFirst` answers the operations under `First` in a row and passes on those under `Second`. The theorems hold for any values, including ones with free names, which is what a continuation's body has.
 
 | Equation | Theorem |
 |---|---|
+| K1, E3 | the form of a run: `IsRun` |
 | E1 | `E1` |
-| E2 | `E2`; on a finished run, `sequence_finished` |
+| E2 | `E2`; on a finished run, `sequence_finished`; with `k` a function, `sequence_resume` |
+| E4, M1 | `E4_finished`, `E4_finish_out`: with `out`, a handler with no request arm, a finished run and its value convert both ways; `E4_request`: a request under `out` fails |
+| E5 | `E5` |
+| E6 | `E6`: both groupings run on to a common term |
+| M2 | `S` in `Reference/Rules.lean`, since `\|E>` is `\|>` into a run |
 | H1 | `H1`, `H1_first` |
 | H2 | `H2`, `H2_first` |
 | H3 | `H3` |
 | F1 | `F1_handler_value`, `F1_handler_fail` |
 
-`Fail` stays a primitive: a failure leaves through applications and pairs at once, without a `k`. `reify` turns it into a request, `Second <| ((), finish)`. `F1_handler_value` and `F1_handler_fail` show that "otherwise" and `handle` with `otherwise b` reach the same result, whether the left side gives a value or fails. `Tests.lean` checks that the terms run as the spec's examples do.
+`IsRun` is a run written out: finished with a value, or a request whose `k` is a function whose body is again a run. E5 and E6 are proved by induction on it. Each step under `k` is a step of `Red` inside a function, so the results are terms, not functions compared at every argument.
 
-E4 to E6, M1 and M2 are not yet stated about the interpreter.
+`Fail` stays a primitive: a failure leaves through applications and pairs at once, without a `k`. `reify` turns it into a request, `Second <| ((), finish)`. `F1_handler_value` and `F1_handler_fail` show that "otherwise" and `handle` with `otherwise b` reach the same result, whether the left side gives a value or fails. `Tests.lean` checks that the terms run as the spec's examples do.
 
 ## Not yet in the interpreter
 
@@ -102,4 +107,4 @@ E4 to E6, M1 and M2 are not yet stated about the interpreter.
 
 ## How the model connects
 
-`model/` holds the earlier proofs: the typed core, the two type laws, effects and sugar. They are about meanings given directly in Lean, not about this interpreter. Today the two are linked only by agreement on examples. The model stays for two reasons. E1, E2 and H1 to H3 are now also stated about the interpreter, in `Reference/Effects.lean`; its other theorems (E4 to E6, the list laws) are the statements to prove next. It is also the only place where "a program whose shape checks are all decided always finishes" is proved. Each part of it can go once its theorems are stated on the interpreter.
+`model/` holds the earlier proofs: the typed core, the two type laws, effects and sugar. They are about meanings given directly in Lean, not about this interpreter. Today the two are linked only by agreement on examples. The effect equations have moved to `Reference/Effects.lean`, and the model no longer states them. The model stays for two reasons. Its sugar theorems (the list laws and the patterns) are the statements to prove next about the interpreter. It is also the only place where "a program whose shape checks are all decided always finishes" is proved. Each part of it can go once its theorems are stated on the interpreter.

@@ -9,7 +9,7 @@ Build with `lake build`. The Lean version is in `lean-toolchain`.
 | `Model/Core.lean` | | the grammar and the core's rules |
 | `Model/Laws.lean` | `Core` | the two type laws as pairs of core functions that undo each other |
 | `Model/Examples.lean` | `Core`, `Effects` | programs written in the core that Lean accepts: a list and `Sum` over it, `Tagged`, `Same`, `Tuple` computed from a number, a function of a record that holds a type |
-| `Model/Effects.lean` | `Core` | runs, and the effect equations |
+| `Model/Effects.lean` | `Core` | runs, and failing and "otherwise" over them |
 | `Model/Sugar.lean` | `Effects` | the sugar equations that need proof |
 
 ## Core
@@ -42,22 +42,17 @@ Not stated here: that a written definition which uses its own name only on small
 
 A run is the core's recursive sum with columns "a result, or a request" and one smaller part for each reply.
 
-| Equation | In `Model/Effects.lean` | Axioms |
-|---|---|---|
-| K1, E3 | `Run`, and `runTy` as a core type expression | |
-| E1 | `Run.E1` | none |
-| E2 | `Run.E2`; on a finished run, `Run.D_done` | none |
-| E4, M1 | `Run.E4_out_done`, `Run.E4_done_out`: a run with no requests and its result convert both ways | function extensionality, one direction |
-| M2 | S of the core, since `\|E>` is `\|>` into a run | |
-| H1 | `Run.H1` | none |
-| H2 | `Run.H2`; with a rest of the row, `Run.H2_in` | none |
-| H3 | `Run.H3` | none |
-| F1 | `Run.orElse`, with `Run.F1_holds` and `Run.F1_fails` | none |
-| E5, E6 | `Run.bind_done`, `Run.bind_assoc` | function extensionality |
+The effect equations are stated and proved about the reference interpreter, in `../Reference/Effects.lean`, and no longer here. What stays is what the sugar and the examples are built on:
 
-Finishing, asking and handling are also given as core terms, `doneT`, `askT` and `handleT`, whose meanings are the functions the theorems are about. So they are defined in the core, not beside it. Sequencing is handling with "ask again" for every request.
+| Definition | In `Model/Effects.lean` |
+|---|---|
+| K1, E3 | `Run`, and `runTy` as a core type expression |
+| finishing, performing, handling, sequencing | `Run.done`, `Run.ask`, `Run.perform`, `Run.handle`, `Run.bind` |
+| `Fail` and "otherwise" | `Run.Failing`, `Run.fail`, `Run.orElse`, with `Run.orElse_fail` (function extensionality), which `Model/Sugar.lean` uses |
 
-Not stated here: runs that never end (R2), T1, and sequencing as a core term of its own.
+Finishing, asking and handling are also given as core terms of the typed core, `doneT`, `askT` and `handleT`, so a run is a term of the typed core. That part waits for the proof that a residual with every shape check decided is a term of the typed core.
+
+Not stated here: runs that never end (R2) and T1.
 
 ## Sugar
 
