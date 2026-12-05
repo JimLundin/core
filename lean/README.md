@@ -8,20 +8,21 @@ Build with `lake build`. The Lean version is in `lean-toolchain`.
 |---|---|
 | `Reference/Calculus.lean` | written terms: the six elements, `Fail` for an application outside what a function accepts, integer literals, and the prelude's given maps; substitution |
 | `Reference/Subst.lean` | how lifting and substitution commute |
-| `Reference/Interp.lean` | what each prelude map gives; one step by the rules; run until nothing more can run; supply an input |
+| `Reference/Interp.lean` | what each prelude map gives; one step by the rules, holding back a definition that needs R2 inside a request's `k`; run until nothing more can run; supply an input |
 | `Reference/Rules.lean` | theorems that the interpreter obeys the equations |
 | `Reference/Reduce.lean` | the rules as a relation, one clause per rule, and the proof that every step of the interpreter is one of them |
 | `Reference/Confluence.lean` | the proof that the order in which steps are taken does not matter |
 | `Reference/Staging.lean` | the proof that running before all input is there does not change the result |
 | `Reference/Effects.lean` | requests as data: finishing, performing, sequencing and handling as core terms, and the equations they obey |
-| `Reference/Recursion.lean` | the check that a definition uses its own name only on smaller parts (R1), or inside a request's `k` |
+| `Reference/Recursion.lean` | the uses of a definition's own name, and whether they get smaller (R1) or have a request between (R2) |
+| `Reference/Check.lean` | the check a term passes before it runs: every definition that uses its own name obeys R1 or R2 |
 | `Reference/Tests.lean` | programs and what they run to, checked by Lean when it builds |
 | `Reference/Parse.lean` | reads the core notation of the spec into terms |
 | `SpecTest.lean` | `lake test`: runs every example in `../spec/core.md` |
 
 ## The spec's examples
 
-`lake test` reads `../spec/core.md`, loads every block fenced as `core-defs`, and runs each line of every `core-runs` block on this interpreter. A line `t ⇒ r` passes when `t` and `r` run to the same term. Each side is run for at most 100000 steps; a side that can still step after that fails the line as "did not finish" instead of being compared. `Raw.runFinished` is the run that tells the two apart, and `runFinished_run` in `Reference/Rules.lean` shows that when it finishes it gives what `Raw.run` gives, and that nothing more can run. `fails` stands for failing, `refused` for a term the check of R1 refuses before it runs, `input Int` for an input not yet supplied that is known to be an `Int`, and `then input = v` supplies `v` to the residual of the line above; a `v` that is not a number is refused. The notation it reads is the core's: names, `|>`, `<|`, `( , )`, `{ , }`, `x = v |> body`, integers, texts in double quotes read as the list of their code points, with the given maps of the prelude by their names. The prelude's definitions are `core-defs` of the spec and are loaded with the rest.
+`lake test` reads `../spec/core.md`, loads every block fenced as `core-defs`, and runs each line of every `core-runs` block on this interpreter. A line `t ⇒ r` passes when `t` and `r` run to the same term. Each side is run for at most 100000 steps; a side that can still step after that fails the line as "did not finish" instead of being compared. `Raw.runFinished` is the run that tells the two apart, and `runFinished_run` in `Reference/Rules.lean` shows that when it finishes it gives what `Raw.run` gives, and that nothing more can run. `fails` stands for failing, `refused` for a term the check of R1 and R2 refuses before it runs, `input Int` for an input not yet supplied that is known to be an `Int`, and `then input = v` supplies `v` to the residual of the line above; a `v` that is not a number is refused. The notation it reads is the core's: names, `|>`, `<|`, `( , )`, `{ , }`, `x = v |> body`, integers, texts in double quotes read as the list of their code points, with the given maps of the prelude by their names. The prelude's definitions are `core-defs` of the spec and are loaded with the rest.
 
 A definition that uses its own name becomes a `define` of itself; any other is put in place where it is used. Every definition and every term of a line is checked as below before it runs, and one that fails the check is refused.
 
@@ -54,7 +55,7 @@ A term of the typed core (`model/Model/Core.lean`) is a stage-3 program in which
 | a check | `check_int`, `check_int_fails` |
 | the prelude's maps | `prelude_ints`; `prelude_waits` for an input among Ints |
 
-`Reference/Reduce.lean` gives the rules as the relation `Red`, and `step_sound` shows that every step of the interpreter is one of its clauses. `Red` allows every rule anywhere in a term, including inside a definition and inside a function; the interpreter picks one of those steps.
+`Reference/Reduce.lean` gives the rules as the relation `Red`, and `stepIn_sound` and `step_sound` show that every step of the interpreter is one of its clauses. `Red` allows every rule anywhere in a term, including inside a definition and inside a function; the interpreter picks one of those steps. Inside the `k` of a request, `Raw.stepIn true`, it does not unfold a definition that needs R2; that leaves a step out and adds none, so `Red`, confluence and staging are unchanged.
 
 ## The order of steps, in `Reference/Confluence.lean`
 
@@ -104,21 +105,24 @@ A run is a sum: `First <| v` when it has finished, or `Second <| (o, k)` when it
 
 The interpreter has no "otherwise" of its own. A comparison gives a case, and `test` is the spec's `Test`: it finishes with the pair when the comparison holds and performs `Fail` when it does not. `otherwise_test_holds` and `otherwise_test_fails` show that `handle` with `otherwise b` gives the pair in the first case and `b` in the second. The term `Fail` is left only for an application outside what a function accepts, a program that is wrong; nothing catches it, and it leaves through applications and pairs at once. `Tests.lean` checks that the terms run as the spec's examples do.
 
-## Recursion, in `Reference/Recursion.lean`
+## Recursion, in `Reference/Recursion.lean` and `Reference/Check.lean`
 
-`Raw.wellFounded` checks every `define` in a term whose value uses its own name, and `Raw.onSmallerParts` decides each one. A place of the argument is a path into it through pairs. Walking the value, each name gets a `Slot`:
+`Raw.wellFounded` checks every `define` in a term whose value uses its own name. A place of the argument is a path into it through pairs. Walking the value, each name gets a `Slot`:
 
 - `arg p`: the argument at place `p`. A parameter starts as one, and a pair taken apart gives `p` with `first` or `second` added.
-- `part p`: smaller than the argument at `p`. A name bound by an arm of a block applied to an `arg` or a `part` gets one.
+- `part p`: smaller than the argument at `p`. A name bound by an arm of a block applied to an `arg` or a `part` gets one, and so does a `part` applied to a value: in a request `(o, k)`, `k <| w` is the rest of the run.
 - `bounded p lo hi`: the argument at `p`, known to be under or over a bound. A name bound by an arm of a block applied to a comparison gets one: the first arm has the bound of the comparison, the second the opposite one. `Holds` passes the first on. The bound is fixed, using no name of the definition, or another place.
 
-Each use of the name is a `Call`. It lists the `Measure`s it makes smaller and can say which places it passes on unchanged. `parts p` holds when the place `p` of the use is a `part` of `p`, or a place below `p`. `down p` holds when the place `p` of the use is `IntSub <| (x, c)` with `c` a positive literal (or `IntAdd` by a negative one) and `x` bounded under at `p`; `up p` is the same over a bound. A bound at another place counts only when the use passes that place on unchanged. `ordered` looks for an order of measures in which every use makes one smaller and passes on the places of the ones before it; uses removed by an earlier measure are not looked at again. A use inside a function `k` of a request `Second <| (o, k)` is not a use for this: a request stands between, which is R2 written out, and it is what `sequence`, `handle` and `handleFirst` use. Any other use, including the name passed on without being applied, is refused.
+Each use of the name is a `Call`. It lists the `Measure`s it makes smaller and can say which places it passes on unchanged. `parts p` holds when the place `p` of the use is a `part` of `p`, or a place below `p`. `down p` holds when the place `p` of the use is `IntSub <| (x, c)` with `c` a positive literal (or `IntAdd` by a negative one) and `x` bounded under at `p`; `up p` is the same over a bound. A bound at another place counts only when the use passes that place on unchanged. `ordered` looks for an order of measures in which every use makes one smaller and passes on the places of the ones before it; uses removed by an earlier measure are not looked at again.
 
-The check is a syntactic test, not a proof that a run finishes. `Tests.lean` checks it on examples, including a countdown guarded by a test, a count down to another place of the argument, and Ackermann's function over `Nat`.
+A use inside a function `k` of a request `Second <| (o, k)` is `asked`: a request stands between. `Raw.onSmallerParts` is R1: every use, `asked` or not, is ordered. `sequence`, `handle` and `handleFirst` obey it, since each applies `k`, a part of the run, to the reply. `Raw.asksBetween` is R1 or R2: every use that is not `asked` is ordered. `Raw.asksAfterRunning` runs the value first, with the definition's own name left alone, and then asks `asksBetween` of the result; that is how a request reached through `Sequence` and `Perform`, as in `Chat`, is seen. `Raw.wellFounded` accepts a definition when `asksBetween` holds of its value or of its value run. Any other use, including the name passed on without being applied, is refused.
+
+A definition that obeys R2 but not R1 can unfold without end inside a request's `k`, where nothing answers. `Raw.stepIn` therefore unfolds it there only when `onSmallerParts` holds; elsewhere every definition unfolds as before. Answering a request applies `k` to the reply, and the use is then no longer inside a request, so each answer runs one turn.
+
+The check is a syntactic test, not a proof that a run finishes. `Tests.lean` checks it on examples, including a countdown guarded by a test, a count down to another place of the argument, Ackermann's function over `Nat`, and loops that ask before using their own name on the reply, on a pair, or on the argument.
 
 ## Not yet in the interpreter
 
-- R2 beyond a request written out: a self-use reached through `Sequence` and `Perform`, as in `Chat`, is refused.
 - A check left in a residual, such as `Small <| input Int`, is still a check made with `Holds`: when the input is supplied outside it, it fails as a wrong program. Turning a check left for run time into a `Fail` request, as the spec's arrow that names `Fail` says, belongs to elaboration.
 
 ## How the model connects

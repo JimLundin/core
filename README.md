@@ -25,6 +25,8 @@ lean/                the reference interpreter (Lake package `reference`)
     Confluence.lean  the order in which steps are taken does not matter
     Staging.lean     running early does not change the result
     Effects.lean     requests, sequencing and handlers as core terms; E1–E6, M1, H1–H3, F1
+    Recursion.lean   the uses of a definition's own name: smaller (R1), or a request between (R2)
+    Check.lean       the check before a term runs: R1 or R2
     Tests.lean       programs and what they run to; types as maps
     Parse.lean       reads the spec's core notation
   SpecTest.lean      lake test: runs the spec's examples

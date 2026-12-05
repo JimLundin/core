@@ -1,4 +1,4 @@
-import Reference.Calculus
+import Reference.Recursion
 
 namespace Core
 
@@ -82,7 +82,9 @@ def Raw.apply : Raw → Raw → Option Raw
   | .define _ _, _ => none
   | _, v => if v.waits then none else some .fail
 
-def Raw.step : Raw → Option Raw
+def Raw.unfolds (asked : Bool) (v : Raw) : Bool := !asked || v.onSmallerParts
+
+def Raw.stepIn (asked : Bool) : Raw → Option Raw
   | .app .fail _ => some .fail
   | .app _ .fail => some .fail
   | .pair .fail _ => some .fail
@@ -90,30 +92,45 @@ def Raw.step : Raw → Option Raw
   | .define v b =>
       if v.isValue then some (b.subst 0 (.define v v))
       else
-        match v.step with
+        match v.stepIn asked with
         | some v' => some (.define v' b)
-        | none => b.step.map (.define v)
+        | none => (b.stepIn asked).map (.define v)
   | .app (.define v w) u =>
-      if v.isValue && u.isValue && u.shapeKnown then some (.app (w.subst 0 (.define v v)) u)
-      else u.step.map (.app (.define v w))
+      if v.isValue && u.isValue && u.shapeKnown && v.unfolds asked then
+        some (.app (w.subst 0 (.define v v)) u)
+      else (u.stepIn asked).map (.app (.define v w))
+  | .app .second (.pair o (.fn b)) =>
+      if o = .fail then some (.app .second .fail)
+      else
+        match o.stepIn asked with
+        | some o' => some (.app .second (.pair o' (.fn b)))
+        | none => (b.stepIn true).map fun b' ↦ .app .second (.pair o (.fn b'))
+  | .app .second (.pair o (.fnPair b)) =>
+      if o = .fail then some (.app .second .fail)
+      else
+        match o.stepIn asked with
+        | some o' => some (.app .second (.pair o' (.fnPair b)))
+        | none => (b.stepIn true).map fun b' ↦ .app .second (.pair o (.fnPair b'))
   | .app f v =>
       match (if f.isValue && v.isValue then Raw.apply f v else none) with
       | some r => some r
       | none =>
-        match f.step with
+        match f.stepIn asked with
         | some f' => some (.app f' v)
-        | none => v.step.map (.app f)
-  | .fn b => b.step.map .fn
-  | .fnPair b => b.step.map .fnPair
+        | none => (v.stepIn asked).map (.app f)
+  | .fn b => (b.stepIn asked).map .fn
+  | .fnPair b => (b.stepIn asked).map .fnPair
   | .block f g =>
-      match f.step with
+      match f.stepIn asked with
       | some f' => some (.block f' g)
-      | none => g.step.map (.block f)
+      | none => (g.stepIn asked).map (.block f)
   | .pair u v =>
-      match u.step with
+      match u.stepIn asked with
       | some u' => some (.pair u' v)
-      | none => v.step.map (.pair u)
+      | none => (v.stepIn asked).map (.pair u)
   | _ => none
+
+def Raw.step (t : Raw) : Option Raw := t.stepIn false
 
 def Raw.run : Nat → Raw → Raw
   | 0, t => t

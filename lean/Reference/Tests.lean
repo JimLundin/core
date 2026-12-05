@@ -1,5 +1,5 @@
 import Reference.Effects
-import Reference.Recursion
+import Reference.Check
 
 namespace Core
 
@@ -173,7 +173,24 @@ example : (Raw.fn (.app .second (.pair (.name 0) (.app (.name 1) (.name 0))))).o
 
 def askForever : Raw := .fn (.app .second (.pair (.name 0) (.fn (.app (.name 2) (.name 0)))))
 
-example : askForever.onSmallerParts = true := by decide
+example : askForever.onSmallerParts = false := by decide
+
+example : askForever.asksBetween = true := by decide
+
+def askAgain (arg : Raw) : Raw := .fn (.app .second (.pair (.name 0) (.fn (.app (.name 2) arg))))
+
+def askPair : Raw := askAgain (.pair (.name 0) (.lit 1))
+
+example : askPair.asksBetween = true := by decide
+
+example : (Raw.app (.define askPair askPair) (.lit 5)).run 400 =
+    .app .second (.pair (.lit 5)
+      (.fn (.app (.define askPair askPair) (.pair (.name 0) (.lit 1))))) := by
+  decide
+
+example : (Raw.app (.define (askAgain (.name 1)) (askAgain (.name 1))) (.lit 5)).run 400 =
+    .app .second (.pair (.lit 5) (.fn (.app (.define (askAgain (.name 1)) (askAgain (.name 1)))
+      (.lit 5)))) := by decide
 
 example : (Raw.fn (.pair (.name 0) (.name 1))).onSmallerParts = false := by decide
 

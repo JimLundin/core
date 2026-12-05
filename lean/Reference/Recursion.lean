@@ -30,8 +30,11 @@ inductive Measure where
 structure Call where
   measures : List Measure
   keeps : Place → Bool
+  asked : Bool := false
 
 def Call.bare : Call := { measures := [], keeps := fun _ ↦ false }
+
+def Call.behindRequest (c : Call) : Call := { c with asked := true }
 
 def Slot.place? : Slot → Option Place
   | .arg p => some p
@@ -122,6 +125,10 @@ def Raw.slots (self : Nat) (env : List Info) : Raw → Info
   | .app (.block (.fn b) .noArms) (.app (.op o) (.pair l r)) =>
     let s := Raw.compared self o l r (l.slots self env).1 (r.slots self env).1 true
     b.slots (self + 1) (s :: env)
+  | .app f _ =>
+    match (f.slots self env).1 with
+    | .part p => (Slot.part p).info
+    | _ => Slot.none3
   | _ => Slot.none3
 
 def Raw.keeps (self : Nat) (env : List Info) (here : Place) : Place → Raw → Bool
@@ -193,7 +200,8 @@ def Raw.selfCalls (self : Nat) (env : List Info) (bind : Info) : Raw → List Ca
   | .fnPair b => b.selfCalls (self + 2) (bind.2.2.info :: bind.2.1.info :: env) Slot.none3
   | .block f g => f.selfCalls self env bind ++ g.selfCalls self env bind
   | .app .second (.pair o k) =>
-    if k.isWaiting then o.selfCalls self env Slot.none3
+    if k.isWaiting then
+      o.selfCalls self env Slot.none3 ++ (k.selfCalls self env Slot.none3).map Call.behindRequest
     else o.selfCalls self env Slot.none3 ++ k.selfCalls self env Slot.none3
   | .app (.name i) a =>
     (if i = self then [a.call self env] else []) ++ a.selfCalls self env Slot.none3
@@ -232,17 +240,13 @@ def ordered (ms : List Measure) : Nat → List Call → Bool
       cs.all m.settles && cs.any (·.measures.contains m) &&
         ordered ms n (cs.filter fun c ↦ !c.measures.contains m)
 
-def Raw.onSmallerParts (v : Raw) : Bool :=
-  let cs := v.recursion
+def orderedCalls (cs : List Call) : Bool :=
   ordered (cs.flatMap (·.measures)) cs.length cs
 
-def Raw.wellFounded : Raw → Bool
-  | .define v b => (!v.mentions 0 || v.onSmallerParts) && v.wellFounded && b.wellFounded
-  | .fn b => b.wellFounded
-  | .fnPair b => b.wellFounded
-  | .block f g => f.wellFounded && g.wellFounded
-  | .app f v => f.wellFounded && v.wellFounded
-  | .pair u v => u.wellFounded && v.wellFounded
-  | _ => true
+def Raw.onSmallerParts (v : Raw) : Bool :=
+  orderedCalls v.recursion
+
+def Raw.asksBetween (v : Raw) : Bool :=
+  orderedCalls (v.recursion.filter fun c ↦ !c.asked)
 
 end Core

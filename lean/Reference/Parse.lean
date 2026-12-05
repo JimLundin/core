@@ -1,5 +1,5 @@
 import Reference.Interp
-import Reference.Recursion
+import Reference.Check
 
 namespace Core
 

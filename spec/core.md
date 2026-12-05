@@ -150,9 +150,14 @@ Anything else is a compile-time error: `Forever = (n: Int) |> Forever[n + 1]` ne
 In the core, an argument gets smaller in two ways:
 
 - A part that B takes from it is smaller: a name bound by an arm of a block applied to the argument, or to a part of it.
+- A part applied to a value is smaller too. In a request `(o, k)`, `k` is a part of the run, and `k <| w` is the rest of it; this is how `Sequence` and `Handle` walk a run.
 - An `Int` gets smaller when a comparison bounds it on one side and the use steps it by a nonzero integer towards that bound. A comparison gives its pair as `First` when it holds and as `Second` when it does not, so the arm B picks for it knows a bound on each number of the pair: in `{ (m, z) |> …, w |> … } <| (Greater <| (n, 0))` the first arm has `m` above 0, and `IntSub <| (m, 1)` of that `m` is smaller. The second arm has the opposite bound, `w` at most 0. `Holds` passes the bound of the first arm on. The bound is a fixed value, or another place of the argument that the use passes on unchanged. The use steps the number the comparison gave, not the name compared: a function body is run inside before its argument is known, so a use of `n` itself would unfold again before the comparison is decided.
 
 Where the argument is a product, its places may get smaller in turn. There must be an order of measures in which each use makes one smaller and passes on unchanged the places of those that come before it. `refused` means the term is a compile-time error and does not run.
+
+A request stands between when the use is inside the `k` of a request, `Second <| (o, k)`. The request may be written out, or reached by running the definition first with its own name left alone, as `Sequence <| (Perform <| o, rest)` runs to `Second <| (o, w |> rest <| w)`. Every other use must make the argument smaller.
+
+A run is run as far as it can be before its request is answered, inside `k` as well. A definition that needs R2 is not unfolded inside the `k` of a request: there each unfolding gives another request, and nothing answers them before the program runs. It is unfolded once the request is answered and the run reaches it, so each answer runs one turn. The effects section below has examples.
 
 ```core-runs
 Forever = (n |> Forever <| (IntAdd <| (n, 1))) |> Forever <| 0                          ⇒  refused
@@ -274,7 +279,7 @@ AskTwice   = Sequence <| (Perform <| 1, a |> Sequence <| (Perform <| 2, b |> Fin
 AskThenSay = Sequence <| (Perform <| (First <| 1), a |> Sequence <| (Perform <| (Second <| a), z |> Finish <| a))
 ```
 
-A run gives its first request; what comes after waits in `k`, and is run as far as it can be without the reply. `AddTen` answers each request with ten more than it asked about. `AskThenSay` asks in a row of two effects; `HandleFirst` answers the first and leaves the second, and `AddTenIn` is `AddTen` for when a row is left.
+A run gives its first request; what comes after waits in `k`, and is run as far as it can be without the reply. A definition that needs R2 is the exception: inside `k` it is left as it is. `AddTen` answers each request with ten more than it asked about. `AskThenSay` asks in a row of two effects; `HandleFirst` answers the first and leaves the second, and `AddTenIn` is `AddTen` for when a row is left.
 
 ```core-runs
 Perform <| 1                                                   ⇒  Second <| (1, v |> First <| v)
@@ -287,6 +292,21 @@ Handle <| (AddTen, Sequence <| (Perform <| input Int, x |> Finish <| x))   ⇒  
   then input = 5                                               ⇒  15
 HandleFirst <| (AddTenIn, AskThenSay)                          ⇒  Second <| (11, z |> First <| 11)
 Handle <| (Quiet, HandleFirst <| (AddTenIn, AskThenSay))       ⇒  11
+```
+
+`Chat` is R2 written in the core, with a row of two effects: `First <| ()` reads a line and `Second <| line` prints it. Print's reply is not used. The run stops at the first read, and inside it at the print; the `Chat` after the print is left as it is. `ReadOnce` answers a read with 5 and stops at the first print, giving what was printed. Without a request between, the same loop is refused, and so is a definition with no request and no smaller argument, even when its use sits beside a request.
+
+```core-defs
+Chat     = u |> Sequence <| (Perform <| (First <| ()), line |> Sequence <| (Perform <| (Second <| line), z |> Chat <| ()))
+ReadOnce = { v |> v, (o, k) |> { r |> k <| 5, p |> p } <| o }
+```
+
+```core-runs
+Chat <| ()                                                      ⇒  Second <| (First <| (), w |> Second <| (Second <| w, z |> Chat <| ()))
+Handle <| (ReadOnce, Chat <| ())                                ⇒  5
+Silent = (u |> Sequence <| (Finish <| (), z |> Silent <| ())) |> Silent <| ()                ⇒  refused
+Loop = (n |> Second <| (n, w |> Loop <| (w, 1))) |> Handle <| ({ v |> v, (o, k) |> o }, Loop <| 5)   ⇒  5
+Beside = (n |> (Second <| (n, Finish), Beside <| n)) |> Beside <| 5                         ⇒  refused
 ```
 
 **Tests**

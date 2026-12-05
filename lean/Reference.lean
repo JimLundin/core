@@ -1,4 +1,5 @@
 import Reference.Calculus
+import Reference.Check
 import Reference.Confluence
 import Reference.Effects
 import Reference.Interp
