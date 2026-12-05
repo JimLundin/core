@@ -6,15 +6,15 @@ Build with `lake build`. The Lean version is in `lean-toolchain`.
 
 | File | Builds on | Holds |
 |---|---|---|
-| `Core.lean` | | the grammar and the core's rules |
-| `Laws.lean` | `Core` | the two type laws as pairs of core functions that undo each other |
-| `Examples.lean` | `Core`, `Effects` | programs written in the core that Lean accepts: a list and `Sum` over it, `Tagged`, `Same`, `Tuple` computed from a number, a function of a record that holds a type |
-| `Effects.lean` | `Core` | runs, and the effect equations |
-| `Sugar.lean` | `Effects` | the sugar equations that need proof |
+| `Model/Core.lean` | | the grammar and the core's rules |
+| `Model/Laws.lean` | `Core` | the two type laws as pairs of core functions that undo each other |
+| `Model/Examples.lean` | `Core`, `Effects` | programs written in the core that Lean accepts: a list and `Sum` over it, `Tagged`, `Same`, `Tuple` computed from a number, a function of a record that holds a type |
+| `Model/Effects.lean` | `Core` | runs, and the effect equations |
+| `Model/Sugar.lean` | `Effects` | the sugar equations that need proof |
 
 ## Core
 
-| Equation | Theorem in `Core.lean` | Axioms |
+| Equation | Theorem in `Model/Core.lean` | Axioms |
 |---|---|---|
 | S | `S` | none |
 | D, no self-reference | `D`, and with S: `S_D`, `S_D_pair` | none |
@@ -42,7 +42,7 @@ Not stated here: that a written definition which uses its own name only on small
 
 A run is the core's recursive sum with columns "a result, or a request" and one smaller part for each reply.
 
-| Equation | In `Effects.lean` | Axioms |
+| Equation | In `Model/Effects.lean` | Axioms |
 |---|---|---|
 | K1, E3 | `Run`, and `runTy` as a core type expression | |
 | E1 | `Run.E1` | none |
@@ -67,7 +67,7 @@ The sugar equations are of three kinds, and only the third asks for proof.
 - Already rules of the core or of effects: `x <| v ≡ x = v` is S; `F = { arms } ≡ F = e |> { arms } <| e` is E; `{ A } |> { B }` is F1.
 - Definitions with something to check:
 
-| Sugar | In `Sugar.lean` |
+| Sugar | In `Model/Sugar.lean` |
 |---|---|
 | `[]`, `[a, b]`, `[a, ...xs]` | `lit`, with `lit_nil`, `lit_cons` |
 | `[...xs, ...ys] ≡ Append[xs, ys]` | `append`, with `append_nil`, `append_cons`, and `append_lit`: joining two written lists is the written list of both |

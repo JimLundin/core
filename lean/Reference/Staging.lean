@@ -1,5 +1,5 @@
-import Rules
-import Confluence
+import Reference.Rules
+import Reference.Confluence
 
 namespace Core
 
@@ -38,7 +38,7 @@ theorem subst_subst_closed (s : Raw) (hs : s.Closed) (t : Raw) :
       all_goals first
         | omega
         | rfl
-        | (simp only [Raw.subst, hs.2]; repeat' split) <;> first | omega | rfl | (congr 1; omega)
+        | (simp only [Raw.subst, hs.2]; repeat' split) <;> first | omega | rfl
   | fn b ih =>
       intro k j v h
       simp [Raw.subst, hs.1, ih (k + 1) (j + 1) (v.lift 0) (by omega),

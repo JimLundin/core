@@ -1,6 +1,11 @@
 name = "model"
 defaultTargets = ["Model"]
+builtinLint = true
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+linter.extra = true
 
 [[lean_lib]]
 name = "Model"
-roots = ["Core", "Laws", "Examples", "Effects", "Sugar"]

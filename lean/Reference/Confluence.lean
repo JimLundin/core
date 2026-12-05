@@ -1,5 +1,5 @@
-import Reduce
-import Subst
+import Reference.Reduce
+import Reference.Subst
 
 namespace Core
 
@@ -76,11 +76,13 @@ theorem top_eq_second {t : Raw} (h : t.top = .second) : t = .second := by
 
 theorem top_eq_pair {t u w : Raw} (h : t.top = .pair u w) :
     ∃ u' w', t = .pair u' w' ∧ u'.top = u ∧ w'.top = w := by
-  cases t <;> simp [Raw.top] at h <;> exact ⟨_, _, rfl, h.1, h.2⟩
+  cases t <;> simp [Raw.top] at h
+  exact ⟨_, _, rfl, h.1, h.2⟩
 
 theorem top_eq_app {t u w : Raw} (h : t.top = .app u w) :
     ∃ u' w', t = .app u' w' ∧ u'.top = u ∧ w'.top = w := by
-  cases t <;> simp [Raw.top] at h <;> exact ⟨_, _, rfl, h.1, h.2⟩
+  cases t <;> simp [Raw.top] at h
+  exact ⟨_, _, rfl, h.1, h.2⟩
 
 theorem waits_top (t : Raw) : t.top.waits = t.waits := by
   induction t with

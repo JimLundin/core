@@ -1,4 +1,4 @@
-import Calculus
+import Reference.Calculus
 
 namespace Core
 
@@ -9,7 +9,7 @@ theorem lift_lift (t : Raw) : ∀ (c d : Nat), c ≤ d →
       intro c d h
       simp only [Raw.lift]
       repeat' split
-      all_goals first | omega | (simp only [Raw.lift]; repeat' split) <;> first | omega | rfl | (congr 1; omega)
+      all_goals first | omega | (simp only [Raw.lift]; repeat' split) <;> first | omega | rfl
   | fn b ih => intro c d h; simp [Raw.lift, ih (c + 1) (d + 1) (by omega)]
   | fnPair b ih => intro c d h; simp [Raw.lift, ih (c + 2) (d + 2) (by omega)]
   | block f g ihf ihg => intro c d h; simp [Raw.lift, ihf c d h, ihg c d h]
@@ -26,7 +26,7 @@ theorem lift_subst_self (t : Raw) : ∀ (c : Nat) (s : Raw), (t.lift c).subst c 
       intro c s
       simp only [Raw.lift]
       split <;> simp only [Raw.subst] <;> repeat' split
-      all_goals first | omega | rfl | (congr 1; omega)
+      all_goals first | omega | rfl
   | fn b ih => intro c s; simp [Raw.lift, Raw.subst, ih]
   | fnPair b ih => intro c s; simp [Raw.lift, Raw.subst, ih]
   | block f g ihf ihg => intro c s; simp [Raw.lift, Raw.subst, ihf, ihg]
@@ -104,7 +104,7 @@ theorem subst_subst (t : Raw) : ∀ (k j : Nat) (v s : Raw), k ≤ j →
       all_goals first
         | omega
         | rfl
-        | (simp only [Raw.subst, lift_subst_self]; repeat' split) <;> first | omega | rfl | (congr 1; omega)
+        | (simp only [Raw.subst, lift_subst_self]; repeat' split) <;> first | omega | rfl
   | fn b ih =>
       intro k j v s h
       simp [Raw.subst, ih (k + 1) (j + 1) (v.lift 0) (s.lift 0) (by omega),

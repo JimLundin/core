@@ -1,10 +1,15 @@
 name = "reference"
 defaultTargets = ["Reference", "spectest"]
 testDriver = "spectest"
+builtinLint = true
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+linter.extra = true
 
 [[lean_lib]]
 name = "Reference"
-roots = ["Calculus", "Subst", "Interp", "Rules", "Staging", "Reduce", "Confluence", "Tests", "Parse"]
 
 [[lean_exe]]
 name = "spectest"

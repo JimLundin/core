@@ -1,5 +1,5 @@
-import Core
-import Effects
+import Model.Core
+import Model.Effects
 
 namespace Core
 
