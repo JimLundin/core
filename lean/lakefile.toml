@@ -3,4 +3,4 @@ defaultTargets = ["Reference"]
 
 [[lean_lib]]
 name = "Reference"
-roots = ["Calculus", "Interp", "Rules", "Staging", "Tests"]
+roots = ["Calculus", "Interp", "Rules", "Staging", "Reduce", "Tests"]

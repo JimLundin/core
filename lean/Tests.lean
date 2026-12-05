@@ -1,0 +1,115 @@
+import Interp
+
+namespace Core
+
+namespace Tests
+
+def zero : Raw := .app .first .unit
+
+def succ (n : Raw) : Raw := .app .second n
+
+def two : Raw := succ (succ zero)
+
+def three : Raw := succ two
+
+def natBody : Raw :=
+  .block (.fn (.app .first (.app .unitMap (.name 0))))
+    (.fn (.app .second (.app (.name 1) (.name 0))))
+
+def nat : Raw := .define natBody natBody
+
+def addBody : Raw :=
+  .fnPair (.app
+    (.block (.fn (.name 1)) (.fn (succ (.app (.name 3) (.pair (.name 0) (.name 1))))))
+    (.name 1))
+
+def addNat : Raw := .define addBody addBody
+
+example : (Raw.app nat two).run 200 = two := by decide
+
+example : (Raw.app nat (succ (.lit 7))).run 200 = .fail := by decide
+
+example : (Raw.app addNat (.pair two two)).run 400 = succ (succ two) := by decide
+
+example : (Raw.app addNat (.pair two (.name 0))).run 400 = succ (succ (.name 0)) := by decide
+
+def nil : Raw := .app .first .unit
+
+def cons (head tail : Raw) : Raw := .app .second (.pair head tail)
+
+def sumBody : Raw :=
+  .block (.fn (.lit 0)) (.fnPair (.app .add (.pair (.name 1) (.app (.name 2) (.name 0)))))
+
+def sum : Raw := .define sumBody sumBody
+
+def oneTwoThreeList : Raw := cons (.lit 1) (cons (.lit 2) (cons (.lit 3) nil))
+
+example : (Raw.app sum oneTwoThreeList).run 400 = .lit 6 := by decide
+
+example : (Raw.app sum (cons (.name 0) oneTwoThreeList)).run 400
+    = .app .add (.pair (.name 0) (.lit 6)) := by decide
+
+example : (((Raw.app sum (cons (.name 0) oneTwoThreeList)).run 400).supply (.lit 10)).run 20
+    = .lit 16 := by decide
+
+example : ((Raw.app sum (cons (.name 0) oneTwoThreeList)).supply (.lit 10)).run 400
+    = .lit 16 := by decide
+
+def small : Raw :=
+  .fn (.app .less (.pair (.app .int (.name 0)) (.lit 10)))
+
+def pairOf (a b : Raw) : Raw :=
+  .fnPair (.pair (.app ((a.lift 0).lift 0) (.name 1)) (.app ((b.lift 0).lift 0) (.name 0)))
+
+def eitherOf (a b : Raw) : Raw :=
+  .block (.fn (.app .first (.app (a.lift 0) (.name 0))))
+    (.fn (.app .second (.app (b.lift 0) (.name 0))))
+
+def arrowOf (a b : Raw) : Raw :=
+  .fn (.fn (.app ((b.lift 0).lift 0) (.app (.name 1) (.app ((a.lift 0).lift 0) (.name 0)))))
+
+def tupleBody : Raw :=
+  .block (.fn .unitMap) (.fn (pairOf .int (.app (.name 1) (.name 0))))
+
+def tuple : Raw := .define tupleBody tupleBody
+
+def oneTwoThree : Raw := .pair (.lit 1) (.pair (.lit 2) (.pair (.lit 3) .unit))
+
+def oneTwo : Raw := .pair (.lit 1) (.pair (.lit 2) .unit)
+
+example : (Raw.app small (.lit 3)).run 20 = .lit 3 := by decide
+
+example : (Raw.app small (.lit 30)).run 20 = .fail := by decide
+
+example : (Raw.app small (.name 0)).run 20
+    = .app .less (.pair (.app .int (.name 0)) (.lit 10)) := by decide
+
+example : (((Raw.app small (.name 0)).run 20).supply (.lit 3)).run 20 = .lit 3 := by decide
+
+example : (((Raw.app small (.name 0)).run 20).supply (.lit 30)).run 20 = .fail := by decide
+
+example : (Raw.app small .unit).run 20 = .fail := by decide
+
+example : (Raw.app (pairOf .int small) (.pair (.lit 7) (.lit 3))).run 20
+    = .pair (.lit 7) (.lit 3) := by decide
+
+example : (Raw.app (pairOf .int small) (.pair (.lit 7) (.lit 30))).run 20 = .fail := by decide
+
+example : (Raw.app (eitherOf .int .unitMap) (.app .second .unit)).run 20
+    = .app .second .unit := by decide
+
+example : (Raw.app (.app (arrowOf .int small) (.fn (.app .add (.pair (.name 0) (.lit 1)))))
+    (.lit 2)).run 40 = .lit 3 := by decide
+
+example : (Raw.app (.app (arrowOf .int small) (.fn (.app .add (.pair (.name 0) (.lit 1)))))
+    (.lit 20)).run 40 = .fail := by decide
+
+example : (Raw.app (.app tuple three) oneTwoThree).run 400 = oneTwoThree := by decide
+
+example : (Raw.app (.app tuple three) oneTwo).run 400 = .fail := by decide
+
+example : (Raw.orElse (.app small (.lit 30)) (.lit 0)).run 20 = .lit 0 := by decide
+
+end Tests
+
+end Core
