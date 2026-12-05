@@ -1,6 +1,6 @@
 # Reference interpreter
 
-The Lean reference for Core. It runs written core terms by the rules D, S, B and E of `../spec/core.md`. It is small and slow, and it is the implementation that gets proved. A faster implementation, still to be written, will be checked against it on the same core terms.
+The Lean reference for Core. It runs written core terms by the rules D, S, B and E of `../spec/core.md`. It is small and slow, and it is what gets proved.
 
 Build with `lake build`. The Lean version is in `lean-toolchain`.
 
