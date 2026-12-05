@@ -20,11 +20,13 @@ Build with `lake build`. The Lean version is in `lean-toolchain`.
 
 ## The spec's examples
 
-`lake test` reads `../spec/core.md`, loads every block fenced as `core-defs`, and runs each line of every `core-runs` block on this interpreter. A line `t ⇒ r` passes when `t` and `r` run to the same term. Each side is run for at most 100000 steps; a side that can still step after that fails the line as "did not finish" instead of being compared. `Raw.runFinished` is the run that tells the two apart, and `runFinished_run` in `Reference/Rules.lean` shows that when it finishes it gives what `Raw.run` gives, and that nothing more can run. `fails` stands for failing, `input` for an input not yet supplied, and `then input = v` supplies `v` to the residual of the line above. The notation it reads is the core's: names, `|>`, `<|`, `( , )`, `{ , }`, `x = v |> body` and integers, with the prelude maps `Int`, `Unit`, `Less`, `IntAdd`, `First` and `Second`.
+`lake test` reads `../spec/core.md`, loads every block fenced as `core-defs`, and runs each line of every `core-runs` block on this interpreter. A line `t ⇒ r` passes when `t` and `r` run to the same term. Each side is run for at most 100000 steps; a side that can still step after that fails the line as "did not finish" instead of being compared. `Raw.runFinished` is the run that tells the two apart, and `runFinished_run` in `Reference/Rules.lean` shows that when it finishes it gives what `Raw.run` gives, and that nothing more can run. `fails` stands for failing, `input Int` for an input not yet supplied that is known to be an `Int`, and `then input = v` supplies `v` to the residual of the line above; a `v` that is not a number is refused. The notation it reads is the core's: names, `|>`, `<|`, `( , )`, `{ , }`, `x = v |> body` and integers, with the prelude maps `Int`, `Unit`, `Less`, `IntAdd`, `First` and `Second`.
 
 A definition that uses its own name becomes a `define` of itself; any other is put in place where it is used.
 
-A function applied outside what it accepts fails; nothing gets stuck. The only reason a term stops running is that it waits for input. A definition that uses its own name is one form, as D says.
+A function applied outside what it accepts fails; nothing gets stuck. The only reason a term stops running is that it waits for input.
+
+An input is its own term, `Raw.input`, apart from the names a function binds, and it carries an atomic shape, `Atom.int`. A check on its shape is decided at once: `Int` gives the input back, and anything that needs a pair, a case or `()` fails. `IntAdd` and `Less` on numbers and Int inputs wait while an input is among them (`Raw.arithWaits`). `Raw.supply` fills an input with `Raw.fill`; lifting and substitution leave inputs alone. A definition that uses its own name is one form, as D says.
 
 A definition is used once its value is a value. A definition whose value and body are values is itself a value: it can be passed as an argument without being unfolded first. A check whose argument holds a definition not yet unfolded does not fail; the definition is unfolded first, as with an input that is not yet there.
 
@@ -67,16 +69,15 @@ Failing needs no special order. `(Fail, t)` fails at once whatever `t` does, and
 
 ## Running early, in `Reference/Staging.lean`
 
-The statement: run, supply an input, run again equals supply the input, then run.
+The statement: run, supply an input, run again equals supply the input, then run. An Int input is supplied with a number.
 
 | Statement | Theorem |
 |---|---|
-| a rule used before an input is supplied is still a step after it is supplied, for every rule | `red_subst`, `reds_subst` |
+| filling an input commutes with lifting, substitution and applying a map, and leaves what the rules look at unchanged | `fill_lift`, `fill_subst`, `apply_fill`; `isValue_fill`, `waits_fill`, `top_fill`, `hd_fill` |
+| a rule used before an input is supplied is still a step after it is supplied, for every rule | `par_fill`, `red_fill`, `reds_fill` |
 | the two ways of running reach results that run on to a common term, whatever the number of steps on each side | `staging` |
 | when nothing more can run on either result, they are equal | `staging_normal` |
 | a result built only of numbers, `()`, pairs and cases is one on which nothing more can run | `data_normal`, `staging_data` |
-
-The per-rule forms `supply_S`, `supply_D` and `supply_B_first` are the closed-input cases of the general lemmas in `Reference/Subst.lean`.
 
 ## Effects, in `Reference/Effects.lean`
 
@@ -102,7 +103,6 @@ A run is a sum: `First <| v` when it has finished, or `Second <| (o, k)` when it
 
 ## Not yet in the interpreter
 
-- An input that carries its shape.
 - A check that a definition uses its own name only on smaller parts (R1).
 
 ## How the model connects

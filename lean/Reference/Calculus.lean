@@ -1,5 +1,9 @@
 namespace Core
 
+inductive Atom where
+  | int
+  deriving DecidableEq, Repr
+
 inductive Raw where
   | name : Nat → Raw
   | fn : Raw → Raw
@@ -19,6 +23,7 @@ inductive Raw where
   | unitMap : Raw
   | less : Raw
   | add : Raw
+  | input : Atom → Nat → Raw
   deriving DecidableEq, Repr
 
 def Raw.lift (c : Nat) : Raw → Raw
@@ -42,5 +47,20 @@ def Raw.subst : Raw → Nat → Raw → Raw
   | .define v b, j, s => .define (v.subst (j + 1) (s.lift 0)) (b.subst (j + 1) (s.lift 0))
   | .orElse a b, j, s => .orElse (a.subst j s) (b.subst j s)
   | t, _, _ => t
+
+def Raw.fill : Raw → Nat → Raw → Raw
+  | .input a j, i, s => if j = i then s else .input a j
+  | .fn b, i, s => .fn (b.fill i s)
+  | .fnPair b, i, s => .fnPair (b.fill i s)
+  | .block f g, i, s => .block (f.fill i s) (g.fill i s)
+  | .app f v, i, s => .app (f.fill i s) (v.fill i s)
+  | .pair u v, i, s => .pair (u.fill i s) (v.fill i s)
+  | .define v b, i, s => .define (v.fill i s) (b.fill i s)
+  | .orElse a b, i, s => .orElse (a.fill i s) (b.fill i s)
+  | t, _, _ => t
+
+def Atom.fits : Atom → Raw → Bool
+  | .int, .lit _ => true
+  | .int, _ => false
 
 end Core

@@ -28,7 +28,7 @@ There is one way a program runs, and compiling is the first part of it.
 - **One way to run.** A term is run until nothing more can run. There is no checker beside it. Compiling is running with some input missing; what cannot be decided is left in the residual program.
 - **Any number of times.** A residual program can be run again when more input arrives, and again after that. Running, supplying input and running again gives what supplying the input first and running once gives. With all input present at compile time, the whole program runs away to its result.
 - **A check is an application.** A type is a map that gives back what it accepts. Running a check at compile time has three outcomes: it gives the value back and disappears; it fails, which is a compile-time error; or it depends on input not yet there, and then it stays and the arrow around it names `Fail`.
-- **Shapes are always decided.** Whether a value is an `Int`, a pair or a given case is known at compile time, because every value comes from a literal, a case, or a prelude operation that says what it gives. Only a further condition on a value of known shape, such as small or trimmed, can be left for later.
+- **Shapes are always decided.** Whether a value is an `Int`, a pair or a given case is known at compile time, because every value comes from a literal, a case, a prelude operation that says what it gives, or an input, which says its shape. An input's shape is atomic, an `Int`; a pair or a case that comes in is written as a pair or a case of inputs, so which case it is is known. A value whose case is known only when the program runs arrives through a request. Only a further condition on a value of known shape, such as small or trimmed, can be left for later. An input is supplied only with a value of its shape.
 
 **Types as maps.** A type is a core term. Each gives back what it accepts and fails otherwise. `Int`, `Unit`, `Less` and `IntAdd` are maps of the prelude; `First` and `Second` build the two cases of a sum.
 
@@ -51,13 +51,13 @@ Nat   = { z |> First <| (Unit <| z), n |> Second <| (Nat <| n) }
 NatAdd = (a, b) |> { z |> b, n |> Succ <| (NatAdd <| (n, b)) } <| a
 ```
 
-`t ⇒ r` says that `t` runs to what `r` runs to. `fails` means it fails. `input` is an input not yet supplied, and `then input = v` supplies `v` to the residual on the line above and runs it again.
+`t ⇒ r` says that `t` runs to what `r` runs to. `fails` means it fails. `input Int` is an input not yet supplied, known to be an `Int`, and `then input = v` supplies the number `v` to the residual on the line above and runs it again.
 
 ```core-runs
 Nat <| Two                   ⇒  Two
 Nat <| (Succ <| 7)           ⇒  fails
 NatAdd <| (Two, Two)         ⇒  Succ <| (Succ <| Two)
-NatAdd <| (Two, input)       ⇒  Succ <| (Succ <| input)
+Nat <| input Int             ⇒  fails
 ```
 
 A product of maps works part by part; a sum of maps is a block; an arrow wraps a function so that what goes in and what comes out are both checked; a type computed from a value is a function that gives a map.
@@ -66,10 +66,11 @@ A product of maps works part by part; a sum of maps is a block; an arrow wraps a
 Small <| 3                                                ⇒  3
 Small <| 30                                               ⇒  fails
 Small <| ()                                               ⇒  fails
-Small <| input                                            ⇒  Less <| (Int <| input, 10)
+Small <| input Int                                        ⇒  Less <| (input Int, 10)
   then input = 3                                          ⇒  3
   then input = 30                                         ⇒  fails
 PairOf <| (Int, Small) <| (7, 3)                          ⇒  (7, 3)
+PairOf <| (Int, Small) <| (input Int, 3)                  ⇒  (input Int, 3)
 PairOf <| (Int, Small) <| (7, 30)                         ⇒  fails
 EitherOf <| (Int, Unit) <| (Second <| ())                 ⇒  Second <| ()
 Tuple <| Three <| (1, (2, (3, ())))                       ⇒  (1, (2, (3, ())))
@@ -78,12 +79,14 @@ ArrowOf <| (Int, Small) <| (x |> IntAdd <| (x, 1)) <| 2   ⇒  3
 ArrowOf <| (Int, Small) <| (x |> IntAdd <| (x, 1)) <| 20  ⇒  fails
 ```
 
+The shape of an input decides a check on its shape at once: `Int <| input Int` is the input, and a sum's block applied to it fails. A check that needs the number itself, as `Less` does, waits for it.
+
 A function whose argument waits for input is still run inside: what its body can decide without the argument is decided.
 
 ```core-runs
-(x |> IntAdd <| (1, 2)) <| (Int <| input)   ⇒  (x |> 3) <| (Int <| input)
-  then input = 5                            ⇒  3
-  then input = ()                           ⇒  fails
+(x |> IntAdd <| (1, 2)) <| (Small <| input Int)   ⇒  (x |> 3) <| (Less <| (input Int, 10))
+  then input = 5                                  ⇒  3
+  then input = 30                                 ⇒  fails
 ```
 
 ### Core
@@ -263,7 +266,7 @@ Sequence <| (Finish <| 3, x |> Finish <| x)                    ⇒  Finish <| 3
 Sequence <| (Perform <| 1, x |> Finish <| x)                   ⇒  Perform <| 1
 Handle <| (AddTen, Finish <| 3)                                ⇒  3
 Handle <| (AddTen, AskTwice)                                   ⇒  23
-Handle <| (AddTen, Sequence <| (Perform <| input, x |> Finish <| x))   ⇒  (x |> x) <| (IntAdd <| (input, 10))
+Handle <| (AddTen, Sequence <| (Perform <| input Int, x |> Finish <| x))   ⇒  (x |> x) <| (IntAdd <| (input Int, 10))
   then input = 5                                               ⇒  15
 HandleFirst <| (AddTenIn, AskThenSay)                          ⇒  Second <| (11, z |> First <| 11)
 Handle <| (Quiet, HandleFirst <| (AddTenIn, AskThenSay))       ⇒  11

@@ -46,13 +46,13 @@ def oneTwoThreeList : Raw := cons (.lit 1) (cons (.lit 2) (cons (.lit 3) nil))
 
 example : (Raw.app sum oneTwoThreeList).run 400 = .lit 6 := by decide
 
-example : (Raw.app sum (cons (.name 0) oneTwoThreeList)).run 400
-    = .app .add (.pair (.name 0) (.lit 6)) := by decide
+example : (Raw.app sum (cons (.input .int 0) oneTwoThreeList)).run 400
+    = .app .add (.pair (.input .int 0) (.lit 6)) := by decide
 
-example : (((Raw.app sum (cons (.name 0) oneTwoThreeList)).run 400).supply (.lit 10)).run 20
+example : (((Raw.app sum (cons (.input .int 0) oneTwoThreeList)).run 400).supply (.lit 10)).run 20
     = .lit 16 := by decide
 
-example : ((Raw.app sum (cons (.name 0) oneTwoThreeList)).supply (.lit 10)).run 400
+example : ((Raw.app sum (cons (.input .int 0) oneTwoThreeList)).supply (.lit 10)).run 400
     = .lit 16 := by decide
 
 def small : Raw :=
@@ -81,14 +81,18 @@ example : (Raw.app small (.lit 3)).run 20 = .lit 3 := by decide
 
 example : (Raw.app small (.lit 30)).run 20 = .fail := by decide
 
-example : (Raw.app small (.name 0)).run 20
-    = .app .less (.pair (.app .int (.name 0)) (.lit 10)) := by decide
+example : (Raw.app small (.input .int 0)).run 20
+    = .app .less (.pair (.input .int 0) (.lit 10)) := by decide
 
-example : (((Raw.app small (.name 0)).run 20).supply (.lit 3)).run 20 = .lit 3 := by decide
+example : (((Raw.app small (.input .int 0)).run 20).supply (.lit 3)).run 20 = .lit 3 := by decide
 
-example : (((Raw.app small (.name 0)).run 20).supply (.lit 30)).run 20 = .fail := by decide
+example : (((Raw.app small (.input .int 0)).run 20).supply (.lit 30)).run 20 = .fail := by decide
 
 example : (Raw.app small .unit).run 20 = .fail := by decide
+
+example : (Raw.app nat (.input .int 0)).run 20 = .fail := by decide
+
+example : (Raw.app .unitMap (.pair (.input .int 0) (.lit 1))).run 20 = .fail := by decide
 
 example : (Raw.app (pairOf .int small) (.pair (.lit 7) (.lit 3))).run 20
     = .pair (.lit 7) (.lit 3) := by decide

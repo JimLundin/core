@@ -281,7 +281,7 @@ theorem E4_request (u k : Raw) (hu : u.isValue = true) (hk : k.isValue = true)
   refine (H2 out u k rfl hu hk).trans ?_
   refine .step (.apply rfl (by simp [Raw.isValue, hu]) rfl) ?_
   refine .step (.apply rfl (by simp [Raw.isValue, hu]) ?_) (.refl _)
-  simp [Raw.apply, Raw.waits, hw]
+  simp [Raw.apply, Raw.waits, Raw.arithWaits, hw]
 
 inductive IsRun : Raw → Prop where
   | finished {v : Raw} : v.isValue = true → IsRun (.app .first v)

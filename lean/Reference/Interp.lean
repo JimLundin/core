@@ -20,6 +20,16 @@ def Raw.waits : Raw → Bool
   | .app .second v => v.waits
   | _ => false
 
+def Raw.intLike : Raw → Bool
+  | .lit _ => true
+  | .input .int _ => true
+  | _ => false
+
+def Raw.arithWaits : Raw → Raw → Bool
+  | .add, .pair u v => u.intLike && v.intLike
+  | .less, .pair u v => u.intLike && v.intLike
+  | _, _ => false
+
 def Raw.shapeKnown : Raw → Bool
   | .name _ => false
   | _ => true
@@ -32,12 +42,13 @@ def Raw.apply : Raw → Raw → Option Raw
   | .add, .pair (.lit a) (.lit b) => some (.lit (a + b))
   | .less, .pair (.lit a) (.lit b) => some (if a < b then .lit a else .fail)
   | .int, .lit n => some (.lit n)
+  | .int, .input .int i => some (.input .int i)
   | .unitMap, .unit => some .unit
   | .first, _ => none
   | .second, _ => none
   | .name _, _ => none
   | .define _ _, _ => none
-  | _, v => if v.waits then none else some .fail
+  | f, v => if v.waits then none else if Raw.arithWaits f v then none else some .fail
 
 def Raw.step : Raw → Option Raw
   | .app .fail _ => some .fail
@@ -88,6 +99,6 @@ def Raw.runFinished : Nat → Raw → Option Raw
       | some t' => Raw.runFinished n t'
       | none => some t
 
-def Raw.supply (t : Raw) (input : Raw) : Raw := t.subst 0 input
+def Raw.supply (t : Raw) (input : Raw) : Raw := t.fill 0 input
 
 end Core

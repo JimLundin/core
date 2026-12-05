@@ -6,80 +6,116 @@ namespace Core
 def Raw.Closed (s : Raw) : Prop :=
   (∀ c, s.lift c = s) ∧ (∀ j x, s.subst j x = s)
 
-theorem lift_subst_closed (s : Raw) (hs : s.Closed) (t : Raw) :
-    ∀ (c j : Nat), c ≤ j → (t.lift c).subst (j + 1) s = (t.subst j s).lift c := by
+theorem fill_lift (n : Int) (i : Nat) (t : Raw) :
+    ∀ c, (t.lift c).fill i (.lit n) = (t.fill i (.lit n)).lift c := by
   induction t with
-  | name n =>
-      intro c j h
-      simp only [Raw.lift, Raw.subst]
-      repeat' split
-      all_goals first
-        | omega
-        | (simp only [Raw.lift, Raw.subst, hs.1]; repeat' split) <;> first | omega | rfl | (congr 1; omega)
-  | fn b ih => intro c j h; simp [Raw.lift, Raw.subst, hs.1, ih (c + 1) (j + 1) (by omega)]
-  | fnPair b ih => intro c j h; simp [Raw.lift, Raw.subst, hs.1, ih (c + 2) (j + 2) (by omega)]
-  | block f g ihf ihg => intro c j h; simp [Raw.lift, Raw.subst, ihf c j h, ihg c j h]
-  | app f v ihf ihv => intro c j h; simp [Raw.lift, Raw.subst, ihf c j h, ihv c j h]
-  | pair u v ihu ihv => intro c j h; simp [Raw.lift, Raw.subst, ihu c j h, ihv c j h]
-  | define v b ihv ihb =>
-      intro c j h
-      simp [Raw.lift, Raw.subst, hs.1, ihv (c + 1) (j + 1) (by omega), ihb (c + 1) (j + 1) (by omega)]
-  | orElse a b iha ihb => intro c j h; simp [Raw.lift, Raw.subst, iha c j h, ihb c j h]
-  | _ => intro c j h; simp [Raw.lift, Raw.subst]
+  | input a j => intro c; simp only [Raw.lift, Raw.fill]; split <;> rfl
+  | fn b ih => intro c; simp [Raw.lift, Raw.fill, ih]
+  | fnPair b ih => intro c; simp [Raw.lift, Raw.fill, ih]
+  | block f g ihf ihg => intro c; simp [Raw.lift, Raw.fill, ihf, ihg]
+  | app f v ihf ihv => intro c; simp [Raw.lift, Raw.fill, ihf, ihv]
+  | pair u v ihu ihv => intro c; simp [Raw.lift, Raw.fill, ihu, ihv]
+  | define v b ihv ihb => intro c; simp [Raw.lift, Raw.fill, ihv, ihb]
+  | orElse a b iha ihb => intro c; simp [Raw.lift, Raw.fill, iha, ihb]
+  | name m => intro c; by_cases h : m < c <;> simp [Raw.lift, Raw.fill, h]
+  | _ => intro c; rfl
 
-theorem subst_subst_closed (s : Raw) (hs : s.Closed) (t : Raw) :
-    ∀ (k j : Nat) (v : Raw), k ≤ j →
-      (t.subst k v).subst j s = (t.subst (j + 1) s).subst k (v.subst j s) := by
+theorem fill_subst (n : Int) (i : Nat) (t : Raw) :
+    ∀ j u, (t.subst j u).fill i (.lit n) = (t.fill i (.lit n)).subst j (u.fill i (.lit n)) := by
   induction t with
-  | name n =>
-      intro k j v h
-      simp only [Raw.subst]
-      repeat' split
-      all_goals first
-        | omega
-        | rfl
-        | (simp only [Raw.subst, hs.2]; repeat' split) <;> first | omega | rfl
-  | fn b ih =>
-      intro k j v h
-      simp [Raw.subst, hs.1, ih (k + 1) (j + 1) (v.lift 0) (by omega),
-        lift_subst_closed s hs v 0 j (by omega)]
-  | fnPair b ih =>
-      intro k j v h
-      simp [Raw.subst, hs.1, ih (k + 2) (j + 2) ((v.lift 0).lift 0) (by omega),
-        lift_subst_closed s hs v 0 j (by omega),
-        lift_subst_closed s hs (v.lift 0) 0 (j + 1) (by omega)]
-  | block f g ihf ihg => intro k j v h; simp [Raw.subst, ihf k j v h, ihg k j v h]
-  | app f u ihf ihu => intro k j v h; simp [Raw.subst, ihf k j v h, ihu k j v h]
-  | pair u w ihu ihw => intro k j v h; simp [Raw.subst, ihu k j v h, ihw k j v h]
-  | define u b ihu ihb =>
-      intro k j v h
-      simp [Raw.subst, hs.1, ihu (k + 1) (j + 1) (v.lift 0) (by omega),
-        ihb (k + 1) (j + 1) (v.lift 0) (by omega), lift_subst_closed s hs v 0 j (by omega)]
-  | orElse a b iha ihb => intro k j v h; simp [Raw.subst, iha k j v h, ihb k j v h]
-  | _ => intro k j v h; simp [Raw.subst]
+  | input a k => intro j u; simp only [Raw.subst, Raw.fill]; split <;> rfl
+  | fn b ih => intro j u; simp [Raw.subst, Raw.fill, ih, fill_lift]
+  | fnPair b ih => intro j u; simp [Raw.subst, Raw.fill, ih, fill_lift]
+  | block f g ihf ihg => intro j u; simp [Raw.subst, Raw.fill, ihf, ihg]
+  | app f v ihf ihv => intro j u; simp [Raw.subst, Raw.fill, ihf, ihv]
+  | pair p q ihp ihq => intro j u; simp [Raw.subst, Raw.fill, ihp, ihq]
+  | define v b ihv ihb => intro j u; simp [Raw.subst, Raw.fill, ihv, ihb, fill_lift]
+  | orElse a b iha ihb => intro j u; simp [Raw.subst, Raw.fill, iha, ihb]
+  | name m =>
+      intro j u
+      by_cases h1 : m = j <;> by_cases h2 : m > j <;> simp [Raw.subst, Raw.fill, h1, h2]
+  | _ => intro j u; rfl
 
-theorem supply_S (s : Raw) (hs : s.Closed) (b v : Raw) (j : Nat) :
-    (b.subst 0 v).subst j s = (b.subst (j + 1) s).subst 0 (v.subst j s) :=
-  subst_subst_closed s hs b 0 j v (by omega)
+theorem isValue_fill (n : Int) (i : Nat) (t : Raw) : (t.fill i (.lit n)).isValue = t.isValue := by
+  induction t with
+  | input a j => simp only [Raw.fill]; split <;> rfl
+  | app f v _ ihv =>
+      cases f <;> simp_all [Raw.fill, Raw.isValue]
+      split <;> rfl
+  | pair u v ihu ihv => simp [Raw.fill, Raw.isValue, ihu, ihv]
+  | define v b ihv ihb => simp [Raw.fill, Raw.isValue, ihv, ihb]
+  | _ => rfl
 
-theorem supply_D (s : Raw) (hs : s.Closed) (v b : Raw) (j : Nat) :
-    (b.subst 0 (.define v v)).subst j s
-      = (b.subst (j + 1) s).subst 0 (.define (v.subst (j + 1) s) (v.subst (j + 1) s)) := by
-  rw [subst_subst_closed s hs b 0 j _ (by omega)]
-  simp [Raw.subst, hs.1]
+theorem waits_fill (n : Int) (i : Nat) (t : Raw) : (t.fill i (.lit n)).waits = t.waits := by
+  induction t with
+  | input a j => simp only [Raw.fill]; split <;> rfl
+  | app f v _ ihv =>
+      cases f <;> simp_all [Raw.fill, Raw.waits]
+      split <;> rfl
+  | pair u v ihu ihv => simp [Raw.fill, Raw.waits, ihu, ihv]
+  | _ => rfl
 
-theorem supply_B_first (s f u : Raw) (j : Nat) :
-    (Raw.app f u).subst j s = .app (f.subst j s) (u.subst j s) := rfl
+theorem top_fill (n : Int) (i : Nat) (t : Raw) : (t.fill i (.lit n)).top = t.top := by
+  induction t with
+  | input a j => simp only [Raw.fill]; split <;> rfl
+  | app f v ihf ihv => simp [Raw.fill, Raw.top, ihf, ihv]
+  | pair u v ihu ihv => simp [Raw.fill, Raw.top, ihu, ihv]
+  | _ => rfl
 
-theorem red_subst {t t' : Raw} (h : Red t t') (j : Nat) {s : Raw} (hs : s.isValue = true) :
-    Reds (t.subst j s) (t'.subst j s) :=
-  par_reds (par_subst (red_par h) j s s hs (par_refl s))
+theorem hd_fill (n : Int) (i : Nat) (t : Raw) : (t.fill i (.lit n)).hd = t.hd := by
+  cases t
+  case input a j => simp only [Raw.fill]; split <;> rfl
+  all_goals rfl
 
-theorem reds_subst {t t' : Raw} (h : Reds t t') (j : Nat) {s : Raw} (hs : s.isValue = true) :
-    Reds (t.subst j s) (t'.subst j s) := by
+theorem apply_fill (n : Int) (i : Nat) (f v r : Raw) (h : Raw.apply f v = some r) :
+    Raw.apply (f.fill i (.lit n)) (v.fill i (.lit n)) = some (r.fill i (.lit n)) := by
+  unfold Raw.apply at h
+  split at h <;> (try simp only [Option.some.injEq, reduceCtorEq] at h)
+  all_goals try subst h
+  case h_1 => simp [Raw.apply, Raw.fill, fill_subst]
+  case h_2 => simp [Raw.apply, Raw.fill, fill_subst, fill_lift]
+  case h_6 => simp [Raw.apply, Raw.fill]; split <;> rfl
+  case h_8 => simp only [Raw.fill]; split <;> rfl
+  case h_14 =>
+    obtain ⟨rfl, hw, ha⟩ := catch_result h
+    exact apply_catch (by assumption) (by assumption) (by assumption) (by assumption)
+      (by assumption) (by assumption) (by assumption) (by assumption) (by assumption)
+      (by assumption) (by assumption) hw ha (hd_fill n i f) (top_fill n i v)
+  all_goals simp [Raw.apply, Raw.fill]
+
+theorem par_fill (n : Int) (i : Nat) {t t' : Raw} (h : Par t t') :
+    Par (t.fill i (.lit n)) (t'.fill i (.lit n)) := by
+  induction h with
+  | fn _ ih => exact .fn ih
+  | fnPair _ ih => exact .fnPair ih
+  | block _ _ ihf ihg => exact .block ihf ihg
+  | pair _ _ ihu ihv => exact .pair ihu ihv
+  | app _ _ ihf ihv => exact .app ihf ihv
+  | define _ _ ihv ihb => exact .define ihv ihb
+  | orElse _ _ iha ihb => exact .orElse iha ihb
+  | apply hf hv _ _ ha ihf ihv =>
+      exact .apply (by rw [isValue_fill]; exact hf) (by rw [isValue_fill]; exact hv) ihf ihv
+        (apply_fill n i _ _ _ ha)
+  | failFn => exact .failFn
+  | failArg => exact .failArg
+  | failLeft => exact .failLeft
+  | failRight => exact .failRight
+  | otherwise _ ih => exact .otherwise ih
+  | settled ha _ ih => exact .settled (by rw [isValue_fill]; exact ha) ih
+  | unfold hv _ _ ihv ihb =>
+      rw [fill_subst]
+      exact .unfold (by rw [isValue_fill]; exact hv) ihv ihb
+  | _ => exact par_refl _
+
+theorem red_fill (n : Int) (i : Nat) {t t' : Raw} (h : Red t t') :
+    Reds (t.fill i (.lit n)) (t'.fill i (.lit n)) :=
+  par_reds (par_fill n i (red_par h))
+
+theorem reds_fill (n : Int) (i : Nat) {t t' : Raw} (h : Reds t t') :
+    Reds (t.fill i (.lit n)) (t'.fill i (.lit n)) := by
   induction h with
   | refl => exact .refl _
-  | step r _ ih => exact (red_subst r j hs).trans ih
+  | step r _ ih => exact (red_fill n i r).trans ih
 
 theorem run_reds (n : Nat) : ∀ t, Reds t (t.run n) := by
   induction n with
@@ -91,10 +127,10 @@ theorem run_reds (n : Nat) : ∀ t, Reds t (t.run n) := by
       | none => exact .refl _
       | some t' => exact .step (step_sound t t' hs) (ih t')
 
-theorem staging (t s : Raw) (hs : s.isValue = true) (n m k : Nat) :
-    ∃ c, Reds (((t.run n).supply s).run m) c ∧ Reds ((t.supply s).run k) c := by
-  have h1 : Reds (t.supply s) (((t.run n).supply s).run m) :=
-    (reds_subst (run_reds n t) 0 hs).trans (run_reds m _)
+theorem staging (t : Raw) (v : Int) (n m k : Nat) :
+    ∃ c, Reds (((t.run n).supply (.lit v)).run m) c ∧ Reds ((t.supply (.lit v)).run k) c := by
+  have h1 : Reds (t.supply (.lit v)) (((t.run n).supply (.lit v)).run m) :=
+    (reds_fill v 0 (run_reds n t)).trans (run_reds m _)
   exact confluence h1 (run_reds k _)
 
 def Raw.Normal (t : Raw) : Prop := ∀ t', Red t t' → False
@@ -104,10 +140,10 @@ theorem reds_normal {a b : Raw} (h : Reds a b) (ha : a.Normal) : b = a := by
   | refl => rfl
   | step r _ => exact absurd r (ha _)
 
-theorem staging_normal (t s : Raw) (hs : s.isValue = true) (n m k : Nat)
-    (h1 : (((t.run n).supply s).run m).Normal) (h2 : ((t.supply s).run k).Normal) :
-    ((t.run n).supply s).run m = (t.supply s).run k := by
-  obtain ⟨c, hc1, hc2⟩ := staging t s hs n m k
+theorem staging_normal (t : Raw) (v : Int) (n m k : Nat)
+    (h1 : (((t.run n).supply (.lit v)).run m).Normal) (h2 : ((t.supply (.lit v)).run k).Normal) :
+    ((t.run n).supply (.lit v)).run m = (t.supply (.lit v)).run k := by
+  obtain ⟨c, hc1, hc2⟩ := staging t v n m k
   rw [← reds_normal hc1 h1, ← reds_normal hc2 h2]
 
 def Raw.isData : Raw → Bool
@@ -138,9 +174,10 @@ theorem data_normal (t : Raw) (h : t.isData = true) : t.Normal := by
         | inAppArg r => exact ihv h _ r
   | _ => intro t' r; first | cases r; done | simp [Raw.isData] at h
 
-theorem staging_data (t s : Raw) (hs : s.isValue = true) (n m k : Nat)
-    (h1 : (((t.run n).supply s).run m).isData = true) (h2 : ((t.supply s).run k).isData = true) :
-    ((t.run n).supply s).run m = (t.supply s).run k :=
-  staging_normal t s hs n m k (data_normal _ h1) (data_normal _ h2)
+theorem staging_data (t : Raw) (v : Int) (n m k : Nat)
+    (h1 : (((t.run n).supply (.lit v)).run m).isData = true)
+    (h2 : ((t.supply (.lit v)).run k).isData = true) :
+    ((t.run n).supply (.lit v)).run m = (t.supply (.lit v)).run k :=
+  staging_normal t v n m k (data_normal _ h1) (data_normal _ h2)
 
 end Core
