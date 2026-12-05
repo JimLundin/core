@@ -107,12 +107,19 @@ A run is a sum: `First <| v` when it has finished, or `Second <| (o, k)` when it
 
 ## Recursion, in `Reference/Recursion.lean`
 
-`Raw.wellFounded` checks every `define` in a term whose value uses its own name. `Raw.onSmallerParts` accepts the value when each use of the name is applied to a smaller part of the argument, at one place of it that is the same in every use: the whole argument, or the first or second place of a pair. A smaller part is a name bound by an arm of a block applied to the argument, to a place of it, or to a smaller part. A use inside a function `k` of a request `Second <| (o, k)` is also accepted, since a request stands between: this is R2 written out, and it is what `sequence`, `handle` and `handleFirst` use. Any other use, including the name passed on without being applied, is refused. The check is a syntactic test, not a proof that a run finishes; `Tests.lean` checks it on examples.
+`Raw.wellFounded` checks every `define` in a term whose value uses its own name, and `Raw.onSmallerParts` decides each one. A place of the argument is a path into it through pairs. Walking the value, each name gets a `Slot`:
+
+- `arg p`: the argument at place `p`. A parameter starts as one, and a pair taken apart gives `p` with `first` or `second` added.
+- `part p`: smaller than the argument at `p`. A name bound by an arm of a block applied to an `arg` or a `part` gets one.
+- `bounded p lo hi`: the argument at `p`, as given back by a comparison that put a bound under or over it. The bound is fixed, using no name of the definition, or another place.
+
+Each use of the name is a `Call`. It lists the `Measure`s it makes smaller and can say which places it passes on unchanged. `parts p` holds when the place `p` of the use is a `part` of `p`, or a place below `p`. `down p` holds when the place `p` of the use is `IntSub <| (x, c)` with `c` a positive literal (or `IntAdd` by a negative one) and `x` bounded under at `p`; `up p` is the same over a bound. A bound at another place counts only when the use passes that place on unchanged. `ordered` looks for an order of measures in which every use makes one smaller and passes on the places of the ones before it; uses removed by an earlier measure are not looked at again. A use inside a function `k` of a request `Second <| (o, k)` is not a use for this: a request stands between, which is R2 written out, and it is what `sequence`, `handle` and `handleFirst` use. Any other use, including the name passed on without being applied, is refused.
+
+The check is a syntactic test, not a proof that a run finishes. `Tests.lean` checks it on examples, including a countdown guarded by a test, a count down to another place of the argument, and Ackermann's function over `Nat`.
 
 ## Not yet in the interpreter
 
 - R2 beyond a request written out: a self-use reached through `Sequence` and `Perform`, as in `Chat`, is refused.
-- A count down over an `Int` with a test that it is positive, which the spec allows, is refused: the check sees only parts that B takes apart.
 
 ## How the model connects
 

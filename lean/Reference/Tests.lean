@@ -13,6 +13,8 @@ def two : Raw := succ (succ zero)
 
 def three : Raw := succ two
 
+def one : Raw := succ zero
+
 def natBody : Raw :=
   .block (.fn (.app .first (.app .unitMap (.name 0))))
     (.fn (.app .second (.app (.name 1) (.name 0))))
@@ -175,6 +177,88 @@ example : (Raw.fn (.pair (.name 0) (.name 1))).onSmallerParts = false := by deci
 
 example : (Raw.fnPair (.app (.name 2) (.pair (.name 0) (.name 1)))).onSmallerParts = false := by
   decide
+
+def triangleBody : Raw :=
+  .fn (.orElse
+    (.app (.fnPair (.app (.op .intAdd) (.pair (.name 1)
+      (.app (.name 3) (.app (.op .intSub) (.pair (.name 1) (.lit 1)))))))
+      (.app (.op .greater) (.pair (.name 0) (.lit 0))))
+    (.lit 0))
+
+example : triangleBody.onSmallerParts = true := by decide
+
+example : (Raw.app (.define triangleBody triangleBody) (.lit 4)).run 400 = .lit 10 := by decide
+
+def untestedBody : Raw :=
+  .fn (.orElse
+    (.app (.fnPair (.app (.op .intAdd) (.pair (.name 1)
+      (.app (.name 3) (.app (.op .intSub) (.pair (.name 2) (.lit 1)))))))
+      (.app (.op .greater) (.pair (.name 0) (.lit 0))))
+    (.lit 0))
+
+example : untestedBody.onSmallerParts = false := by decide
+
+def leftDownBody : Raw :=
+  .fn (.app (.name 1) (.app (.op .intSub)
+    (.pair (.app (.fnPair (.name 1)) (.app (.op .greater) (.pair (.name 0) (.lit 0)))) (.lit 1))))
+
+example : leftDownBody.onSmallerParts = true := by decide
+
+example : (Raw.app (.define leftDownBody leftDownBody) (.lit 3)).run 400 = .fail := by decide
+
+def leftUpBody : Raw :=
+  .fn (.app (.name 1) (.app (.op .intAdd)
+    (.pair (.app (.fnPair (.name 1)) (.app (.op .greater) (.pair (.name 0) (.lit 0)))) (.lit 1))))
+
+example : leftUpBody.onSmallerParts = false := by decide
+
+def upToBody : Raw :=
+  .fn (.app (.name 1) (.app (.op .intAdd)
+    (.pair (.app (.fnPair (.name 1)) (.app (.op .less) (.pair (.name 0) (.lit 10)))) (.lit 1))))
+
+example : upToBody.onSmallerParts = true := by decide
+
+def rangeBody (keep : Bool) : Raw :=
+  .fnPair (.orElse
+    (.app (.fnPair (.app (.name 4) (.pair (.app (.op .intSub) (.pair (.name 1) (.lit 1)))
+      (if keep then .name 0 else .app (.op .intSub) (.pair (.name 0) (.lit 1))))))
+      (.app (.op .greater) (.pair (.name 1) (.name 0))))
+    (.lit 0))
+
+example : (rangeBody true).onSmallerParts = true := by decide
+
+example : (rangeBody false).onSmallerParts = false := by decide
+
+example : (Raw.app (.define (rangeBody true) (rangeBody true)) (.pair (.lit 5) (.lit 2))).run 400 =
+    .lit 0 := by decide
+
+def ackBody (inner : Raw) : Raw :=
+  .fnPair (.app
+    (.block (.fn (succ (.name 1)))
+      (.fn (.app
+        (.block (.fn (.app (.name 4) (.pair (.name 1) (succ zero))))
+          (.fn (.app (.name 4) (.pair (.name 1) inner))))
+        (.name 1))))
+    (.name 1))
+
+example : (ackBody (.app (.name 4) (.pair (.name 3) (.name 0)))).onSmallerParts = true := by
+  decide
+
+example : (ackBody (.app (.name 4) (.pair (succ (.name 3)) (.name 0)))).onSmallerParts = false := by
+  decide
+
+example : (Raw.app (.define (ackBody (.app (.name 4) (.pair (.name 3) (.name 0))))
+    (ackBody (.app (.name 4) (.pair (.name 3) (.name 0))))) (.pair two one)).run 2000 =
+    succ (succ (succ (succ (succ zero)))) := by decide
+
+def deepBody : Raw :=
+  .fnPair (.app
+    (.fnPair (.app
+      (.block (.fn (.name 3)) (.fn (.app (.name 5) (.pair (.pair (.name 2) (.name 0)) (.name 3)))))
+      (.name 0)))
+    (.name 1))
+
+example : deepBody.onSmallerParts = true := by decide
 
 end Tests
 

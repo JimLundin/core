@@ -146,12 +146,20 @@ R2  a request stands between       Chat = () |Read, Print> { line = Read[] |> Pr
 
 Anything else is a compile-time error: `Forever = (n: Int) |> Forever[n + 1]` neither finishes nor asks. Under R2 a run may go on without end, as a stream does, but each turn of it ends by handing a request out, and whoever answers decides whether there is another. Counting an `Int` down to 0 is not R1, since nothing says it started above 0; it is written over a `Nat`, or with a test that it is positive.
 
-In the core, a smaller part is one that B takes from the argument: a name bound by an arm of a block applied to the argument, or to a part of it. Where the argument is a pair, one of its places gets smaller in every use. `refused` means the term is a compile-time error and does not run.
+In the core, an argument gets smaller in two ways:
+
+- A part that B takes from it is smaller: a name bound by an arm of a block applied to the argument, or to a part of it.
+- An `Int` gets smaller when a test bounds it on one side and the use steps it by a nonzero integer towards that bound. A comparison gives back the pair it compared, so the value it gives back is known to be within the bound. `Greater <| (n, 0)` gives back `n` known to be above 0, and `IntSub <| (m, 1)` of that `m` is smaller. The bound is a fixed value, or another place of the argument that the use passes on unchanged. The use steps the value the test gave back, not the name tested: a function body is run inside before its argument is known, so a use of `n` itself would unfold again before the test is decided.
+
+Where the argument is a product, its places may get smaller in turn. There must be an order of measures in which each use makes one smaller and passes on unchanged the places of those that come before it. `refused` means the term is a compile-time error and does not run.
 
 ```core-runs
-Forever = (n |> Forever <| (IntAdd <| (n, 1))) |> Forever <| 0     ⇒  refused
-Down = (n |> Down <| (IntSub <| (n, 1))) |> Down <| 3              ⇒  refused
-Count = { z |> 0, n |> IntAdd <| (1, Count <| n) } |> Count <| Three  ⇒  3
+Forever = (n |> Forever <| (IntAdd <| (n, 1))) |> Forever <| 0                          ⇒  refused
+Down = (n |> Down <| (IntSub <| (n, 1))) |> Down <| 3                                   ⇒  refused
+Down = (n |> ((m, z) |> Down <| (IntSub <| (m, 1))) <| (Greater <| (n, 0))) |> Down <| 3  ⇒  fails
+Down = (n |> (t |> Down <| (IntSub <| (n, 1))) <| (Greater <| (n, 0))) |> Down <| 3      ⇒  refused
+Count = { z |> 0, n |> IntAdd <| (1, Count <| n) } |> Count <| Three                    ⇒  3
+Ack = ((m, n) |> { z |> Succ <| n, k |> { z |> Ack <| (k, Succ <| Zero), j |> Ack <| (k, Ack <| (m, j)) } <| n } <| m) |> Ack <| (Two, Two)  ⇒  NatAdd <| (Three, Succ <| Three)
 ```
 
 **One universe**
