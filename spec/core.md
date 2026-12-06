@@ -28,7 +28,7 @@ There is one way a program runs, and compiling is the first part of it.
 - **One way to run.** A term is run until nothing more can run. There is no checker beside it. Input is a request to the host (section 11), so compiling is running before the host has answered anything; what cannot be decided is left in the residual program, inside the rest of the request it waits on.
 - **Any number of times.** A residual program can be run again when an answer arrives, and again after that. Answering a request is applying its `k` to the reply, an ordinary application, so running, answering and running again gives what answering first and running once gives. With every answer present at compile time, the whole program runs away to its result.
 - **A check is an application.** A type is a map that gives back what it accepts. Running a check at compile time has three outcomes: it gives the value back and disappears; it fails, which is a compile-time error; or it depends on an answer not yet there, and then it stays and the arrow around it names `Fail`.
-- **Shapes are always decided.** Whether a value is an `Int`, a pair or a given case is known at compile time, because every value comes from a literal, a case, a prelude operation that says what it gives, or the host's reply to an input request, which has the type the request names. That type is atomic, an `Int`; a pair or a case that comes in is asked for as a pair or a case of inputs, so which case it is is known. A value whose case is known only when the program runs arrives through a request: one a handler of the program answers, or one of the host's that gives more than an `Int`, as `Read` gives a text. Only a further condition on a value of known shape, such as small or trimmed, can be left for later. A request for an input is answered only with a value of its type.
+- **What waits on an answer stays.** The reply to a request is not known until the request is answered. A check on it stays in the rest of the request, and is decided when the answer is applied.
 
 **Types as maps.** A type is a core term. Each gives back what it accepts and fails otherwise. `Int`, `Unit`, `Less` and `IntAdd` are maps of the prelude, which the end of this section lists; `First` and `Second` build the two cases of a sum. A comparison such as `Less` does not fail: it says whether it holds with a case, `First` or `Second`, around the pair it compared. `Holds` is the check made of it: it gives back the pair when the comparison holds, and has no arm for when it does not.
 
@@ -52,13 +52,14 @@ Nat   = { z |> First <| (Unit <| z), n |> Second <| (Nat <| n) }
 NatAdd = (a, b) |> { z |> b, n |> Succ <| (NatAdd <| (n, b)) } <| a
 ```
 
-`t ⇒ r` says that `t` runs to what `r` runs to. `fails` means it fails. `WithInput <| f` asks the host for an `Int` and finishes with `f` of it; it is defined with the effects below. `then input = v` answers the request of the residual on the line above with the number `v` and runs the rest.
+`t ⇒ r` says that `t` runs to what `r` runs to. `fails` means it fails. `WithInput <| f` asks the host for an `Int` and finishes with `f` of it; it is defined with the host (section 11). `then input = v` answers the request of the residual on the line above with the number `v` and runs the rest.
 
 ```core-runs
 Nat <| Two                   ⇒  Two
 Nat <| (Succ <| 7)           ⇒  fails
 NatAdd <| (Two, Two)         ⇒  Succ <| (Succ <| Two)
-WithInput <| Nat             ⇒  Second <| (Input <| Int, x |> {} <| ())
+WithInput <| Nat             ⇒  Second <| (Input <| Int, x |> Finish <| (Nat <| x))
+  then input = 7             ⇒  fails
 ```
 
 A product of maps works part by part; a sum of maps is a block; an arrow wraps a function so that what goes in and what comes out are both checked; a type computed from a value is a function that gives a map.
@@ -67,11 +68,11 @@ A product of maps works part by part; a sum of maps is a block; an arrow wraps a
 Small <| 3                                                ⇒  3
 Small <| 30                                               ⇒  fails
 Small <| ()                                               ⇒  fails
-WithInput <| Small                                        ⇒  Second <| (Input <| Int, x |> Finish <| (((a, b) |> a) <| (Holds <| (Less <| (x, 10)))))
+WithInput <| Small                                        ⇒  Second <| (Input <| Int, x |> Finish <| (((a, b) |> a) <| (Holds <| (Less <| (Int <| x, 10)))))
   then input = 3                                          ⇒  Finish <| 3
   then input = 30                                         ⇒  fails
 PairOf <| (Int, Small) <| (7, 3)                          ⇒  (7, 3)
-WithInput <| (x |> PairOf <| (Int, Small) <| (x, 3))      ⇒  Second <| (Input <| Int, x |> First <| (x, 3))
+WithInput <| (x |> PairOf <| (Int, Small) <| (x, 3))      ⇒  Second <| (Input <| Int, x |> Finish <| (Int <| x, 3))
 PairOf <| (Int, Small) <| (7, 30)                         ⇒  fails
 EitherOf <| (Int, Unit) <| (Second <| ())                 ⇒  Second <| ()
 Tuple <| Three <| (1, (2, (3, ())))                       ⇒  (1, (2, (3, ())))
@@ -80,12 +81,12 @@ ArrowOf <| (Int, Small) <| (x |> IntAdd <| (x, 1)) <| 2   ⇒  3
 ArrowOf <| (Int, Small) <| (x |> IntAdd <| (x, 1)) <| 20  ⇒  fails
 ```
 
-The type of the reply decides a check on its shape at once: in the rest of the request, `Int <| x` is `x`, and a sum's block applied to `x` fails. A failure decided there is a compile-time error, since every answer meets it. A check that needs the number itself, as `Less` does, waits for the answer.
+A check on a reply waits for the answer: it stays in the rest of the request.
 
 A function whose argument waits for an answer is still run inside: what its body can decide without the argument is decided.
 
 ```core-runs
-WithInput <| (n |> (x |> IntAdd <| (1, 2)) <| (Small <| n))   ⇒  Second <| (Input <| Int, n |> Finish <| ((x |> 3) <| (((a, b) |> a) <| (Holds <| (Less <| (n, 10))))))
+WithInput <| (n |> (x |> IntAdd <| (1, 2)) <| (Small <| n))   ⇒  Second <| (Input <| Int, n |> Finish <| ((x |> 3) <| (((a, b) |> a) <| (Holds <| (Less <| (Int <| n, 10))))))
   then input = 5                                              ⇒  Finish <| 3
   then input = 30                                             ⇒  fails
 ```
@@ -272,10 +273,9 @@ Perform     = o |> Second <| (o, Finish)
 Sequence    = (c, rest) |> { v |> rest <| v, (o, k) |> Second <| (o, w |> Sequence <| (k <| w, rest)) } <| c
 Handle      = (h, c) |> { v |> h <| (First <| v), (o, k) |> h <| (Second <| (o, w |> Handle <| (h, k <| w))) } <| c
 HandleFirst = (h, c) |> { v |> h <| (First <| v), (o, k) |> { e |> h <| (Second <| (e, w |> HandleFirst <| (h, k <| w))), f |> Second <| (f, w |> HandleFirst <| (h, k <| w)) } <| o } <| c
-WithInput   = f |> Sequence <| (Perform <| (Input <| Int), x |> Finish <| (f <| x))
 ```
 
-`Finish` gives a finished run and `Perform` is E1. `WithInput` performs the host's `Input` (section 11) and finishes with `f` of the reply. `Sequence` is E2: a finished run goes on with `rest`, and a request takes `rest` into its `k`. `Handle` is H1 and H2 for a handler that answers every operation. `HandleFirst` is H1 to H3 for a row `E, F`: it answers the operations of `First`, which are E's, and passes those of `Second` on without their tag, so the row that is left is F. A handler is given the run itself, so it is a block: an arm for the finished value, then one for a request. Where a row is left, what a handler gives is a run of that row, as `k` is.
+`Finish` gives a finished run and `Perform` is E1. `Sequence` is E2: a finished run goes on with `rest`, and a request takes `rest` into its `k`. `Handle` is H1 and H2 for a handler that answers every operation. `HandleFirst` is H1 to H3 for a row `E, F`: it answers the operations of `First`, which are E's, and passes those of `Second` on without their tag, so the row that is left is F. A handler is given the run itself, so it is a block: an arm for the finished value, then one for a request. Where a row is left, what a handler gives is a run of that row, as `k` is.
 
 ```core-defs
 AddTen     = { v |> v, (o, k) |> k <| (IntAdd <| (o, 10)) }
@@ -370,7 +370,7 @@ A generic is a stage of its own, a function of a type that gives a function of v
 
 ### The prelude
 
-The prelude is what every program starts with: integers, maps the interpreter gives, and definitions written in the core.
+The prelude is what every program starts with: integers, the maps the interpreter gives, and a library written in the core. The library is not part of this specification; the sugar of section 2 names some of its functions.
 
 **Integers.** An integer is written `42` or `-3`. Integers have no bound: no sum or product overflows, so `IntAdd` and `IntMul` are associative and commutative, and running early may group and order them as it likes without changing a result. The integer is the only data the interpreter gives; everything else is built from it with products and sums.
 
@@ -394,7 +394,7 @@ Equal       (Int, Int)    First <| the pair when the two are the same, else Seco
 Differ      (Int, Int)    First <| the pair when the two are not the same, else Second <| the pair
 ```
 
-The comparisons, `Less` to `Differ`, never fail on two `Int`s: each gives back the pair it was given, as `First` when it holds and as `Second` when it does not, so a block can choose on it. A check is made of one with `Holds`, and a check on one number against a bound takes the number out of the pair, as `Small` does. The reply to an input request is an `Int`, so a map that needs the number waits for the answer.
+The comparisons, `Less` to `Differ`, never fail on two `Int`s: each gives back the pair it was given, as `First` when it holds and as `Second` when it does not, so a block can choose on it. A check is made of one with `Holds`, and a check on one number against a bound takes the number out of the pair, as `Small` does. A map whose argument waits for an answer waits with it.
 
 ```core-runs
 IntSub <| (7, 10)                 ⇒  -3
@@ -422,50 +422,20 @@ WithInput <| (n |> Equal <| (n, 4))   ⇒  Second <| (Input <| Int, n |> Finish 
   then input = 5                      ⇒  Finish <| (Second <| (5, 4))
 ```
 
-**Defined in the core.** A list is `First <| ()` when it is empty and `Second <| (head, tail)` otherwise. `Left` takes the left of a pair. `Coin` is the sum of two `()`s. `Append` puts one list after another.
+**Lists and texts.** A list is `First <| ()` when it is empty and `Second <| (head, tail)` otherwise. A character is a Unicode code point, an `Int` from 0 to 1114111, and a text is a list of characters. A byte is an `Int` from 0 to 255.
 
-A character is a Unicode code point, an `Int` from 0 to 1114111, and a text is a list of characters. `"ab"` is sugar for that list (section 2), so the examples below write texts in quotes. `TextJoin` joins a list of texts, `TextLength` counts the characters, `TextFirst` gives the first character as a text and fails on `""`, and `TextEqual` compares two texts as the comparisons compare numbers: the pair, as `First` when they are the same and as `Second` when they are not. `TextSame` is the `Coin` it decides from. `IntText` writes a number in decimal, with `-` before a negative one; `IntDigits` writes one that is not negative.
+```core-runs
+"ab"   ⇒  Second <| (97, Second <| (98, First <| ()))
+```
 
-`Test` is a comparison as a test: it finishes with the pair when the comparison holds, and performs `Fail` when it does not, so that "otherwise" can answer it.
-
-`Not` is a handler: it answers the `Fail` of its test, and fails in turn when the test holds.
+**Tests.** `Test` is a comparison as a test: it finishes with the pair when the comparison holds, and performs `Fail` when it does not, so that "otherwise" can answer it. `Not` is a handler: it answers the `Fail` of its test, and fails in turn when the test holds.
 
 ```core-defs
-Left       = (a, b) |> a
-Coin       = { a |> First <| (Unit <| a), b |> Second <| (Unit <| b) }
-Append     = (xs, ys) |> { n |> ys, (h, t) |> Second <| (h, Append <| (t, ys)) } <| xs
-Char       = c |> Left <| (Holds <| (AtMost <| (Left <| (Holds <| (AtLeast <| (Int <| c, 0))), 1114111)))
-Text       = { n |> First <| (Unit <| n), (c, t) |> Second <| (Char <| c, Text <| t) }
-TextJoin   = { n |> First <| (), (t, rest) |> Append <| (t, TextJoin <| rest) }
-TextLength = { n |> 0, (c, t) |> IntAdd <| (1, TextLength <| t) }
-TextFirst  = { n |> {} <| (), (c, t) |> Second <| (c, First <| ()) }
-TextSame   = (s, t) |> { n |> { m |> First <| (), e |> Second <| () } <| t, (c, r) |> { m |> Second <| (), (d, q) |> { y |> TextSame <| (r, q), z |> Second <| () } <| (Equal <| (c, d)) } <| t } <| s
-TextEqual  = (s, t) |> { y |> First <| (s, t), n |> Second <| (s, t) } <| (TextSame <| (s, t))
-Test       = { v |> Finish <| v, w |> Perform <| () }
-Not        = { v |> Perform <| (), (o, k) |> Finish <| () }
-IntDigits  = n |> { (x, y) |> Second <| (IntAdd <| (48, x), First <| ()), (x, y) |> Append <| (IntDigits <| (IntDiv <| (x, 10)), Second <| (IntAdd <| (48, IntMod <| (x, 10)), First <| ())) } <| (Less <| (n, 10))
-IntText    = n |> { (x, y) |> Second <| (45, IntDigits <| (IntSub <| (0, x))), (x, y) |> IntDigits <| x } <| (Less <| (Int <| n, 0))
+Test = { v |> Finish <| v, w |> Perform <| () }
+Not  = { v |> Perform <| (), (o, k) |> Finish <| () }
 ```
 
 ```core-runs
-Coin <| (Second <| ())                                                ⇒  Second <| ()
-Coin <| (Second <| 1)                                                 ⇒  fails
-Append <| (Second <| (1, First <| ()), Second <| (2, First <| ()))   ⇒  Second <| (1, Second <| (2, First <| ()))
-"ab"                                                                  ⇒  Second <| (97, Second <| (98, First <| ()))
-Text <| "abc"                                                         ⇒  "abc"
-Text <| 3                                                             ⇒  fails
-Text <| (Second <| (-1, First <| ()))                                 ⇒  fails
-WithInput <| Text                                                     ⇒  Second <| (Input <| Int, x |> {} <| ())
-TextJoin <| (Second <| ("a ", Second <| ("b", First <| ())))         ⇒  "a b"
-TextLength <| "abc"                                                   ⇒  3
-TextFirst <| "abc"                                                    ⇒  "a"
-TextFirst <| ""                                                       ⇒  fails
-TextEqual <| ("ab", "ab")                                             ⇒  First <| ("ab", "ab")
-TextEqual <| ("ab", "abc")                                            ⇒  Second <| ("ab", "abc")
-TextEqual <| ("ab", "ac")                                             ⇒  Second <| ("ab", "ac")
-IntText <| 0                                                          ⇒  "0"
-IntText <| 1907                                                       ⇒  "1907"
-IntText <| -45                                                        ⇒  "-45"
 Handle <| (Otherwise <| 0, Sequence <| (Test <| (Less <| (1, 2)), x |> Finish <| 5))   ⇒  5
 Handle <| (Otherwise <| 0, Sequence <| (Test <| (Less <| (2, 1)), x |> Finish <| 5))   ⇒  0
 Handle <| (Otherwise <| 0, Handle <| (Not, Finish <| 3))              ⇒  0
@@ -755,7 +725,7 @@ A file is a module: a product of definitions, `Name = value`. Its leading names 
 
 ## 11. The host
 
-The host is what runs a program: the implementation, or the interface between the language and it. It is not part of the core. A program is a run (E3), finished or a request, and the host answers the requests that reach it with its own effects. These are given, as the integers are: their operations are values the interpreter knows, and nothing defines them in the core.
+The host is what runs a program: the implementation, or the interface between the language and it. It is not part of the core. A program is a run (E3), finished or a request, and the host answers the requests that reach it with its own effect:
 
 ```
 Host: Effect = {
@@ -766,98 +736,39 @@ Host: Effect = {
 }
 ```
 
-- `Input` asks for a value of type `T`, and the host answers with one. For now `T` is atomic: `Input <| Int` asks for an `Int`.
-- `Print` writes a line, as bytes. A file is bytes too: `Read` gives them, and `Write` replaces them, or makes the file when it is not there.
-
-More effects can be added later.
-
-**Running early.** Input needs nothing of its own in the core. A program that needs input performs `Input`, and running it stops at that request with what could be decided already done inside `k`: that is the residual program. Answering is applying `k` to the reply, and the program runs on. Since the order in which steps are taken does not matter, answering a residual gives what answering the program before running it gives: running early is a statement about handling, and it follows from that order.
-
-**The reply has its type.** The reply to `Input <| Int` is an `Int`, and the host promises it. Inside the `k` of `(Input <| Int, k)` the reply is therefore known to be an `Int`, and a check on its shape is decided from that before the answer comes. In return that `k` takes only an `Int`: whoever answers the request, the host or a handler of the program, answering with anything else fails. So that no one takes `k` out first, `(a, b) |> body` takes a pair apart only when its first item cannot still become an operation of the host whose `k` has not been given its type: not a name, not a definition still to be unfolded, not such an operation, and not a pair whose first item is one of these.
-
-```core-runs
-WithInput <| Int                       ⇒  Second <| (Input <| Int, x |> First <| x)
-  then input = 7                       ⇒  Finish <| 7
-Handle <| (AddTen, WithInput <| Int)   ⇒  fails
-Handle <| (Quiet, WithInput <| Small)  ⇒  fails
-```
-
-**Print, read and write.** Each is written with its argument, as `Print <| line`, `Read <| path` and `Write <| (path, bytes)`, and is performed like any operation. A line is `Bytes` and a path a `Text`. `Print` and `Write` reply with `()`, and `Read` with the bytes of the file. Their replies have their types as an input's does: once the operation's argument is a value and it is paired with its `k`, that `k` first checks the reply with `Unit` or with `Bytes`, so whoever answers with anything else fails there. The check is made once, when the request is formed; a `k` built later around it, as `Sequence` and `Handle` build one, passes the reply on to it. These replies are not atomic, so what depends on one waits for the answer inside `k`. Reading a file that is not there fails, and so does an argument that is not what the operation takes. A handler of the program can answer these operations itself, and then the host never sees them. `PrintText` prints a text in UTF-8.
-
-A byte is an `Int` from 0 to 255, and `Bytes` is a list of them, as `Text` is a list of characters.
-
-**A format is a function.** The host reads and writes bytes and nothing else. What the bytes mean is a pair of maps written in the core: one from `Bytes` to a value and one back. `ReadAs <| (decode, path)` reads a file and finishes with `decode` of its bytes. `WriteAs <| (encode, path)` is a function that writes `encode` of what it is given. A generic is a function like any other, so a program defines a format of its own the same way. UTF-8 is the format of `Text`: `FromUtf8` decodes, and fails on bytes that are not UTF-8, and `ToUtf8` encodes. `ReadText` and `WriteText` read and write a text in it.
+`Bytes` is a list of bytes and `Text` a list of characters. In the core the four operations are the cases of that sum, in its order:
 
 ```core-defs
-Byte      = b |> Left <| (Holds <| (AtMost <| (Left <| (Holds <| (AtLeast <| (Int <| b, 0))), 255)))
-Bytes     = { n |> First <| (Unit <| n), (b, t) |> Second <| (Byte <| b, Bytes <| t) }
-Follow    = c |> IntSub <| (Left <| (Holds <| (Less <| (Left <| (Holds <| (AtLeast <| (Int <| c, 128))), 192))), 128)
-Utf8Lead  = b |> { (x, y) |> First <| (x, (0, 0)), (x, y) |> { (x, y) |> {} <| (), (x, y) |> { (x, y) |> Second <| (1, IntSub <| (x, 192)), (x, y) |> { (x, y) |> Second <| (2, IntSub <| (x, 224)), (x, y) |> { (x, y) |> Second <| (3, IntSub <| (x, 240)), (x, y) |> {} <| () } <| (Less <| (x, 248)) } <| (Less <| (x, 240)) } <| (Less <| (x, 224)) } <| (Less <| (x, 192)) } <| (Less <| (Byte <| b, 128))
-Utf8More  = (need, acc) |> { z |> First <| (Char <| acc, (0, 0)), m |> Second <| (IntSub <| (need, 1), acc) } <| (Equal <| (need, 1))
-Utf8Step  = (s, b) |> ((need, acc) |> { z |> Utf8Lead <| b, m |> Utf8More <| (need, IntAdd <| (IntMul <| (acc, 64), Follow <| b)) } <| (Equal <| (need, 0))) <| s
-Utf8End   = (need, acc) |> { z |> First <| (), m |> {} <| () } <| (Equal <| (need, 0))
-Utf8Go    = (s, bs) |> { n |> Utf8End <| s, (b, t) |> { (c, r) |> Second <| (c, Utf8Go <| (r, t)), r |> Utf8Go <| (r, t) } <| (Utf8Step <| (s, b)) } <| bs
-FromUtf8  = bs |> Utf8Go <| ((0, 0), bs)
-Utf8Low   = (x, rest) |> Second <| (IntAdd <| (128, IntMod <| (x, 64)), rest)
-Utf8Char  = c |> { (x, y) |> Second <| (x, First <| ()), (x, y) |> { (x, y) |> Second <| (IntAdd <| (192, IntDiv <| (x, 64)), Utf8Low <| (x, First <| ())), (x, y) |> { (x, y) |> Second <| (IntAdd <| (224, IntDiv <| (x, 4096)), Utf8Low <| (IntDiv <| (x, 64), Utf8Low <| (x, First <| ()))), (x, y) |> Second <| (IntAdd <| (240, IntDiv <| (x, 262144)), Utf8Low <| (IntDiv <| (x, 4096), Utf8Low <| (IntDiv <| (x, 64), Utf8Low <| (x, First <| ())))) } <| (Less <| (x, 65536)) } <| (Less <| (x, 2048)) } <| (Less <| (Char <| c, 128))
-ToUtf8    = { n |> First <| (), (c, t) |> Append <| (Utf8Char <| c, ToUtf8 <| t) }
-ReadAs    = (decode, path) |> Sequence <| (Perform <| (Read <| path), b |> Finish <| (decode <| b))
-WriteAs   = (encode, path) |> (v |> Perform <| (Write <| (path, encode <| v)))
-ReadText  = path |> ReadAs <| (FromUtf8, path)
-WriteText = path |> WriteAs <| (ToUtf8, path)
-PrintText = line |> Perform <| (Print <| (ToUtf8 <| line))
+Input     = T |> First <| T
+Print     = line |> Second <| (First <| line)
+Read      = path |> Second <| (Second <| (First <| path))
+Write     = (path, bytes) |> Second <| (Second <| (Second <| (path, bytes)))
+WithInput = f |> Sequence <| (Perform <| (Input <| Int), x |> Finish <| (f <| x))
 ```
 
-`FromUtf8` takes one byte at a time with what it has of the character so far: how many bytes it still needs, and the bits it has. `Utf8Char` gives the bytes of one character.
+- `Input <| T` asks for a value of type `T`. The host answers with `T <| v`: the reply is checked by the type the request names, and that check is an application like any other. For now the host has only `Int`s to give.
+- `Print` writes a line. `Read` gives the bytes of a file and fails when it is not there. `Write` replaces them, or makes the file. An argument that is not what the operation takes fails.
+- The host reads and writes bytes and nothing else. What the bytes mean is a function written in the core.
+- A handler of the program can answer these operations itself, and then the host never sees them.
 
-```core-runs
-Bytes <| (Second <| (255, First <| ()))                               ⇒  Second <| (255, First <| ())
-Bytes <| (Second <| (256, First <| ()))                               ⇒  fails
-ToUtf8 <| "aÅ€😀"                                                     ⇒  Second <| (97, Second <| (195, Second <| (133, Second <| (226, Second <| (130, Second <| (172, Second <| (240, Second <| (159, Second <| (152, Second <| (128, First <| ()))))))))))
-FromUtf8 <| (ToUtf8 <| "aÅ€😀")                                       ⇒  "aÅ€😀"
-FromUtf8 <| (Second <| (195, First <| ()))                            ⇒  fails
-FromUtf8 <| (Second <| (133, First <| ()))                            ⇒  fails
-FromUtf8 <| (Second <| (195, Second <| (65, First <| ())))            ⇒  fails
-```
+**Running early.** Input needs nothing of its own in the core. A program that needs input performs `Input`, and running it stops at that request with what could be decided already done inside `k`: that is the residual program. Answering is applying `k` to the reply, and the program runs on. Since the order in which steps are taken does not matter, answering a residual gives what answering the program before running it gives.
 
 `host t ⇒ r` runs `t` with the host answering its requests and says what it ends with: `r` when it finishes with `r`, `fails` when it fails, or the request it stopped at when the host has no answer for it. The lines under it give the host what it starts with and say what it must have done: `input v` is the next answer to an input request, `file "p" = "t"` is a file there at the start, holding the text in UTF-8, `prints "line"` lists the lines printed, all of them and in order, and `wrote "p" = "t"` says a file holds that text in UTF-8 at the end.
 
-```core-defs
-Greet  = u |> Sequence <| (ReadText <| "name.txt", name |> PrintText <| (Append <| ("Hello, ", name)))
-Copy   = (from, to) |> Sequence <| (Perform <| (Read <| from), b |> Perform <| (Write <| (to, b)))
-AddTwo = u |> Sequence <| (Perform <| (Input <| Int), a |> Sequence <| (Perform <| (Input <| Int), b |> PrintText <| (IntText <| (IntAdd <| (a, b)))))
-SumIn  = acc |> Sequence <| (Perform <| (Input <| Int), x |> { z |> Finish <| acc, n |> SumIn <| (IntAdd <| (acc, x)) } <| (Equal <| (x, 0)))
-```
-
-`Copy` copies the bytes as they are. `SumIn` adds up inputs until a 0 comes.
-
 ```core-runs
-host Greet <| ()                   ⇒  ()
-  file "name.txt" = "Åsa"
-  prints "Hello, Åsa"
-host Greet <| ()                   ⇒  fails
-host Copy <| ("a.txt", "b.txt")    ⇒  ()
+WithInput <| Int                       ⇒  Second <| (Input <| Int, x |> Finish <| (Int <| x))
+  then input = 7                       ⇒  Finish <| 7
+host WithInput <| Int                  ⇒  Second <| (Input <| Int, x |> Finish <| (Int <| x))
+host WithInput <| Small                ⇒  3
+  input 3
+host WithInput <| Small                ⇒  fails
+  input 30
+host Perform <| (Print <| "hi")        ⇒  ()
+  prints "hi"
+host Perform <| (Print <| 5)           ⇒  fails
+host Perform <| (Read <| "a.txt")      ⇒  fails
+host Sequence <| (Perform <| (Read <| "a.txt"), b |> Perform <| (Write <| ("b.txt", b)))   ⇒  ()
   file "a.txt" = "naïve €5"
   wrote "b.txt" = "naïve €5"
-host WriteText <| "out.txt" <| "日本 😀"   ⇒  ()
-  wrote "out.txt" = "日本 😀"
-host AddTwo <| ()                  ⇒  ()
-  input 30
-  input -72
-  prints "-42"
-host SumIn <| 0                    ⇒  12
-  input 5
-  input 7
-  input 0
-host WithInput <| Int              ⇒  Second <| (Input <| Int, x |> First <| x)
-host Perform <| (Print <| 5)       ⇒  fails
-host PrintText <| "😀"             ⇒  ()
-  prints "😀"
-host Perform <| (Print <| "😀")     ⇒  fails
-Handle <| (Quiet, ReadText <| "a.txt")                          ⇒  fails
-Handle <| ({ v |> v, (o, k) |> k <| (First <| ()) }, ReadText <| "a.txt")   ⇒  ""
-Handle <| ({ v |> v, (o, k) |> k <| 5 }, ReadText <| "a.txt")    ⇒  fails
-Handle <| ({ v |> v, (o, k) |> k <| 5 }, PrintText <| "hi")      ⇒  fails
-host Perform <| (Write <| ("a.txt", "€"))   ⇒  fails
 Handle <| (Quiet, Perform <| (Print <| "hi"))   ⇒  ()
 ```

@@ -87,7 +87,6 @@ def Raw.mentions (c : Nat) : Raw → Bool
   | .name n => n == c
   | .fn b => b.mentions (c + 1)
   | .fnPair b => b.mentions (c + 2)
-  | .fnOf _ b => b.mentions c
   | .block f g => f.mentions c || g.mentions c
   | .app f v => f.mentions c || v.mentions c
   | .pair u v => u.mentions c || v.mentions c
@@ -98,7 +97,6 @@ def Raw.uses (lo hi : Nat) : Raw → Bool
   | .name n => lo ≤ n && n ≤ hi
   | .fn b => b.uses (lo + 1) (hi + 1)
   | .fnPair b => b.uses (lo + 2) (hi + 2)
-  | .fnOf _ b => b.uses lo hi
   | .block f g => f.uses lo hi || g.uses lo hi
   | .app f v => f.uses lo hi || v.uses lo hi
   | .pair u v => u.uses lo hi || v.uses lo hi
@@ -208,14 +206,12 @@ def Raw.call (self : Nat) (env : List Info) (a : Raw) : Call :=
 def Raw.isWaiting : Raw → Bool
   | .fn _ => true
   | .fnPair _ => true
-  | .fnOf _ _ => true
   | _ => false
 
 def Raw.selfCalls (self : Nat) (env : List Info) (bind : Info) : Raw → List Call
   | .name i => if i = self then [Call.bare] else []
   | .fn b => b.selfCalls (self + 1) (bind :: env) Slot.none3
   | .fnPair b => b.selfCalls (self + 2) (bind.2.2.info :: bind.2.1.info :: env) Slot.none3
-  | .fnOf _ b => b.selfCalls self env Slot.none3
   | .block f g => f.selfCalls self env bind ++ g.selfCalls self env bind
   | .app .second (.pair o k) =>
     if k.isWaiting then

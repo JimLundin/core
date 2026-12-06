@@ -36,23 +36,26 @@ def World.put (w : World) (p : String) (t : List Nat) : World :=
   { w with files := (p, t) :: w.files.filter (·.1 != p) }
 
 def World.answer (w : World) : Raw → Raw → Option (Raw × World)
-  | .input, k =>
+  | .app .first type, k =>
       match w.inputs with
-      | i :: is => some (.app k (.lit i), { w with inputs := is })
+      | i :: is => some (.app k (.app type (.lit i)), { w with inputs := is })
       | [] => none
-  | .pair (.host .print _) line, k =>
+  | .app .second (.app .first line), k =>
       match line.bytes with
       | some s => some (.app k .unit, { w with printed := w.printed ++ [s] })
       | none => some (.fail, w)
-  | .pair (.host .read _) path, k =>
+  | .app .second (.app .second (.app .first path)), k =>
       match path.text.bind w.file with
       | some t => some (.app k (Raw.ofBytes t), w)
       | none => some (.fail, w)
-  | .pair (.host .write _) (.pair path text), k =>
+  | .app .second (.app .second (.app .second (.pair path text))), k =>
       match path.text, text.bytes with
       | some p, some t => some (.app k .unit, w.put p t)
       | _, _ => some (.fail, w)
-  | .pair (.host .write _) _, _ => some (.fail, w)
+  | _, _ => none
+
+def Raw.answer : Raw → Raw → Option Raw
+  | .app .second (.pair (.app .first type) k), v => some (.app k (.app type v))
   | _, _ => none
 
 def Raw.serve (fuel : Nat) : Nat → World → Raw → Option (Raw × World)

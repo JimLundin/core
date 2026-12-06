@@ -10,4 +10,3 @@ import Reference.Reduce
 import Reference.Rules
 import Reference.Staging
 import Reference.Subst
-import Reference.Tests

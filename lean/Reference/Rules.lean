@@ -1,4 +1,5 @@
 import Reference.Interp
+import Reference.Subst
 
 namespace Core
 
@@ -10,10 +11,9 @@ theorem step_app_fn (b v : Raw) (hv : v.isValue = true) :
     (Raw.app (.fn b) v).step = some (b.subst 0 v) := by
   cases v <;> simp_all [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply]
 
-theorem step_app_fnPair (b u v : Raw) (hu : u.isValue = true) (hv : v.isValue = true)
-    (hs : u.settled = true) :
+theorem step_app_fnPair (b u v : Raw) (hu : u.isValue = true) (hv : v.isValue = true) :
     (Raw.app (.fnPair b) (.pair u v)).step = some ((b.subst 0 (v.lift 0)).subst 0 u) := by
-  cases u <;> simp_all [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply, Raw.parts, Raw.settled]
+  simp [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply, hu, hv]
 
 theorem step_app_block_first (f g u : Raw) (hu : u.isValue = true) :
     (Raw.app (.block f g) (.app .first u)).step = some (.app f u) := by
@@ -29,37 +29,16 @@ theorem check_int_fails : (Raw.app .int .unit).step = some .fail := rfl
 
 theorem prelude_ints (o : Op) (a b : Int) :
     (Raw.app (.op o) (.pair (.lit a) (.lit b))).step = some (o.ints a b) := by
-  simp [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply, Raw.waits, Raw.view, Raw.val, Op.eval]
+  simp [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply, Raw.waits, Raw.num, Op.eval]
 
 theorem prelude_waits (o : Op) (i : Nat) (n : Int) :
-    (Raw.app (.op o) (.pair (.reply .int i) (.lit n))).step = none := by
-  simp [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply, Raw.waits, Raw.view, Raw.val, Op.eval,
-    Raw.wrapped, Val.intLike]
-
-theorem lift_subst (t : Raw) : ∀ (c : Nat) (s : Raw), (t.lift c).subst c s = t := by
-  induction t with
-  | name n =>
-      intro c s
-      by_cases h : n < c
-      · have h1 : ¬ n = c := by omega
-        have h2 : ¬ n > c := by omega
-        simp [Raw.lift, Raw.subst, h, h1, h2]
-      · have h1 : ¬ n + 1 = c := by omega
-        have h2 : n + 1 > c := by omega
-        simp [Raw.lift, Raw.subst, h, h1, h2]
-  | fn b ih => intro c s; simp [Raw.lift, Raw.subst, ih]
-  | fnPair b ih => intro c s; simp [Raw.lift, Raw.subst, ih]
-  | fnOf a b ih => intro c s; simp [Raw.lift, Raw.subst, ih]
-  | block f g ihf ihg => intro c s; simp [Raw.lift, Raw.subst, ihf, ihg]
-  | app f v ihf ihv => intro c s; simp [Raw.lift, Raw.subst, ihf, ihv]
-  | pair u v ihu ihv => intro c s; simp [Raw.lift, Raw.subst, ihu, ihv]
-  | define v b ihv ihb => intro c s; simp [Raw.lift, Raw.subst, ihv, ihb]
-  | _ => intro c s; simp [Raw.lift, Raw.subst]
+    (Raw.app (.op o) (.pair (.name i) (.lit n))).step = none := by
+  simp [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply, Raw.waits]
 
 theorem step_app_eta (f v : Raw) (hv : v.isValue = true) :
     (Raw.app (.fn (.app (f.lift 0) (.name 0))) v).step = some (.app f v) := by
   rw [step_app_fn _ _ hv]
-  simp [Raw.subst, lift_subst]
+  simp [Raw.subst, lift_subst_self]
 
 theorem runFinished_run (n : Nat) : ∀ (t r : Raw), t.runFinished n = some r →
     t.run n = r ∧ r.step = none := by

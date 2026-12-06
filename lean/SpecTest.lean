@@ -62,7 +62,6 @@ def checkLine (globals : List (String × Raw)) (prev : Option Raw) (toks : Array
   | some (Tok.ident "then"), some (Tok.ident "input"), some (Tok.sym "=") =>
     let some residual := prev | throw "a then line needs a check above it"
     let v ← term globals [] (lhs.extract 3 lhs.size)
-    if !Atom.fits .int v then throw s!"the input is an Int, and {repr v} is not one"
     let some answered := residual.answer v | throw "the line above does not ask for an input"
     let actual ← runTerm answered
     if actual == want then return prev
@@ -144,15 +143,15 @@ def loadDefs (bs : List (List (List Char))) : Except String (List (String × Raw
       | .error e => throw s!"{e}: {chars line}"
   return globals
 
-def readSpec (args : List String) : IO String := do
-  match args with
-  | path :: _ => IO.FS.readFile path
-  | [] =>
-    if (← System.FilePath.pathExists "../spec/core.md") then IO.FS.readFile "../spec/core.md"
-    else IO.FS.readFile "spec/core.md"
+def sources : List String := ["spec/core.md", "lib/prelude.md"]
+
+def readSources (args : List String) : IO String := do
+  let root := if ← System.FilePath.pathExists "../spec" then "../" else ""
+  let paths := if args.isEmpty then sources.map (root ++ ·) else args
+  return "\n".intercalate (← paths.mapM fun (path : String) ↦ IO.FS.readFile path)
 
 def main (args : List String) : IO UInt32 := do
-  let lines := splitLines (← readSpec args).toList
+  let lines := splitLines (← readSources args).toList
   let globals ← match loadDefs (blocks "core-defs" lines) with
     | .ok g => pure g
     | .error e => throw (IO.userError s!"definition: {e}")

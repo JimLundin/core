@@ -59,9 +59,6 @@ def preludeMaps : List (String × Raw) :=
    ("Less", .op .less), ("Greater", .op .greater), ("AtMost", .op .atMost),
    ("AtLeast", .op .atLeast), ("Equal", .op .equal), ("Differ", .op .differ)]
 
-def hostOps : List (String × HostOp) :=
-  [("Print", .print), ("Read", .read), ("Write", .write)]
-
 def lookup {α : Type} (x : String) : List (String × α) → Option α
   | [] => none
   | (y, t) :: rest => if y == x then some t else lookup x rest
@@ -126,19 +123,7 @@ partial def appRest (cx : Ctx) (env : List String) (f : Raw) (i : Nat) :
 
 partial def atom (cx : Ctx) (env : List String) (i : Nat) : Except String (Raw × Nat) := do
   match cx.toks[i]? with
-  | some (.ident "Input") =>
-    match cx.toks[i + 1]?, cx.toks[i + 2]? with
-    | some (.sym "<|"), some (.ident "Int") => return (.input, i + 3)
-    | _, _ => throw "an input says its shape: Input <| Int"
-  | some (.ident x) =>
-    match lookup x hostOps with
-    | some h =>
-      match cx.toks[i + 1]? with
-      | some (.sym "<|") =>
-        let (v, j) ← atom cx env (i + 2)
-        return (.pair (.host h false) v, j)
-      | _ => throw s!"an operation of the host is written with its argument: {x} <| v"
-    | none => return (← resolve cx env x, i + 1)
+  | some (.ident x) => return (← resolve cx env x, i + 1)
   | some (.num n) => return (.lit n, i + 1)
   | some (.text t) => return (Raw.ofText t, i + 1)
   | some (.sym "(") =>
