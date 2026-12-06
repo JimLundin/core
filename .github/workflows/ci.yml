@@ -12,83 +12,23 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  STANDARDS_COMMIT: 5d3bce5f23616140b39b4d7bb3257a4110551c32
-
 jobs:
-  style:
-    name: style
-    runs-on: ubuntu-24.04
-    env:
-      GIT_TERMINAL_PROMPT: "0"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Fetch the standards
-        run: git clone --quiet https://github.com/JimLundin/standards "$RUNNER_TEMP/standards"
-
-      - name: Pin the standards
-        run: git -C "$RUNNER_TEMP/standards" checkout --quiet "$STANDARDS_COMMIT"
-
-      - id: pins
-        name: Read the standards' tool pins
-        run: grep -E '^[A-Z_]+=' "$RUNNER_TEMP/standards/tools.env" >> "$GITHUB_OUTPUT"
-
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: ${{ steps.pins.outputs.UV }}
-          python-version: ${{ steps.pins.outputs.PYTHON }}
-
-      - env:
-          PYTHON: ${{ steps.pins.outputs.PYTHON }}
-        run: uv python install "$PYTHON"
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: stable
-          cache: false
-
-      - name: Install scc for the volume check
-        env:
-          SCC: ${{ steps.pins.outputs.SCC }}
-        run: go install "github.com/boyter/scc/v4@v$SCC"
-
-      - name: Gate the style checker
-        run: >-
-          uv run --frozen -q --project "$RUNNER_TEMP/standards/checks"
-          python -I -m checks gate python release tools/leanstyle
-
-      - name: Gate the workflows and docs
-        run: >-
-          uv run --frozen -q --project "$RUNNER_TEMP/standards/checks"
-          python -I -m checks gate python step --checks=workflows,doc-links,glossary,mode .
-
-      - name: Check the Lean sources
-        run: uv run --frozen -q --project tools/leanstyle leanstyle lean lean/model lean/lint
-
   lean:
-    name: ${{ matrix.package }}
+    name: lean
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - package: lean
-            lib: Reference
-          - package: lean/model
-            lib: Model
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Budget
+        run: ./budget
 
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1.7.1
         with:
-          lake-package-directory: ${{ matrix.package }}
+          lake-package-directory: lean
           build-args: --wfail
           lint: true
           leanchecker: true
           axiom-audit: true
-          axiom-audit-root: ${{ matrix.lib }}
+          axiom-audit-root: Reference

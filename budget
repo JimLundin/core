@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+
+fail=0
+
+check() {
+  if [ "$2" -gt "$3" ]; then
+    echo "$1: $2 lines, over the budget of $3"
+    fail=1
+  fi
+}
+
+check "the spec" "$(wc -l < spec/core.md)" 870
+check "the Lean sources" "$(git ls-files '*.lean' | xargs cat | wc -l)" 3800
+check "everything else" "$(git ls-files | grep -Ev '\.lean$|^spec/core\.md$|lake-manifest\.json$' | xargs cat | wc -l)" 150
+
+if git grep -nE -e '--|/-|sorry' -- '*.lean'; then
+  echo "the Lean sources hold a comment or a sorry"
+  fail=1
+fi
+
+exit "$fail"
