@@ -17,7 +17,7 @@ refuse "a line is over 100 characters" '^.{101,}$'
 refuse "a line holds a tab or ends in a space" '	|[[:space:]]$'
 refuse "a function is written with => or λ; write fun x ↦" 'fun [^|(]*=>|λ'
 
-for source in spec/core.md lib/prelude.md; do
+for source in spec/*.md lib/prelude.md; do
   if awk -v source="$source" '
       /^```core-(defs|runs)/ { inside = 1 }
       inside { print source ":" FNR ":" $0 }

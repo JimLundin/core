@@ -141,7 +141,8 @@ def loadDefs (bs : List (List (List Char))) : Except String (List (String × Raw
       | .error e => throw s!"{e}: {entry.text}"
   return globals
 
-def sources : List String := ["spec/core.md", "lib/prelude.md"]
+def sources : List String :=
+  ["spec/core.md", "spec/effects.md", "spec/host.md", "lib/prelude.md"]
 
 def readSources (args : List String) : IO String := do
   let root := if ← System.FilePath.pathExists "../spec" then "../" else ""
