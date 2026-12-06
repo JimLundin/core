@@ -135,12 +135,10 @@ def checkHost (globals : List (String × Raw)) (toks : Array Tok) (clauses : Lis
 def loadDefs (bs : List (List (List Char))) : Except String (List (String × Raw)) := do
   let mut globals : List (String × Raw) := []
   for b in bs do
-    for line in b do
-      let toks ← lex line
-      if toks.isEmpty then continue
-      match definition globals toks with
+    for entry in entries b do
+      match entry.toks >>= definition globals with
       | .ok d => globals := d :: globals
-      | .error e => throw s!"{e}: {chars line}"
+      | .error e => throw s!"{e}: {entry.text}"
   return globals
 
 def sources : List String := ["spec/core.md", "lib/prelude.md"]
@@ -159,30 +157,27 @@ def main (args : List String) : IO UInt32 := do
   let mut failed := 0
   for b in blocks "core-runs" lines do
     let mut prev : Option Raw := none
-    let mut rest := b
+    let mut rest := entries b
     while !rest.isEmpty do
-      let line := rest.head!
+      let entry := rest.head!
       rest := rest.tail
-      match lex line with
-      | .error e =>
-        IO.eprintln s!"FAIL {chars line}\n  {e}"
-        failed := failed + 1
-      | .ok toks =>
-        if toks.isEmpty then continue
-        let result ←
+      let result ←
+        match entry.toks with
+        | .error e => pure (.error e)
+        | .ok toks =>
           if toks[0]? == some (Tok.ident "host") then do
             let mut clauses : List (Array Tok) := []
-            while (rest.head?.bind fun l ↦ (lex l).toOption).any isClause do
-              clauses := clauses ++ (lex rest.head!).toOption.toList
+            while (rest.head?.bind fun next ↦ next.toks.toOption).any isClause do
+              clauses := clauses ++ rest.head!.toks.toOption.toList
               rest := rest.tail
             pure ((checkHost globals toks clauses).map fun _ ↦ none)
           else pure (checkLine globals prev toks)
-        match result with
-        | .ok p =>
-          prev := p
-          passed := passed + 1
-        | .error e =>
-          IO.eprintln s!"FAIL {chars line}\n  {e}"
-          failed := failed + 1
+      match result with
+      | .ok p =>
+        prev := p
+        passed := passed + 1
+      | .error e =>
+        IO.eprintln s!"FAIL {entry.text}\n  {e}"
+        failed := failed + 1
   IO.println s!"{globals.length} definitions, {passed} checks passed, {failed} failed"
   return if failed == 0 && passed > 0 then 0 else 1

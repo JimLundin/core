@@ -52,6 +52,61 @@ partial def lexFrom : List Char → Array Tok → Except String (Array Tok)
 
 def lex (cs : List Char) : Except String (Array Tok) := lexFrom cs #[]
 
+def opensBracket (t : Tok) : Bool := t == .sym "(" || t == .sym "{"
+
+def closesBracket (t : Tok) : Bool := t == .sym ")" || t == .sym "}"
+
+def needsRightSide (t : Tok) : Bool :=
+  t == .sym "|>" || t == .sym "<|" || t == .sym "=" || t == .sym "⇒"
+
+def openBrackets (toks : Array Tok) : Int :=
+  toks.foldl
+    (fun depth t ↦
+      if opensBracket t then depth + 1
+      else if closesBracket t then depth - 1
+      else depth)
+    0
+
+def continues (toks : Array Tok) : Bool :=
+  openBrackets toks > 0 || toks.back?.any needsRightSide
+
+def newlineIsComma (last first : Tok) : Bool :=
+  !(opensBracket last || last == .sym "," || needsRightSide last || closesBracket first)
+
+def joinLine (before line : Array Tok) : Array Tok :=
+  match before.back?, line[0]? with
+  | some last, some first =>
+    if newlineIsComma last first then before.push (.sym ",") ++ line else before ++ line
+  | _, _ => before ++ line
+
+structure Entry where
+  text : String
+  toks : Except String (Array Tok)
+  deriving Inhabited
+
+def entriesFrom : List (List Char) → Option (String × Array Tok) → List Entry → List Entry
+  | [], none, done => done.reverse
+  | [], some (text, _), done =>
+    (⟨text, .error "the block ends inside a bracket or before a right side"⟩ :: done).reverse
+  | line :: rest, unfinished, done =>
+    let text :=
+      match unfinished with
+      | none => chars line
+      | some (above, _) => above ++ "\n" ++ chars line
+    match lex line with
+    | .error e => entriesFrom rest none (⟨text, .error e⟩ :: done)
+    | .ok toks =>
+      if toks.isEmpty then entriesFrom rest unfinished done
+      else
+        let joined :=
+          match unfinished with
+          | none => toks
+          | some (_, before) => joinLine before toks
+        if continues joined then entriesFrom rest (some (text, joined)) done
+        else entriesFrom rest none (⟨text, .ok joined⟩ :: done)
+
+def entries (lines : List (List Char)) : List Entry := entriesFrom lines none []
+
 def preludeMaps : List (String × Raw) :=
   [("Int", .int), ("Unit", .unitMap), ("First", .first), ("Second", .second),
    ("IntAdd", .op .intAdd), ("IntSub", .op .intSub), ("IntMul", .op .intMul),

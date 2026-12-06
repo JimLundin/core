@@ -52,7 +52,7 @@ Nat   = { z |> First <| (Unit <| z), n |> Second <| (Nat <| n) }
 NatAdd = (a, b) |> { z |> b, n |> Succ <| (NatAdd <| (n, b)) } <| a
 ```
 
-`t ⇒ r` says that `t` runs to what `r` runs to. `fails` means it fails. `WithInput <| f` asks the host for an `Int` and finishes with `f` of it; it is defined with the host (section 11). `then input = v` answers the request of the residual on the line above with the number `v` and runs the rest.
+`t ⇒ r` says that `t` runs to what `r` runs to. `fails` means it fails. `WithInput <| f` asks the host for an `Int` and finishes with `f` of it; it is defined with the host (section 11). `then input = v` answers the request of the residual on the line above with the number `v` and runs the rest. Inside brackets a newline between items is a comma, as it is in the written language (section 2), and a line that ends in an arrow, `=` or `⇒` goes on with the next.
 
 ```core-runs
 Nat <| Two                   ⇒  Two
@@ -68,11 +68,13 @@ A product of maps works part by part; a sum of maps is a block; an arrow wraps a
 Small <| 3                                                ⇒  3
 Small <| 30                                               ⇒  fails
 Small <| ()                                               ⇒  fails
-WithInput <| Small                                        ⇒  Second <| (Input <| Int, x |> Finish <| (((a, b) |> a) <| (Holds <| (Less <| (Int <| x, 10)))))
+WithInput <| Small                                        ⇒
+  Second <| (Input <| Int, x |> Finish <| (((a, b) |> a) <| (Holds <| (Less <| (Int <| x, 10)))))
   then input = 3                                          ⇒  Finish <| 3
   then input = 30                                         ⇒  fails
 PairOf <| (Int, Small) <| (7, 3)                          ⇒  (7, 3)
-WithInput <| (x |> PairOf <| (Int, Small) <| (x, 3))      ⇒  Second <| (Input <| Int, x |> Finish <| (Int <| x, 3))
+WithInput <| (x |> PairOf <| (Int, Small) <| (x, 3))      ⇒
+  Second <| (Input <| Int, x |> Finish <| (Int <| x, 3))
 PairOf <| (Int, Small) <| (7, 30)                         ⇒  fails
 EitherOf <| (Int, Unit) <| (Second <| ())                 ⇒  Second <| ()
 Tuple <| Three <| (1, (2, (3, ())))                       ⇒  (1, (2, (3, ())))
@@ -86,7 +88,10 @@ A check on a reply waits for the answer: it stays in the rest of the request.
 A function whose argument waits for an answer is still run inside: what its body can decide without the argument is decided.
 
 ```core-runs
-WithInput <| (n |> (x |> IntAdd <| (1, 2)) <| (Small <| n))   ⇒  Second <| (Input <| Int, n |> Finish <| ((x |> 3) <| (((a, b) |> a) <| (Holds <| (Less <| (Int <| n, 10))))))
+WithInput <| (n |> (x |> IntAdd <| (1, 2)) <| (Small <| n))   ⇒  Second <| (
+  Input <| Int
+  n |> Finish <| ((x |> 3) <| (((a, b) |> a) <| (Holds <| (Less <| (Int <| n, 10)))))
+)
   then input = 5                                              ⇒  Finish <| 3
   then input = 30                                             ⇒  fails
 ```
@@ -163,15 +168,36 @@ A request stands between when the use is inside the `k` of a request, `Second <|
 A run is run as far as it can be before its request is answered, inside `k` as well. A definition that needs R2 is not unfolded inside the `k` of a request: there each unfolding gives another request, and nothing answers them before the program runs. It is unfolded once the request is answered and the run reaches it, so each answer runs one turn. The effects section below has examples.
 
 ```core-runs
-Forever = (n |> Forever <| (IntAdd <| (n, 1))) |> Forever <| 0                          ⇒  refused
-Down = (n |> Down <| (IntSub <| (n, 1))) |> Down <| 3                                   ⇒  refused
-Sum = (n |> { (m, z) |> IntAdd <| (m, Sum <| (IntSub <| (m, 1))), w |> 0 } <| (Greater <| (n, 0))) |> Sum <| 4  ⇒  10
-Sum = (n |> { (m, z) |> IntAdd <| (m, Sum <| (IntSub <| (n, 1))), w |> 0 } <| (Greater <| (n, 0))) |> Sum <| 4  ⇒  refused
-Count = { z |> 0, n |> IntAdd <| (1, Count <| n) } |> Count <| Three                    ⇒  3
-Bits = (n |> { (m, z) |> IntAdd <| (1, Bits <| (IntDiv <| (m, 2))), w |> 0 } <| (AtLeast <| (n, 1))) |> Bits <| 8   ⇒  4
-Bits = (n |> { (m, z) |> IntAdd <| (1, Bits <| (IntDiv <| (m, 2))), w |> 0 } <| (AtLeast <| (n, 0))) |> Bits <| 8   ⇒  refused
-Bits = (n |> { (m, z) |> IntAdd <| (1, Bits <| (IntDiv <| (m, 1))), w |> 0 } <| (AtLeast <| (n, 1))) |> Bits <| 8   ⇒  refused
-Ack = ((m, n) |> { z |> Succ <| n, k |> { z |> Ack <| (k, Succ <| Zero), j |> Ack <| (k, Ack <| (m, j)) } <| n } <| m) |> Ack <| (Two, Two)  ⇒  NatAdd <| (Three, Succ <| Three)
+Forever = (n |> Forever <| (IntAdd <| (n, 1))) |> Forever <| 0  ⇒  refused
+Down = (n |> Down <| (IntSub <| (n, 1))) |> Down <| 3           ⇒  refused
+Sum = (n |> {
+  (m, z) |> IntAdd <| (m, Sum <| (IntSub <| (m, 1)))
+  w |> 0
+} <| (Greater <| (n, 0))) |> Sum <| 4  ⇒  10
+Sum = (n |> {
+  (m, z) |> IntAdd <| (m, Sum <| (IntSub <| (n, 1)))
+  w |> 0
+} <| (Greater <| (n, 0))) |> Sum <| 4  ⇒  refused
+Count = { z |> 0, n |> IntAdd <| (1, Count <| n) } |> Count <| Three  ⇒  3
+Bits = (n |> {
+  (m, z) |> IntAdd <| (1, Bits <| (IntDiv <| (m, 2)))
+  w |> 0
+} <| (AtLeast <| (n, 1))) |> Bits <| 8  ⇒  4
+Bits = (n |> {
+  (m, z) |> IntAdd <| (1, Bits <| (IntDiv <| (m, 2)))
+  w |> 0
+} <| (AtLeast <| (n, 0))) |> Bits <| 8  ⇒  refused
+Bits = (n |> {
+  (m, z) |> IntAdd <| (1, Bits <| (IntDiv <| (m, 1)))
+  w |> 0
+} <| (AtLeast <| (n, 1))) |> Bits <| 8  ⇒  refused
+Ack = ((m, n) |> {
+  z |> Succ <| n
+  k |> {
+    z |> Ack <| (k, Succ <| Zero)
+    j |> Ack <| (k, Ack <| (m, j))
+  } <| n
+} <| m) |> Ack <| (Two, Two)  ⇒  NatAdd <| (Three, Succ <| Three)
 ```
 
 **One universe**
@@ -268,11 +294,23 @@ A step that asks is a `=` whose value the handler supplies. The type of such a c
 In the core, with the sum of E3 built by `First` and `Second`, these are functions:
 
 ```core-defs
-Finish      = v |> First <| v
-Perform     = o |> Second <| (o, Finish)
-Sequence    = (c, rest) |> { v |> rest <| v, (o, k) |> Second <| (o, w |> Sequence <| (k <| w, rest)) } <| c
-Handle      = (h, c) |> { v |> h <| (First <| v), (o, k) |> h <| (Second <| (o, w |> Handle <| (h, k <| w))) } <| c
-HandleFirst = (h, c) |> { v |> h <| (First <| v), (o, k) |> { e |> h <| (Second <| (e, w |> HandleFirst <| (h, k <| w))), f |> Second <| (f, w |> HandleFirst <| (h, k <| w)) } <| o } <| c
+Finish = v |> First <| v
+Perform = o |> Second <| (o, Finish)
+Sequence = (c, rest) |> {
+  v |> rest <| v
+  (o, k) |> Second <| (o, w |> Sequence <| (k <| w, rest))
+} <| c
+Handle = (h, c) |> {
+  v |> h <| (First <| v)
+  (o, k) |> h <| (Second <| (o, w |> Handle <| (h, k <| w)))
+} <| c
+HandleFirst = (h, c) |> {
+  v |> h <| (First <| v)
+  (o, k) |> {
+    e |> h <| (Second <| (e, w |> HandleFirst <| (h, k <| w)))
+    f |> Second <| (f, w |> HandleFirst <| (h, k <| w))
+  } <| o
+} <| c
 ```
 
 `Finish` gives a finished run and `Perform` is E1. `Sequence` is E2: a finished run goes on with `rest`, and a request takes `rest` into its `k`. `Handle` is H1 and H2 for a handler that answers every operation. `HandleFirst` is H1 to H3 for a row `E, F`: it answers the operations of `First`, which are E's, and passes those of `Second` on without their tag, so the row that is left is F. A handler is given the run itself, so it is a block: an arm for the finished value, then one for a request. Where a row is left, what a handler gives is a run of that row, as `k` is.
@@ -281,20 +319,28 @@ HandleFirst = (h, c) |> { v |> h <| (First <| v), (o, k) |> { e |> h <| (Second 
 AddTen     = { v |> v, (o, k) |> k <| (IntAdd <| (o, 10)) }
 Quiet      = { v |> v, (o, k) |> k <| () }
 AddTenIn   = { v |> Finish <| v, (o, k) |> k <| (IntAdd <| (o, 10)) }
-AskTwice   = Sequence <| (Perform <| 1, a |> Sequence <| (Perform <| 2, b |> Finish <| (IntAdd <| (a, b))))
-AskThenSay = Sequence <| (Perform <| (First <| 1), a |> Sequence <| (Perform <| (Second <| a), z |> Finish <| a))
+AskTwice = Sequence <| (
+  Perform <| 1
+  a |> Sequence <| (Perform <| 2, b |> Finish <| (IntAdd <| (a, b)))
+)
+AskThenSay = Sequence <| (
+  Perform <| (First <| 1)
+  a |> Sequence <| (Perform <| (Second <| a), z |> Finish <| a)
+)
 ```
 
 A run gives its first request; what comes after waits in `k`, and is run as far as it can be without the reply. A definition that needs R2 is the exception: inside `k` it is left as it is. `AddTen` answers each request with ten more than it asked about. `AskThenSay` asks in a row of two effects; `HandleFirst` answers the first and leaves the second, and `AddTenIn` is `AddTen` for when a row is left.
 
 ```core-runs
 Perform <| 1                                                   ⇒  Second <| (1, v |> First <| v)
-AskTwice                                                       ⇒  Second <| (1, a |> Second <| (2, b |> Finish <| (IntAdd <| (a, b))))
+AskTwice                                                       ⇒
+  Second <| (1, a |> Second <| (2, b |> Finish <| (IntAdd <| (a, b))))
 Sequence <| (Finish <| 3, x |> Finish <| x)                    ⇒  Finish <| 3
 Sequence <| (Perform <| 1, x |> Finish <| x)                   ⇒  Perform <| 1
 Handle <| (AddTen, Finish <| 3)                                ⇒  3
 Handle <| (AddTen, AskTwice)                                   ⇒  23
-WithInput <| (n |> Handle <| (AddTen, Perform <| n))         ⇒  Second <| (Input <| Int, n |> Finish <| ((x |> x) <| (IntAdd <| (n, 10))))
+WithInput <| (n |> Handle <| (AddTen, Perform <| n))           ⇒
+  Second <| (Input <| Int, n |> Finish <| ((x |> x) <| (IntAdd <| (n, 10))))
   then input = 5                                               ⇒  Finish <| 15
 HandleFirst <| (AddTenIn, AskThenSay)                          ⇒  Second <| (11, z |> First <| 11)
 Handle <| (Quiet, HandleFirst <| (AddTenIn, AskThenSay))       ⇒  11
@@ -303,16 +349,21 @@ Handle <| (Quiet, HandleFirst <| (AddTenIn, AskThenSay))       ⇒  11
 `Chat` is R2 written in the core, with a row of two effects: `First <| ()` reads a line and `Second <| line` prints it. Print's reply is not used. The run stops at the first read, and inside it at the print; the `Chat` after the print is left as it is. `ReadOnce` answers a read with 5 and stops at the first print, giving what was printed. Without a request between, the same loop is refused, and so is a definition with no request and no smaller argument, even when its use sits beside a request.
 
 ```core-defs
-Chat     = u |> Sequence <| (Perform <| (First <| ()), line |> Sequence <| (Perform <| (Second <| line), z |> Chat <| ()))
+Chat = u |> Sequence <| (
+  Perform <| (First <| ())
+  line |> Sequence <| (Perform <| (Second <| line), z |> Chat <| ())
+)
 ReadOnce = { v |> v, (o, k) |> { r |> k <| 5, p |> p } <| o }
 ```
 
 ```core-runs
-Chat <| ()                                                      ⇒  Second <| (First <| (), w |> Second <| (Second <| w, z |> Chat <| ()))
-Handle <| (ReadOnce, Chat <| ())                                ⇒  5
-Silent = (u |> Sequence <| (Finish <| (), z |> Silent <| ())) |> Silent <| ()                ⇒  refused
-Loop = (n |> Second <| (n, w |> Loop <| (w, 1))) |> Handle <| ({ v |> v, (o, k) |> o }, Loop <| 5)   ⇒  5
-Beside = (n |> (Second <| (n, Finish), Beside <| n)) |> Beside <| 5                         ⇒  refused
+Chat <| ()                        ⇒
+  Second <| (First <| (), w |> Second <| (Second <| w, z |> Chat <| ()))
+Handle <| (ReadOnce, Chat <| ())  ⇒  5
+Silent = (u |> Sequence <| (Finish <| (), z |> Silent <| ())) |> Silent <| ()  ⇒  refused
+Loop = (n |> Second <| (n, w |> Loop <| (w, 1))) |>
+  Handle <| ({ v |> v, (o, k) |> o }, Loop <| 5)  ⇒  5
+Beside = (n |> (Second <| (n, Finish), Beside <| n)) |> Beside <| 5  ⇒  refused
 ```
 
 **Tests**
@@ -347,7 +398,7 @@ Otherwise = b |> { v |> v, (o, k) |> b }
 ```
 
 ```core-runs
-Handle <| (Otherwise <| 0, Finish <| 5)                             ⇒  5
+Handle <| (Otherwise <| 0, Finish <| 5)                                    ⇒  5
 Handle <| (Otherwise <| 0, Sequence <| (Perform <| (), x |> Finish <| 5))   ⇒  0
 ```
 
@@ -756,9 +807,11 @@ WithInput = f |> Sequence <| (Perform <| (Input <| Int), x |> Finish <| (f <| x)
 `host t ⇒ r` runs `t` with the host answering its requests and says what it ends with: `r` when it finishes with `r`, `fails` when it fails, or the request it stopped at when the host has no answer for it. The lines under it give the host what it starts with and say what it must have done: `input v` is the next answer to an input request, `file "p" = "t"` is a file there at the start, holding the text in UTF-8, `prints "line"` lists the lines printed, all of them and in order, and `wrote "p" = "t"` says a file holds that text in UTF-8 at the end.
 
 ```core-runs
-WithInput <| Int                       ⇒  Second <| (Input <| Int, x |> Finish <| (Int <| x))
+WithInput <| Int                       ⇒
+  Second <| (Input <| Int, x |> Finish <| (Int <| x))
   then input = 7                       ⇒  Finish <| 7
-host WithInput <| Int                  ⇒  Second <| (Input <| Int, x |> Finish <| (Int <| x))
+host WithInput <| Int                  ⇒
+  Second <| (Input <| Int, x |> Finish <| (Int <| x))
 host WithInput <| Small                ⇒  3
   input 3
 host WithInput <| Small                ⇒  fails
@@ -767,7 +820,10 @@ host Perform <| (Print <| "hi")        ⇒  ()
   prints "hi"
 host Perform <| (Print <| 5)           ⇒  fails
 host Perform <| (Read <| "a.txt")      ⇒  fails
-host Sequence <| (Perform <| (Read <| "a.txt"), b |> Perform <| (Write <| ("b.txt", b)))   ⇒  ()
+host Sequence <| (
+  Perform <| (Read <| "a.txt")
+  b |> Perform <| (Write <| ("b.txt", b))
+)  ⇒  ()
   file "a.txt" = "naïve €5"
   wrote "b.txt" = "naïve €5"
 Handle <| (Quiet, Perform <| (Print <| "hi"))   ⇒  ()

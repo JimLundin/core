@@ -17,4 +17,15 @@ refuse "a line is over 100 characters" '^.{101,}$'
 refuse "a line holds a tab or ends in a space" '	|[[:space:]]$'
 refuse "a function is written with => or λ; write fun x ↦" 'fun [^|(]*=>|λ'
 
+for source in spec/core.md lib/prelude.md; do
+  if awk -v source="$source" '
+      /^```core-(defs|runs)/ { inside = 1 }
+      inside { print source ":" FNR ":" $0 }
+      /^```$/ { inside = 0 }
+    ' "$source" | grep -E '^[^:]*:[0-9]*:.{101,}$'; then
+    echo "a line of a core-defs or core-runs block is over 100 characters"
+    fail=1
+  fi
+done
+
 exit "$fail"
