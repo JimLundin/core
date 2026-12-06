@@ -163,13 +163,13 @@ In the core, an argument gets smaller in these ways:
 
 Where the argument is a product, its places may get smaller in turn. There must be an order of measures in which each use makes one smaller and passes on unchanged the places of those that come before it. `refused` means the term is a compile-time error and does not run.
 
-A request stands between when the use is inside the `k` of a request, `Second <| (o, k)`. The request may be written out, or reached by running the body of the definition first with its own name left alone, as `Sequence <| (Perform <| o, rest)` runs to `Second <| (o, w |> rest <| w)`. Every other use must make the argument smaller.
+A request stands between when the use is inside the `k` of a request, `Second <| (o, k)`. The request may be written out, or reached by running the definition first with its own name left alone, as `Sequence <| (Perform <| o, rest)` runs to `Second <| (o, w |> rest <| w)`. The definition is run for this as it runs once its functions are applied: each function in it, and each arm of a case not yet decided, is run as far as its first request, so a request that another definition needing R2 gives there is reached. The `k` of a request is left as it is, since every use in it is behind that request already. Every other use must make the argument smaller.
 
 A program is run before all of it is known: inside a function before its argument is given, and so inside the `k` of a request before the answer. A use of a definition's own name may therefore meet an argument that is partly names, and one rule says when it is unfolded.
 
-The places of the argument that a definition descends on are those where one of its uses takes a part, those where one steps or divides an `Int`, and those where the bound of such a step stands. A place is known in an argument unless a name stands there, or stands where a pair holding that place would be. A definition that uses its own name is unfolded on an argument exactly when the argument is a value, with nothing in it still waiting to run, and every place the definition descends on is known in it. Every unfolding then uses up something finite that is there: a case or a pair a part is taken from, or a step of a number towards its bound. A use that meets a name at one of those places is not unfolded. It stays in the residual program as the call it is, and is unfolded when the name is given. A place the definition only passes on may hold a name.
+The places of the argument that a definition descends on are those where one of its uses takes a part, those where one steps or divides an `Int`, and those where the bound of such a step stands. A place is known in an argument unless a name stands there, or stands where a pair holding that place would be. A definition that uses its own name is unfolded on an argument exactly when the argument is a value, with nothing in it still waiting to run, and every place the definition descends on is known in it. Every unfolding then uses up something finite that is there: a case or a pair a part is taken from, or a step of a number towards its bound. A use that meets a name at one of those places is not unfolded. It stays in the residual program as the call it is, and is unfolded when the name is given. A place the definition only passes on may hold a name. Where that name decides a case, the use is unfolded in each arm of the case, so the residual program holds the unfolding once for each way the case may go.
 
-A use behind a request uses up an answer, and this is the one exception. Inside a function whose argument is not yet given no answer has arrived, and the `k` of a request is such a function. So a definition that needs R2 is not unfolded inside a function, applied or not: each unfolding would give another request, and nothing answers them before the program runs. It is unfolded once the function is applied and the run reaches it, which for `k` is when the request is answered, so each answer runs one turn. The effects section below has examples.
+A use behind a request uses up an answer, and this is the one exception. Inside a function whose argument is not yet given no answer has arrived, and the `k` of a request is such a function. So a definition that needs R2 is not unfolded inside a function, applied or not: each unfolding would give another request, and nothing answers them before the program runs. It is unfolded once the function is applied and the run reaches it, which for `k` is when the request is answered, so each answer runs one turn. The exception is for every function and not for `k` alone, because a handler may hand the rest of a run on inside a function of its own, and nothing in that function tells it from another. So a run that a handler in the same function would have ended is held there too, until the function is applied. The effects section below has examples.
 
 `Times` adds `a` up once for each `Succ` of a natural number: it descends on the second place and passes the first on. `SumTo` descends on its whole argument, an `Int` stepped down to 0.
 
@@ -374,7 +374,7 @@ HandleFirst <| (AddTenIn, AskThenSay)                          ⇒  Second <| (1
 Handle <| (Quiet, HandleFirst <| (AddTenIn, AskThenSay))       ⇒  11
 ```
 
-`Chat` is R2 written in the core, with a row of two effects: `First <| ()` reads a line and `Second <| line` prints it. Print's reply is not used. The run stops at the first read, and inside it at the print; the `Chat` after the print is left as it is. `ReadOnce` answers a read with 5 and stops at the first print, giving what was printed. `Later` answers a request with a function that waits for the reply. That function is the rest of the run as much as `k` is, so after the read and the print the next `Chat` is left as it is inside it. `Ticks` names itself in `k` without an argument, and is left there in the same way. Without a request between, the same loop is refused, and so is a definition with no request and no smaller argument, even when its use sits beside a request.
+`Chat` is R2 written in the core, with a row of two effects: `First <| ()` reads a line and `Second <| line` prints it. Print's reply is not used. The run stops at the first read, and inside it at the print; the `Chat` after the print is left as it is. `ReadOnce` answers a read with 5 and stops at the first print, giving what was printed. `Later` answers a request with a function that waits for the reply. That function is the rest of the run as much as `k` is, so after the read and the print the next `Chat` is left as it is inside it. `Ticks` names itself in `k` without an argument, and is left there in the same way. A `Chat` written inside a function is left as it is as well, though `ReadOnce` would end it, and runs when the function is applied. Without a request between, the same loop is refused, and so is a definition with no request and no smaller argument, even when its use sits beside a request.
 
 ```core-defs
 Chat = u |> Sequence <| (
@@ -393,10 +393,31 @@ Handle <| (ReadOnce, Chat <| ())  ⇒  5
 Handle <| (Later, Chat <| ())     ⇒  line |> z |> Handle <| (Later, Chat <| ())
 Handle <| (Later, Chat <| ()) <| "hi" <| ()  ⇒  line |> z |> Handle <| (Later, Chat <| ())
 Ticks <| 1                        ⇒  Second <| (1, w |> Ticks)
+x |> Handle <| (ReadOnce, Chat <| ())          ⇒  x |> Handle <| (ReadOnce, Chat <| ())
+(x |> Handle <| (ReadOnce, Chat <| ())) <| ()  ⇒  5
 Silent = (u |> Sequence <| (Finish <| (), z |> Silent <| ())) |> Silent <| ()  ⇒  refused
 Loop = (n |> Second <| (n, w |> Loop <| (w, 1))) |>
   Handle <| ({ v |> v, (o, k) |> o }, Loop <| 5)  ⇒  5
 Beside = (n |> (Second <| (n, Finish), Beside <| n)) |> Beside <| 5  ⇒  refused
+```
+
+`Positive` asks until the answer is above 0, and `Rounds` adds such answers up until the total is above 10. The request that stands between the uses of `Rounds` is the one `Positive` gives. It is given in an arm of a case that is not decided before `total` is known, and it is reached by running `Rounds` as it runs once its functions are applied. Inside a function `Rounds` is left as it is, as `Chat` is.
+
+```core-defs
+Positive = u |> Sequence <| (
+  Perform <| ()
+  n |> { (m, z) |> Finish <| m, w |> Positive <| () } <| (Greater <| (n, 0))
+)
+Rounds = total |> {
+  (m, z) |> Finish <| m
+  w |> Sequence <| (Positive <| (), n |> Rounds <| (IntAdd <| (total, n)))
+} <| (Greater <| (total, 10))
+```
+
+```core-runs
+Handle <| ({ v |> v, (o, k) |> k <| 4 }, Rounds <| 0)   ⇒  12
+Handle <| ({ v |> v, (o, k) |> k <| 4 }, Rounds <| 11)  ⇒  11
+total |> Rounds <| total                                ⇒  total |> Rounds <| total
 ```
 
 **Tests**
