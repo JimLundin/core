@@ -183,12 +183,37 @@ IntText <| 1907                                               ⇒  "1907"
 IntText <| -45                                                ⇒  "-45"
 Bytes <| (Second <| (255, First <| ()))                       ⇒  Second <| (255, First <| ())
 Bytes <| (Second <| (256, First <| ()))                       ⇒  fails
-ToUtf8 <| "aÅ€😀"  ⇒
-  Second <| (97,
-  Second <| (195, Second <| (133,
-  Second <| (226, Second <| (130, Second <| (172,
-  Second <| (240, Second <| (159, Second <| (152, Second <| (128,
-  First <| ()))))))))))
+ToUtf8 <| "aÅ€😀"  ⇒  Second <| (
+  97
+  Second <| (
+    195
+    Second <| (
+      133
+      Second <| (
+        226
+        Second <| (
+          130
+          Second <| (
+            172
+            Second <| (
+              240
+              Second <| (
+                159
+                Second <| (
+                  152
+                  Second <| (
+                    128
+                    First <| ()
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+)
 FromUtf8 <| (ToUtf8 <| "aÅ€😀")                               ⇒  "aÅ€😀"
 FromUtf8 <| (Second <| (195, First <| ()))                    ⇒  fails
 FromUtf8 <| (Second <| (133, First <| ()))                    ⇒  fails
