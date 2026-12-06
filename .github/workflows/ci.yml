@@ -28,6 +28,7 @@ jobs:
         with:
           lake-package-directory: lean
           build-args: --wfail
+          use-github-cache: false
           lint: true
           leanchecker: true
           axiom-audit: true
