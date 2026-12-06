@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+export LC_ALL=C.UTF-8
+
+fail=0
+
+refuse() {
+  if git grep -nE -e "$2" -- '*.lean'; then
+    echo "$1"
+    fail=1
+  fi
+}
+
+refuse "the Lean sources hold a comment or a sorry" '--|/-|sorry'
+refuse "a line is over 100 characters" '^.{101,}$'
+refuse "a line holds a tab or ends in a space" '	|[[:space:]]$'
+refuse "a function is written with => or λ; write fun x ↦" 'fun [^|(]*=>|λ'
+
+exit "$fail"

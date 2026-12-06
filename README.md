@@ -7,6 +7,6 @@ A programming language defined by equations.
 - `lean/` is the reference interpreter and the proofs that it obeys the specification.
 
 ```
-./budget
+./check
 cd lean && lake build --wfail && lake test && lake lint
 ```

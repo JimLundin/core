@@ -21,8 +21,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Budget
-        run: ./budget
+      - name: Check the layout
+        run: ./check
 
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1.7.1
         with:
