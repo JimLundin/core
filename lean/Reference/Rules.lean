@@ -5,7 +5,81 @@ namespace Core
 
 theorem step_define (v b : Raw) (hv : v.isValue = true) :
     (Raw.define v b).step = some (b.subst 0 (.define v v)) := by
-  simp [Raw.step, Raw.stepIn, hv]
+  simp [Raw.step, Raw.stepIn, Raw.unfolds, hv]
+
+theorem knownAt_name (p : Place) (i : Nat) : (Raw.name i).knownAt p = false := by
+  cases p <;> rfl
+
+theorem knownAt_subst (u : Raw) : ∀ (p : Place) (j : Nat) (s : Raw), u.knownAt p = true →
+    (u.subst j s).knownAt p = true := by
+  induction u with
+  | name i =>
+      intro p j s h
+      rw [knownAt_name] at h
+      cases h
+  | pair a b iha ihb =>
+      intro p j s h
+      cases p with
+      | nil => rfl
+      | cons side p =>
+          cases side
+          · exact iha p j s h
+          · exact ihb p j s h
+  | _ =>
+      intro p j s _
+      cases p with
+      | nil => rfl
+      | cons side p => cases side <;> rfl
+
+theorem unfoldsOn_knownAt {inFunction : Bool} {v u : Raw} (h : v.unfoldsOn inFunction u = true)
+    {p : Place} (hp : p ∈ v.descentPlaces) : u.knownAt p = true := by
+  simp only [Raw.unfoldsOn, Bool.and_eq_true, List.all_eq_true] at h
+  exact h.1.2 p hp
+
+theorem unfoldsOn_inFunction {v u : Raw} (h : v.unfoldsOn true u = true) :
+    v.onSmallerParts = true := by
+  simp only [Raw.unfoldsOn, Raw.unfolds, Bool.and_eq_true] at h
+  simpa using h.2
+
+theorem stepIn_app_define_unfolds {inFunction : Bool} {v u : Raw} (w : Raw)
+    (h : v.unfoldsOn inFunction u = true) :
+    (Raw.app (.define v w) u).stepIn inFunction = some (.app (w.subst 0 (.define v v)) u) := by
+  have hu : u.isValue = true := by
+    simp only [Raw.unfoldsOn, Bool.and_eq_true] at h
+    exact h.1.1.2
+  cases u <;> simp_all [Raw.stepIn, Raw.isValue]
+
+theorem stepIn_app_define_holds {inFunction : Bool} {v u : Raw} (w : Raw)
+    (h : v.unfoldsOn inFunction u = false) (hu : u ≠ .fail) :
+    (Raw.app (.define v w) u).stepIn inFunction =
+      (u.stepIn inFunction).map (.app (.define v w)) := by
+  cases u <;> simp_all [Raw.stepIn]
+
+theorem stepIn_app_define_unknown {inFunction : Bool} {v u : Raw} (w : Raw) {p : Place}
+    (hp : p ∈ v.descentPlaces) (hk : u.knownAt p = false) (hu : u ≠ .fail) :
+    (Raw.app (.define v w) u).stepIn inFunction =
+      (u.stepIn inFunction).map (.app (.define v w)) := by
+  apply stepIn_app_define_holds w _ hu
+  cases h : v.unfoldsOn inFunction u with
+  | false => rfl
+  | true => rw [unfoldsOn_knownAt h hp] at hk; cases hk
+
+theorem stepIn_app_define_name {inFunction : Bool} {v : Raw} (w : Raw) (i : Nat) {p : Place}
+    (hp : p ∈ v.descentPlaces) : (Raw.app (.define v w) (.name i)).stepIn inFunction = none := by
+  rw [stepIn_app_define_unknown w hp (knownAt_name p i) (by simp)]
+  rfl
+
+theorem stepIn_define_inFunction {v : Raw} (b : Raw) (hv : v.isValue = true)
+    (h : v.onSmallerParts = false) : (Raw.define v b).stepIn true = none := by
+  simp [Raw.stepIn, Raw.unfolds, hv, h]
+
+theorem stepIn_fn (inFunction : Bool) (b : Raw) :
+    (Raw.fn b).stepIn inFunction = (b.stepIn true).map .fn := by
+  simp [Raw.stepIn]
+
+theorem stepIn_fnPair (inFunction : Bool) (b : Raw) :
+    (Raw.fnPair b).stepIn inFunction = (b.stepIn true).map .fnPair := by
+  simp [Raw.stepIn]
 
 theorem step_app_fn (b v : Raw) (hv : v.isValue = true) :
     (Raw.app (.fn b) v).step = some (b.subst 0 v) := by

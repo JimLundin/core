@@ -46,11 +46,6 @@ def Op.eval (o : Op) : Raw → Raw
       | _, _ => .fail
   | _ => .fail
 
-def Raw.shapeKnown : Raw → Bool
-  | .name _ => false
-  | .pair u _ => u.shapeKnown
-  | _ => true
-
 def Raw.apply : Raw → Raw → Option Raw
   | .fn b, v => some (b.subst 0 v)
   | .fnPair b, .pair u v => some ((b.subst 0 (v.lift 0)).subst 0 u)
@@ -65,52 +60,44 @@ def Raw.apply : Raw → Raw → Option Raw
   | .define _ _, _ => none
   | _, v => if v.waits then none else some .fail
 
-def Raw.unfolds (asked : Bool) (v : Raw) : Bool := !asked || v.onSmallerParts
+def Raw.unfolds (inFunction : Bool) (v : Raw) : Bool := !inFunction || v.onSmallerParts
 
-def Raw.stepIn (asked : Bool) : Raw → Option Raw
+def Raw.unfoldsOn (inFunction : Bool) (v u : Raw) : Bool :=
+  v.isValue && u.isValue && (v.descentPlaces.all fun p ↦ u.knownAt p) && v.unfolds inFunction
+
+def Raw.stepIn (inFunction : Bool) : Raw → Option Raw
   | .app .fail _ => some .fail
   | .app _ .fail => some .fail
   | .pair .fail _ => some .fail
   | .pair _ .fail => some .fail
   | .define v b =>
-      if v.isValue then some (b.subst 0 (.define v v))
+      if v.isValue then
+        if v.unfolds inFunction then some (b.subst 0 (.define v v)) else none
       else
-        match v.stepIn asked with
+        match v.stepIn inFunction with
         | some v' => some (.define v' b)
-        | none => (b.stepIn asked).map (.define v)
+        | none => (b.stepIn inFunction).map (.define v)
   | .app (.define v w) u =>
-      if v.isValue && u.isValue && u.shapeKnown && v.unfolds asked then
+      if v.unfoldsOn inFunction u then
         some (.app (w.subst 0 (.define v v)) u)
-      else (u.stepIn asked).map (.app (.define v w))
-  | .app .second (.pair o (.fn b)) =>
-      if o = .fail then some (.app .second .fail)
-      else
-        match o.stepIn asked with
-        | some o' => some (.app .second (.pair o' (.fn b)))
-        | none => (b.stepIn true).map fun b' ↦ .app .second (.pair o (.fn b'))
-  | .app .second (.pair o (.fnPair b)) =>
-      if o = .fail then some (.app .second .fail)
-      else
-        match o.stepIn asked with
-        | some o' => some (.app .second (.pair o' (.fnPair b)))
-        | none => (b.stepIn true).map fun b' ↦ .app .second (.pair o (.fnPair b'))
+      else (u.stepIn inFunction).map (.app (.define v w))
   | .app f v =>
       match (if f.isValue && v.isValue then Raw.apply f v else none) with
       | some r => some r
       | none =>
-        match f.stepIn asked with
-        | some f' => some (.app f' v)
-        | none => (v.stepIn asked).map (.app f)
-  | .fn b => (b.stepIn asked).map .fn
-  | .fnPair b => (b.stepIn asked).map .fnPair
+        match v.stepIn inFunction with
+        | some v' => some (.app f v')
+        | none => (f.stepIn inFunction).map (.app · v)
+  | .fn b => (b.stepIn true).map .fn
+  | .fnPair b => (b.stepIn true).map .fnPair
   | .block f g =>
-      match f.stepIn asked with
+      match f.stepIn inFunction with
       | some f' => some (.block f' g)
-      | none => (g.stepIn asked).map (.block f)
+      | none => (g.stepIn inFunction).map (.block f)
   | .pair u v =>
-      match u.stepIn asked with
+      match u.stepIn inFunction with
       | some u' => some (.pair u' v)
-      | none => (v.stepIn asked).map (.pair u)
+      | none => (v.stepIn inFunction).map (.pair u)
   | _ => none
 
 def Raw.step (t : Raw) : Option Raw := t.stepIn false

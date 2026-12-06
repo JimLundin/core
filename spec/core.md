@@ -157,15 +157,43 @@ In the core, an argument gets smaller in these ways:
 
 - A part that B takes from it is smaller: a name bound by an arm of a block applied to the argument, or to a part of it.
 - A part applied to a value is smaller too. In a request `(o, k)`, `k` is a part of the run, and `k <| w` is the rest of it; this is how `Sequence` and `Handle` walk a run.
-- An `Int` gets smaller when a comparison bounds it on one side and the use steps it by a nonzero integer towards that bound. A comparison gives its pair as `First` when it holds and as `Second` when it does not, so the arm B picks for it knows a bound on each number of the pair: in `{ (m, z) |> …, w |> … } <| (Greater <| (n, 0))` the first arm has `m` above 0, and `IntSub <| (m, 1)` of that `m` is smaller. The second arm has the opposite bound, `w` at most 0. `Holds` passes the bound of the first arm on. The bound is a fixed value, or another place of the argument that the use passes on unchanged. The use steps the number the comparison gave, not the name compared: a function body is run inside before its argument is known, so a use of `n` itself would unfold again before the comparison is decided.
+- An `Int` gets smaller when a comparison bounds it on one side and the use steps it by a nonzero integer towards that bound. A comparison gives its pair as `First` when it holds and as `Second` when it does not, so the arm B picks for it knows a bound on each number of the pair: in `{ (m, z) |> …, w |> … } <| (Greater <| (n, 0))` the first arm has `m` above 0, and `IntSub <| (m, 1)` of that `m` is smaller. The second arm has the opposite bound, `w` at most 0. `Holds` passes the bound of the first arm on. The bound is a fixed value, or another place of the argument that the use passes on unchanged. The use steps the number the comparison gave, not the name compared: the bound is known of the number the arm was given.
 
 - An `Int` also gets smaller when the use divides it by an integer of at least 2 and a comparison bounds it below by a number of at least 1: `IntDiv <| (m, 10)` of an `m` that is at least 10 is smaller. Below 1 it is not, since `IntDiv <| (0, 2)` is 0 again.
 
 Where the argument is a product, its places may get smaller in turn. There must be an order of measures in which each use makes one smaller and passes on unchanged the places of those that come before it. `refused` means the term is a compile-time error and does not run.
 
-A request stands between when the use is inside the `k` of a request, `Second <| (o, k)`. The request may be written out, or reached by running the definition first with its own name left alone, as `Sequence <| (Perform <| o, rest)` runs to `Second <| (o, w |> rest <| w)`. Every other use must make the argument smaller.
+A request stands between when the use is inside the `k` of a request, `Second <| (o, k)`. The request may be written out, or reached by running the body of the definition first with its own name left alone, as `Sequence <| (Perform <| o, rest)` runs to `Second <| (o, w |> rest <| w)`. Every other use must make the argument smaller.
 
-A run is run as far as it can be before its request is answered, inside `k` as well. A definition that needs R2 is not unfolded inside the `k` of a request: there each unfolding gives another request, and nothing answers them before the program runs. It is unfolded once the request is answered and the run reaches it, so each answer runs one turn. The effects section below has examples.
+A program is run before all of it is known: inside a function before its argument is given, and so inside the `k` of a request before the answer. A use of a definition's own name may therefore meet an argument that is partly names, and one rule says when it is unfolded.
+
+The places of the argument that a definition descends on are those where one of its uses takes a part, those where one steps or divides an `Int`, and those where the bound of such a step stands. A place is known in an argument unless a name stands there, or stands where a pair holding that place would be. A definition that uses its own name is unfolded on an argument exactly when the argument is a value, with nothing in it still waiting to run, and every place the definition descends on is known in it. Every unfolding then uses up something finite that is there: a case or a pair a part is taken from, or a step of a number towards its bound. A use that meets a name at one of those places is not unfolded. It stays in the residual program as the call it is, and is unfolded when the name is given. A place the definition only passes on may hold a name.
+
+A use behind a request uses up an answer, and this is the one exception. Inside a function whose argument is not yet given no answer has arrived, and the `k` of a request is such a function. So a definition that needs R2 is not unfolded inside a function, applied or not: each unfolding would give another request, and nothing answers them before the program runs. It is unfolded once the function is applied and the run reaches it, which for `k` is when the request is answered, so each answer runs one turn. The effects section below has examples.
+
+`Times` adds `a` up once for each `Succ` of a natural number: it descends on the second place and passes the first on. `SumTo` descends on its whole argument, an `Int` stepped down to 0.
+
+```core-defs
+Times = (a, n) |> { z |> 0, m |> IntAdd <| (a, Times <| (a, m)) } <| n
+SumTo = n |> {
+  (m, z) |> IntAdd <| (m, SumTo <| (IntSub <| (m, 1)))
+  w |> 0
+} <| (Greater <| (n, 0))
+```
+
+Where the number of times is a name the call stays, and it runs when the name is given. Where one `Succ` is known, one unfolding is made. The first place is not descended on, so it may be a name while the whole of the second is used up.
+
+```core-runs
+n |> Times <| (3, n)                  ⇒  n |> Times <| (3, n)
+(n |> Times <| (3, n)) <| Two         ⇒  6
+n |> Times <| (3, Succ <| n)          ⇒  n |> IntAdd <| (3, Times <| (3, n))
+WithInput <| (a |> Times <| (a, Two))  ⇒
+  Second <| (Input <| Int, a |> Finish <| (IntAdd <| (a, IntAdd <| (a, 0))))
+  then input = 5                      ⇒  Finish <| 10
+WithInput <| SumTo                    ⇒  Second <| (Input <| Int, n |> Finish <| (SumTo <| n))
+  then input = 4                      ⇒  Finish <| 10
+  then input = -4                     ⇒  Finish <| 0
+```
 
 ```core-runs
 Forever = (n |> Forever <| (IntAdd <| (n, 1))) |> Forever <| 0  ⇒  refused
@@ -346,7 +374,7 @@ HandleFirst <| (AddTenIn, AskThenSay)                          ⇒  Second <| (1
 Handle <| (Quiet, HandleFirst <| (AddTenIn, AskThenSay))       ⇒  11
 ```
 
-`Chat` is R2 written in the core, with a row of two effects: `First <| ()` reads a line and `Second <| line` prints it. Print's reply is not used. The run stops at the first read, and inside it at the print; the `Chat` after the print is left as it is. `ReadOnce` answers a read with 5 and stops at the first print, giving what was printed. Without a request between, the same loop is refused, and so is a definition with no request and no smaller argument, even when its use sits beside a request.
+`Chat` is R2 written in the core, with a row of two effects: `First <| ()` reads a line and `Second <| line` prints it. Print's reply is not used. The run stops at the first read, and inside it at the print; the `Chat` after the print is left as it is. `ReadOnce` answers a read with 5 and stops at the first print, giving what was printed. `Later` answers a request with a function that waits for the reply. That function is the rest of the run as much as `k` is, so after the read and the print the next `Chat` is left as it is inside it. `Ticks` names itself in `k` without an argument, and is left there in the same way. Without a request between, the same loop is refused, and so is a definition with no request and no smaller argument, even when its use sits beside a request.
 
 ```core-defs
 Chat = u |> Sequence <| (
@@ -354,12 +382,17 @@ Chat = u |> Sequence <| (
   line |> Sequence <| (Perform <| (Second <| line), z |> Chat <| ())
 )
 ReadOnce = { v |> v, (o, k) |> { r |> k <| 5, p |> p } <| o }
+Later = { v |> v, (o, k) |> (reply |> k <| reply) }
+Ticks = n |> Second <| (n, w |> Ticks)
 ```
 
 ```core-runs
 Chat <| ()                        ⇒
   Second <| (First <| (), w |> Second <| (Second <| w, z |> Chat <| ()))
 Handle <| (ReadOnce, Chat <| ())  ⇒  5
+Handle <| (Later, Chat <| ())     ⇒  line |> z |> Handle <| (Later, Chat <| ())
+Handle <| (Later, Chat <| ()) <| "hi" <| ()  ⇒  line |> z |> Handle <| (Later, Chat <| ())
+Ticks <| 1                        ⇒  Second <| (1, w |> Ticks)
 Silent = (u |> Sequence <| (Finish <| (), z |> Silent <| ())) |> Silent <| ()  ⇒  refused
 Loop = (n |> Second <| (n, w |> Loop <| (w, 1))) |>
   Handle <| ({ v |> v, (o, k) |> o }, Loop <| 5)  ⇒  5

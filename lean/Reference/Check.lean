@@ -2,8 +2,17 @@ import Reference.Interp
 
 namespace Core
 
+def Raw.runBody (fuel : Nat) : Raw → Option Raw
+  | .fn b => (b.runFinished fuel).map .fn
+  | .fnPair b => (b.runFinished fuel).map .fnPair
+  | .block f g =>
+    match f.runBody fuel, g.runBody fuel with
+    | some f', some g' => some (.block f' g')
+    | _, _ => none
+  | t => t.runFinished fuel
+
 def Raw.asksAfterRunning (v : Raw) : Bool :=
-  match v.runFinished 10000 with
+  match v.runBody 10000 with
   | some r => r.asksBetween
   | none => false
 

@@ -263,4 +263,13 @@ def Raw.onSmallerParts (v : Raw) : Bool :=
 def Raw.asksBetween (v : Raw) : Bool :=
   orderedCalls (v.recursion.filter fun c ↦ !c.asked)
 
+def Raw.descentPlaces (v : Raw) : List Place :=
+  v.recursion.flatMap fun c ↦ c.measures.flatMap Measure.places
+
+def Raw.knownAt : Place → Raw → Bool
+  | _, .name _ => false
+  | .first :: p, .pair u _ => u.knownAt p
+  | .second :: p, .pair _ v => v.knownAt p
+  | _, _ => true
+
 end Core
