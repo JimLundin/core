@@ -17,6 +17,8 @@ def Raw.isValue : Raw → Bool
   | .merge left right => left.isValue && right.isValue
   | .meet (.opened label _) (.filled other content) =>
       other == label && content.refersToItself && content.isValue
+  | .meet (.filled other content) (.opened label _) =>
+      other == label && content.refersToItself && content.isValue
   | .meet _ _ => false
   | _ => true
 
@@ -24,12 +26,16 @@ def Raw.apply : Raw → Raw → Option Raw
   | _, .empty => some .empty
   | .opened label body, .filled other content =>
       if other = label then some (body.subst 0 (Raw.unrolled label content)) else some .empty
+  | .filled other content, .opened label body =>
+      if other = label then some (body.subst 0 (Raw.unrolled label content)) else some .empty
   | .opened _ _, .opened _ _ => some .empty
+  | .filled _ _, .filled _ _ => some .empty
   | .opened label body, .merge first second =>
       some (.merge (.meet (.opened label body) first) (.meet (.opened label body) second))
+  | .filled label content, .merge first second =>
+      some (.merge (.meet (.filled label content) first) (.meet (.filled label content) second))
   | .merge first second, argument =>
       some (.merge (.meet first argument) (.meet second argument))
-  | .filled _ _, _ => some .empty
   | .empty, _ => some .empty
   | _, _ => none
 
@@ -59,7 +65,13 @@ def Raw.fire (inFunction : Bool) (left right : Raw) : Option Raw :=
         if other == label && content.choosesOn argument then
           some (.meet (body.subst 0 (Raw.unrolled label content)) argument)
         else Raw.apply left right
+    | .meet (.filled other content) (.opened label body), argument =>
+        if other == label && content.choosesOn argument then
+          some (.meet (body.subst 0 (Raw.unrolled label content)) argument)
+        else Raw.apply left right
     | .opened label _, .filled other content =>
+        if other == label && !content.unrolls inFunction then none else Raw.apply left right
+    | .filled other content, .opened label _ =>
         if other == label && !content.unrolls inFunction then none else Raw.apply left right
     | _, _ => Raw.apply left right
   else none

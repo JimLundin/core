@@ -129,6 +129,18 @@ Handle <|> (run <| HandleFirst <|> (run <| AskThenSay) <|> (handler <| EchoIn)) 
   (handler <| Quiet)  ⇒  Heard <| Ping
 ```
 
+A meeting is the same in either order, so a map may as well be met from the right by what it takes.
+
+```core-runs
+(asked <| Ping) <|> Perform  ⇒  Ask <| (operation <| Ping, rest <| Finish)
+(reply <| Found) <|> Finish  ⇒  Done <| Found
+(Done <| Found) <|> Echo  ⇒  Found
+(Ask <| (operation <| Ping, rest <| Finish)) <|> Echo  ⇒  Done <| Heard <| Ping
+(next <| Finish) <|> ((run <| Done <| Found) <|> Sequence)  ⇒  Done <| Found
+(handler <| Echo) <|> ((run <| AskTwice) <|> Handle)  ⇒
+  Pair <| (one <| Heard <| Ping, two <| Heard <| Pong)
+```
+
 A run may be endless. `Chat` is a run without end, with a row of two effects: `Here <| Read` reads a line and `There <| line` prints it. The reply to a print is not used. The run stops at the first read, and inside it at the print; the `Chat` after the print is left as it is written, since `Chat` holds one opened name and cannot choose at once. `ReadOnce` answers a read with `Hi` and stops at the first print, giving what was printed. `Later` answers a request with a map that waits for the reply; that map is the rest of the run as much as `rest` is, so after the read and the print the next `Chat` is left as it is inside it. `Ticks` names itself in `rest` without meeting anything, and is left there in the same way. A `Chat` written inside an opened name is left as it is as well, though `ReadOnce` would end it, and runs when the name is filled.
 
 ```core-defs

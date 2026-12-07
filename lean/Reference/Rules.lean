@@ -13,6 +13,16 @@ theorem step_miss {label other : String} (body content : Raw) (h : other ≠ lab
     (Raw.meet (.opened label body) (.filled other content)).step = some .empty := by
   simp [Raw.step, Raw.stepIn, Raw.fire, Raw.isValue, Raw.apply, Raw.unrolls, hv, h]
 
+theorem step_fill_exchanged (label : String) (body content : Raw) (hv : content.isValue = true) :
+    (Raw.meet (.filled label content) (.opened label body)).step =
+      some (body.subst 0 (Raw.unrolled label content)) := by
+  simp [Raw.step, Raw.stepIn, Raw.fire, Raw.isValue, Raw.apply, Raw.unrolls, hv]
+
+theorem step_miss_exchanged {label other : String} (body content : Raw) (h : other ≠ label)
+    (hv : content.isValue = true) :
+    (Raw.meet (.filled other content) (.opened label body)).step = some .empty := by
+  simp [Raw.step, Raw.stepIn, Raw.fire, Raw.isValue, Raw.apply, Raw.unrolls, hv, h]
+
 theorem step_distributeLeft (first second argument : Raw) (hf : first.isValue = true)
     (hs : second.isValue = true) (ha : argument.isValue = true) (hn : argument ≠ .empty) :
     (Raw.meet (.merge first second) argument).step =
@@ -48,6 +58,11 @@ theorem meeting (label : String) (body content : Raw) :
       (body.subst 0 (Raw.unrolled label content)) :=
   .single .fill
 
+theorem meeting_exchanged (label : String) (body content : Raw) :
+    Reds (.meet (.filled label content) (.opened label body))
+      (body.subst 0 (Raw.unrolled label content)) :=
+  .single .fillExchanged
+
 theorem meeting_without_itself (label : String) (body value : Raw) :
     Reds (.meet (.opened label body) (.filled label (value.lift 0))) (body.subst 0 value) := by
   have h := meeting label body (value.lift 0)
@@ -57,13 +72,17 @@ theorem missing {label other : String} (body content : Raw) (h : other ≠ label
     Reds (.meet (.opened label body) (.filled other content)) .empty :=
   .single (.miss h)
 
+theorem missing_exchanged {label other : String} (body content : Raw) (h : other ≠ label) :
+    Reds (.meet (.filled other content) (.opened label body)) .empty :=
+  .single (.missExchanged h)
+
 theorem map_on_map (label other : String) (body body' : Raw) :
     Reds (.meet (.opened label body) (.opened other body')) .empty :=
   .single .mapOnMap
 
-theorem filled_left (label : String) (content argument : Raw) :
-    Reds (.meet (.filled label content) argument) .empty :=
-  .single .filledLeft
+theorem filled_on_filled (label other : String) (content content' : Raw) :
+    Reds (.meet (.filled label content) (.filled other content')) .empty :=
+  .single .filledOnFilled
 
 theorem nothing_left (argument : Raw) : Reds (.meet .empty argument) .empty :=
   .single .nothingLeft
@@ -77,6 +96,12 @@ theorem choosing {label other : String} (body body' content : Raw) (h : other �
   .step .distributeLeft
     (.step (.inMergeLeft .fill) (.step (.inMergeRight (.miss (Ne.symm h))) (.single .unitRight)))
 
+theorem choosing_exchanged {label other : String} (body body' content : Raw) (h : other ≠ label) :
+    Reds (.meet (.filled label content) (.merge (.opened label body) (.opened other body')))
+      (body.subst 0 (Raw.unrolled label content)) :=
+  .step .distributeRight (.step (.inMergeLeft .fillExchanged)
+    (.step (.inMergeRight (.missExchanged (Ne.symm h))) (.single .unitRight)))
+
 theorem projecting {label other : String} (content content' : Raw) (h : other ≠ label) :
     Reds (.meet (.opened label (.name 0))
         (.merge (.filled label content) (.filled other content')))
@@ -84,6 +109,14 @@ theorem projecting {label other : String} (content content' : Raw) (h : other �
   refine .step .distributeRight (.step (.inMergeLeft .fill) ?_)
   simp only [Raw.subst, ite_true]
   exact .step (.inMergeRight (.miss h)) (.single .unitRight)
+
+theorem projecting_exchanged {label other : String} (content content' : Raw) (h : other ≠ label) :
+    Reds (.meet (.merge (.filled label content) (.filled other content'))
+        (.opened label (.name 0)))
+      (Raw.unrolled label content) := by
+  refine .step .distributeLeft (.step (.inMergeLeft .fillExchanged) ?_)
+  simp only [Raw.subst, ite_true]
+  exact .step (.inMergeRight (.missExchanged h)) (.single .unitRight)
 
 theorem every_arm_every_entry {label other : String} (body body' content content' : Raw)
     (h : other ≠ label) :
@@ -125,9 +158,14 @@ theorem red_lift {a b : Raw} (h : Red a b) : ∀ c, Red (a.lift c) (b.lift c) :=
       exact .fill
   | miss hne => intro c; exact .miss hne
   | mapOnMap => intro c; exact .mapOnMap
-  | filledLeft => intro c; exact .filledLeft
+  | fillExchanged =>
+      intro c
+      rw [lift_subst_hi _ 0 c _ (Nat.zero_le _), unrolled_lift]
+      exact .fillExchanged
+  | missExchanged hne => intro c; exact .missExchanged hne
+  | filledOnFilled => intro c; exact .filledOnFilled
   | distributeLeft => intro c; exact .distributeLeft
-  | distributeRight => intro c; exact .distributeRight
+  | distributeRight hn => intro c; exact .distributeRight (isNamed_lift hn c)
   | nothingLeft => intro c; exact .nothingLeft
   | nothingRight => intro c; exact .nothingRight
   | unitLeft => intro c; exact .unitLeft

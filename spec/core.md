@@ -13,7 +13,7 @@ m <|> e         a meeting
 x               what x holds
 ```
 
-A name is a word. It is public, and an opened name meets the filled name of the same spelling and nothing else.
+A name is a word. It is public, and an opened name meets the filled name of the same spelling, on either side, and nothing else.
 
 ## Reading
 
@@ -36,20 +36,23 @@ So a filled name may refer to itself, and this is the only way anything refers t
 
 ## Laws
 
-`a ≡ b` means the two sides are the same program, and `y` is a name other than `x`.
+`a ≡ b` means the two sides are the same program, `y` is a name other than `x`, and `z` is any name, `x` or another.
 
 ```
 (x |> f) <|> (x <| a)  ≡  f, where x holds a
+(x <| a) <|> (x |> f)  ≡  f, where x holds a
 (x |> f) <|> (y <| a)  ≡  ()
-(x |> f) <|> (y |> g)  ≡  ()
-(x <| a) <|> e         ≡  ()
+(y <| a) <|> (x |> f)  ≡  ()
+(x |> f) <|> (z |> g)  ≡  ()
+(x <| a) <|> (z <| b)  ≡  ()
 ```
 
-In the first law, what `x <| a` holds is `a`, where `x` holds what `x <| a` holds. When `a` does not use `x`, that is `a` itself.
+In the first two laws, what `x <| a` holds is `a`, where `x` holds what `x <| a` holds. When `a` does not use `x`, that is `a` itself.
 
 ```
 { m, n } <|> e         ≡  ( m <|> e, n <|> e )
 (x |> f) <|> ( d, e )  ≡  ( (x |> f) <|> d, (x |> f) <|> e )
+(x <| a) <|> ( d, e )  ≡  ( (x <| a) <|> d, (x <| a) <|> e )
 () <|> e               ≡  ()
 m <|> ()               ≡  ()
 ```
@@ -65,7 +68,9 @@ m <|> ()               ≡  ()
 { a }            ≡  a
 ```
 
-A comma on the left of a meeting is taken apart first. A comma on the right is taken apart only for an opened name on the left. A filled name is one name whatever it holds, so `x <| ( d, e )` is not taken apart.
+A comma on the left of a meeting is taken apart first. A comma on the right is taken apart only for an opened or a filled name on the left. A filled name is one name whatever it holds, so `x <| ( d, e )` is not taken apart.
+
+So a meeting is the same in either order: where each side runs to opened names, filled names and commas, `m <|> e` and `e <|> m` run to the same result, up to the order and the grouping of the comma.
 
 ## Running
 
@@ -105,6 +110,18 @@ An opened name meets the filled name of its spelling, and inside it the name hol
 (x |> x |> x) <|> (x <| Ada) <|> (x <| Bob)  ⇒  Bob
 ```
 
+A filled name meets the opened name of its spelling in the same way.
+
+```core-runs
+(x <| Ada) <|> (x |> x)                                ⇒  Ada
+(x <| Ada) <|> (x |> Pair <| first <| x)               ⇒  Pair <| first <| Ada
+(y <| Bob) <|> ((x <| Ada) <|> (x |> y |> (x, y)))     ⇒  (Ada, Bob)
+(f <| x |> x) <|> (f |> f <|> (x <| Ada))              ⇒  Ada
+(f <| x |> x) <|> (f |> (x <| Ada) <|> f)              ⇒  Ada
+{ x <| { Ada, Bob } } <|> { x |> x }                   ⇒  (Bob, Ada)
+(x <| (y <| Bob, z <| x)) <|> (x |> x <|> (y |> y))    ⇒  Bob
+```
+
 Inside its own filling a name holds the filling itself.
 
 ```core-runs
@@ -112,33 +129,55 @@ Inside its own filling a name holds the filling itself.
 (x |> (z |> (y |> y) <|> z) <|> x) <|> (x <| (y <| Bob, z <| x))  ⇒  Bob
 ```
 
-It misses another name, a map met with a map gives nothing, and a filled name meets nothing.
+It misses another name in either order, a map met with a map gives nothing, and so does a filled name met with a filled name.
 
 ```core-runs
 (x |> x) <|> (y <| Ada)             ⇒  ()
+(y <| Ada) <|> (x |> x)             ⇒  ()
+{ x |> x } <|> { y <| Ada }         ⇒  ()
+{ y <| Ada } <|> { x |> x }         ⇒  ()
 (x |> x) <|> (y |> y)               ⇒  ()
 (x |> x) <|> (x |> x)               ⇒  ()
 (x <| Ada) <|> (x <| Bob)           ⇒  ()
-(x <| Ada) <|> (x |> x)             ⇒  ()
+(x <| Ada) <|> (y <| Bob)           ⇒  ()
+{ x <| Ada } <|> { y <| Bob }       ⇒  ()
 (x <| Ada) <|> (x <| Bob, y <| Cy)  ⇒  ()
+(x <| Bob, y <| Cy) <|> (x <| Ada)  ⇒  ()
 ```
 
-Maps side by side each meet what they are met with. So they choose.
+Maps side by side each meet what they are met with, and a filled name met with maps side by side meets each of them. So they choose, in either order.
 
 ```core-runs
 { x |> x, y |> Seen <| () } <|> (x <| Ada)  ⇒  Ada
 { x |> x, y |> Seen <| () } <|> (y <| Ada)  ⇒  Seen <| ()
 { x |> x, y |> Seen <| () } <|> (z <| Ada)  ⇒  ()
 ( x |> x, y |> Seen <| () ) <|> (y <| Ada)  ⇒  Seen <| ()
+(x <| Ada) <|> { x |> x, y |> Seen <| () }  ⇒  Ada
+(y <| Ada) <|> { x |> x, y |> Seen <| () }  ⇒  Seen <| ()
+(z <| Ada) <|> { x |> x, y |> Seen <| () }  ⇒  ()
+(y <| Ada) <|> ( x |> x, y |> Seen <| () )  ⇒  Seen <| ()
 ```
 
-An opened name met with things side by side meets each of them. So it projects, and maps side by side met with things side by side meet every one with every map.
+An opened name met with things side by side meets each of them. So it projects, and maps side by side met with things side by side meet every one with every map. Things side by side met with an opened name or with maps do the same.
 
 ```core-runs
 (x |> x) <|> (x <| Ada, y <| Bob)            ⇒  Ada
 (y |> y) <|> { x <| Ada, y <| Bob }          ⇒  Bob
 { x |> x, y |> y } <|> (x <| Ada, y <| Bob)  ⇒  (Ada, Bob)
 { x |> Got <| x, y |> y } <|> (y <| Bob, x <| Ada)  ⇒  (Bob, Got <| Ada)
+(x <| Ada, y <| Bob) <|> (x |> x)            ⇒  Ada
+{ x <| Ada, y <| Bob } <|> (y |> y)          ⇒  Bob
+(x <| Ada, y <| Bob) <|> { x |> x, y |> y }  ⇒  (Ada, Bob)
+(y <| Bob, x <| Ada) <|> { x |> Got <| x, y |> y }  ⇒  (Bob, Got <| Ada)
+```
+
+Opened and filled names may stand side by side on both sides, and the meeting is the same in either order.
+
+```core-runs
+{ x |> x, y <| Bob } <|> (x <| Ada, y |> y)  ⇒  (Ada, Bob)
+(x <| Ada, y |> y) <|> { x |> x, y <| Bob }  ⇒  (Ada, Bob)
+{ x |> x, x <| Bob } <|> { x <| Ada, x |> Got <| x }  ⇒  (Ada, Got <| Bob)
+{ x <| Ada, x |> Got <| x } <|> { x |> x, x <| Bob }  ⇒  (Ada, Got <| Bob)
 ```
 
 Nothing meets nothing, and is met with nothing.
@@ -149,6 +188,9 @@ Nothing meets nothing, and is met with nothing.
 (x |> x) <|> ()            ⇒  ()
 { x |> x, y |> y } <|> {}  ⇒  ()
 (x <| Ada) <|> ()          ⇒  ()
+() <|> (x |> x)            ⇒  ()
+{} <|> { x <| Ada, y <| Bob }  ⇒  ()
+(x <| Ada, y <| Bob) <|> {}    ⇒  ()
 ```
 
 Nothing beside a term is that term, and the order and the grouping of things side by side do not matter.

@@ -29,6 +29,15 @@ theorem red_holding (label : String) (body value : Raw) :
   have h := Red.fill (label := label) (body := body) (content := value.lift 0)
   rwa [Raw.unrolled, lift_zero_subst_zero] at h
 
+theorem red_holding_exchanged (label : String) (body value : Raw) :
+    Red (.meet (holding label value) (.opened label body)) (body.subst 0 value) := by
+  have h := Red.fillExchanged (label := label) (body := body) (content := value.lift 0)
+  rwa [Raw.unrolled, lift_zero_subst_zero] at h
+
+theorem red_holding_miss_exchanged {label other : String} (body value : Raw) (h : other ≠ label) :
+    Red (.meet (holding other value) (.opened label body)) .empty :=
+  .missExchanged h
+
 theorem red_holding_miss {label other : String} (body value : Raw) (h : other ≠ label) :
     Red (.meet (.opened label body) (holding other value)) .empty :=
   .miss h
@@ -130,6 +139,19 @@ theorem runMap_request (whenDone whenAsked operation rest : Raw) :
       (whenAsked.subst 0 (requestOf operation rest)) := by
   refine .step .distributeLeft (.step (.inMergeLeft (red_holding_miss _ _ (by decide))) ?_)
   exact .step (.inMergeRight (red_holding _ _ _)) (.single .unitLeft)
+
+theorem done_runMap (whenDone whenAsked value : Raw) :
+    Reds (.meet (done value) (runMap whenDone whenAsked)) (whenDone.subst 0 value) := by
+  refine .step .distributeRight (.step (.inMergeLeft (red_holding_exchanged _ _ _)) ?_)
+  refine .step (.inMergeRight (red_holding_miss_exchanged _ _ (by decide))) ?_
+  exact .single .unitRight
+
+theorem request_runMap (whenDone whenAsked operation rest : Raw) :
+    Reds (.meet (request operation rest) (runMap whenDone whenAsked))
+      (whenAsked.subst 0 (requestOf operation rest)) := by
+  refine .step .distributeRight
+    (.step (.inMergeLeft (red_holding_miss_exchanged _ _ (by decide))) ?_)
+  exact .step (.inMergeRight (red_holding_exchanged _ _ _)) (.single .unitLeft)
 
 def finish : Raw := .opened "reply" (done (.name 0))
 

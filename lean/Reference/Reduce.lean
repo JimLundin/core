@@ -2,22 +2,39 @@ import Reference.Interp
 
 namespace Core
 
+def Raw.isNamed : Raw → Bool
+  | .opened _ _ => true
+  | .filled _ _ => true
+  | _ => false
+
+theorem isNamed_lift {t : Raw} (h : t.isNamed = true) (c : Nat) : (t.lift c).isNamed = true := by
+  cases t <;> simp_all [Raw.isNamed, Raw.lift]
+
+theorem isNamed_subst {t : Raw} (h : t.isNamed = true) (j : Nat) (s : Raw) :
+    (t.subst j s).isNamed = true := by
+  cases t <;> simp_all [Raw.isNamed, Raw.subst]
+
 inductive Red : Raw → Raw → Prop where
   | fill {label : String} {body content : Raw} :
       Red (.meet (.opened label body) (.filled label content))
         (body.subst 0 (Raw.unrolled label content))
+  | fillExchanged {label : String} {body content : Raw} :
+      Red (.meet (.filled label content) (.opened label body))
+        (body.subst 0 (Raw.unrolled label content))
   | miss {label other : String} {body content : Raw} : other ≠ label →
       Red (.meet (.opened label body) (.filled other content)) .empty
+  | missExchanged {label other : String} {body content : Raw} : other ≠ label →
+      Red (.meet (.filled other content) (.opened label body)) .empty
   | mapOnMap {label other : String} {body body' : Raw} :
       Red (.meet (.opened label body) (.opened other body')) .empty
-  | filledLeft {label : String} {content argument : Raw} :
-      Red (.meet (.filled label content) argument) .empty
+  | filledOnFilled {label other : String} {content content' : Raw} :
+      Red (.meet (.filled label content) (.filled other content')) .empty
   | distributeLeft {first second argument : Raw} :
       Red (.meet (.merge first second) argument)
         (.merge (.meet first argument) (.meet second argument))
-  | distributeRight {label : String} {body first second : Raw} :
-      Red (.meet (.opened label body) (.merge first second))
-        (.merge (.meet (.opened label body) first) (.meet (.opened label body) second))
+  | distributeRight {left first second : Raw}
+      (named : left.isNamed = true := by first | rfl | assumption) :
+      Red (.meet left (.merge first second)) (.merge (.meet left first) (.meet left second))
   | nothingLeft {argument : Raw} : Red (.meet .empty argument) .empty
   | nothingRight {left : Raw} : Red (.meet left .empty) .empty
   | unitLeft {right : Raw} : Red (.merge .empty right) right
@@ -49,13 +66,21 @@ theorem apply_sound {left right result : Raw} (h : Raw.apply left right = some r
     · rename_i he
       cases h
       exact .miss he
+  · split at h
+    · rename_i he
+      cases h
+      subst he
+      exact .fillExchanged
+    · rename_i he
+      cases h
+      exact .missExchanged he
   all_goals first
     | cases h
       first
         | exact .mapOnMap
+        | exact .filledOnFilled
         | exact .distributeRight
         | exact .distributeLeft
-        | exact .filledLeft
         | exact .nothingLeft
     | cases h
 
@@ -70,6 +95,16 @@ theorem fire_sound {inFunction : Bool} {left right result : Raw}
         simp only [Bool.and_eq_true, beq_iff_eq] at hc
         rw [hc.1]
         exact .inMeetLeft .fill
+      · exact apply_sound h
+    · split at h
+      · rename_i hc
+        cases h
+        simp only [Bool.and_eq_true, beq_iff_eq] at hc
+        rw [hc.1]
+        exact .inMeetLeft .fillExchanged
+      · exact apply_sound h
+    · split at h
+      · cases h
       · exact apply_sound h
     · split at h
       · cases h
