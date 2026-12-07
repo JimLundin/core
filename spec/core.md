@@ -122,8 +122,8 @@ There is one way a program runs, and compiling is the first part of it.
 
 - **One way to run.** A term is run until nothing more can run. There is no checker beside it. Input is a request to the host, so compiling is running before the host has answered anything; what cannot be decided is left in the residual program, inside the rest of the request it waits on.
 - **Any number of times.** A residual program can be run again when an answer arrives, and again after that. Answering a request is applying its `k` to the reply, an ordinary application, so running, answering and running again gives what answering first and running once gives. With every answer present at compile time, the whole program runs away to its result.
-- **A check is an application.** A type is a map that gives back what it accepts. Running a check at compile time has three outcomes: it gives the value back and disappears; it fails, which is a compile-time error; or it depends on an answer not yet there, and then it stays and the arrow around it names `Fail`.
-- **What waits on an answer stays.** The reply to a request is not known until the request is answered. A check on it stays in the rest of the request, and is decided when the answer is applied.
+- **A check is an application.** A type is a map that gives back what it accepts. Running a check at compile time has four outcomes: it gives the value back and disappears; it fails, which is a compile-time error; it is applied to a name already known to have passed it, and gives the name back and disappears before the value is there; or it depends on an answer not yet there, and then it stays and the arrow around it names `Fail`.
+- **What waits on an answer stays.** The reply to a request is not known until the request is answered. A check on it that it is known to have passed gives it back before the answer comes. Any other check on it stays in the rest of the request, and is decided when the answer is applied.
 
 ## What is known of a name
 
