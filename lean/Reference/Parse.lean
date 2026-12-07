@@ -4,7 +4,7 @@ namespace Core
 
 namespace Parse
 
-def meetingMark : String := "·"
+def meetingMark : String := "<|>"
 
 inductive Tok where
   | ident : String → Tok

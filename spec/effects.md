@@ -8,27 +8,27 @@ An effect is a sum of operations, each with its columns, together with what each
 Get: Effect = { Get: (n: Nat) |> Nat }
 ```
 
-A request is an operation beside `k`, the rest of the run, which waits for the reply and gives `X`, what the run finally gives: `Ask <| (operation <| Get[n], rest <| k: ((reply: Nat) |> X))`. The rest is an opened name, `reply`, and `k[w]` is `k` met with the reply `w`, `k · (reply <| w)`. A row of several effects is written `|E, F>`: it asks with the operations of E and with those of F. `Sequence`, `Handle` and `HandleFirst` are the named things of the same names below.
+A request is an operation beside `k`, the rest of the run, which waits for the reply and gives `X`, what the run finally gives: `Ask <| (operation <| Get[n], rest <| k: ((reply: Nat) |> X))`. The rest is an opened name, `reply`, and `k[w]` is `k` met with the reply `w`, `k <|> (reply <| w)`. A row of several effects is written `|E, F>`: it asks with the operations of E and with those of F. `Sequence`, `Handle` and `HandleFirst` are the named things of the same names below.
 
 ```
 K1  Effect                    ≡  a function from a sum of operations to Type: the reply to each
 
 E1  Op[u]                     ≡  Ask <| (operation <| Op[u], rest <| (reply |> Done <| reply))
-E2  Sequence · (run <| Ask <| (operation <| o, rest <| k)) · (next <| n)
-                              ≡  Ask <| (operation <| o, rest <| (reply |> Sequence · (run <| k[reply]) · (next <| n)))
+E2  Sequence <|> (run <| Ask <| (operation <| o, rest <| k)) <|> (next <| n)
+                              ≡  Ask <| (operation <| o, rest <| (reply |> Sequence <|> (run <| k[reply]) <|> (next <| n)))
 E3  (a) |E> b                 ≡  (a) |> X,
                                  X the least type with { Done |> b, Ask |> (operation <| o, rest <| k: ((reply: E[o]) |> X)) }
 E4  |>                        ≡  |E> with no cases in E
-E5  Sequence · (run <| c) · (next <| (reply |> Done <| reply))  ≡  c
-E6  Sequence · (run <| Sequence · (run <| c) · (next <| f)) · (next <| g)
-                              ≡  Sequence · (run <| c) · (next <| (reply |> Sequence · (run <| f[reply]) · (next <| g)))
+E5  Sequence <|> (run <| c) <|> (next <| (reply |> Done <| reply))  ≡  c
+E6  Sequence <|> (run <| Sequence <|> (run <| c) <|> (next <| f)) <|> (next <| g)
+                              ≡  Sequence <|> (run <| c) <|> (next <| (reply |> Sequence <|> (run <| f[reply]) <|> (next <| g)))
 
-M1  ·                         ≡  <E| with no cases in E
-M2  (x: T |E> body) · (x <| v)  ≡  |E> body, where x holds v
+M1  <|>                       ≡  <E| with no cases in E
+M2  (x: T |E> body) <|> (x <| v)  ≡  |E> body, where x holds v
 
-H1  h <E| (Done <| v)         ≡  h · (Done <| v)
+H1  h <E| (Done <| v)         ≡  h <|> (Done <| v)
 H2  h <E| (Ask <| (operation <| Op[u], rest <| k))
-                              ≡  h · (Ask <| (operation <| Op[u], rest <| (reply |> h <E| k[reply])))   Op in E
+                              ≡  h <|> (Ask <| (operation <| Op[u], rest <| (reply |> h <E| k[reply])))   Op in E
 H3  h <E| (Ask <| (operation <| Op[u], rest <| k))
                               ≡  Ask <| (operation <| Op[u], rest <| (reply |> h <E| k[reply]))          Op not in E
 ```
@@ -58,27 +58,27 @@ Finish <| reply |> Done <| reply
 Perform <| asked |> Ask <| (operation <| asked, rest <| Finish)
 Request <| asked |> then |> Ask <| (operation <| asked, rest <| then)
 Answer <| value |> reply <| value
-Sequence <| run |> next |> (loop |> loop) · (loop <| {
-  Done |> next · (reply <| Done)
-  Ask |> Request · (asked <| (operation |> operation) · Ask) · (then <| (
-    reply |> loop · ((rest |> rest) · Ask · (Answer · (value <| reply)))
+Sequence <| run |> next |> (loop |> loop) <|> (loop <| {
+  Done |> next <|> (reply <| Done)
+  Ask |> Request <|> (asked <| (operation |> operation) <|> Ask) <|> (then <| (
+    reply |> loop <|> ((rest |> rest) <|> Ask <|> (Answer <|> (value <| reply)))
   ))
-}) · run
-Handle <| run |> handler |> (loop |> loop) · (loop <| {
-  Done |> handler · (Finish · (reply <| Done))
-  Ask |> handler · (Request · (asked <| (operation |> operation) · Ask) · (then <| (
-    reply |> loop · ((rest |> rest) · Ask · (Answer · (value <| reply)))
+}) <|> run
+Handle <| run |> handler |> (loop |> loop) <|> (loop <| {
+  Done |> handler <|> (Finish <|> (reply <| Done))
+  Ask |> handler <|> (Request <|> (asked <| (operation |> operation) <|> Ask) <|> (then <| (
+    reply |> loop <|> ((rest |> rest) <|> Ask <|> (Answer <|> (value <| reply)))
   )))
-}) · run
-HandleFirst <| run |> handler |> (loop |> loop) · (loop <| {
-  Done |> handler · (Finish · (reply <| Done))
+}) <|> run
+HandleFirst <| run |> handler |> (loop |> loop) <|> (loop <| {
+  Done |> handler <|> (Finish <|> (reply <| Done))
   Ask |> (resume |> {
-    Here |> handler · (Request · (asked <| Here) · (then <| resume))
-    There |> Request · (asked <| There) · (then <| resume)
-  } · ((operation |> operation) · Ask)) · (resume <| (
-    reply |> loop · ((rest |> rest) · Ask · (Answer · (value <| reply)))
+    Here |> handler <|> (Request <|> (asked <| Here) <|> (then <| resume))
+    There |> Request <|> (asked <| There) <|> (then <| resume)
+  } <|> ((operation |> operation) <|> Ask)) <|> (resume <| (
+    reply |> loop <|> ((rest |> rest) <|> Ask <|> (Answer <|> (value <| reply)))
   ))
-}) · run
+}) <|> run
 ```
 
 `Finish` gives a finished run, and `Perform` is E1. `Sequence` is E2: a finished run goes on with `next`, and a request takes `next` into its `rest`. `Handle` is H1 and H2 for a handler that answers every operation. `HandleFirst` is H1 to H3 for a row `E, F` whose operations are written `Here <| e` for those of E and `There <| f` for those of F: it answers those of E and passes those of F on without their name, so the row that is left is F. A handler is given the run itself, so it is an opened `Done` beside an opened `Ask`. Where a row is left, what a handler gives is a run of that row, as `rest` is.
@@ -89,42 +89,43 @@ Pong <| Pong <| ()
 Found <| Found <| ()
 Echo <| {
   Done |> Done
-  Ask |> (rest |> rest) · Ask · (reply <| Heard <| (operation |> operation) · Ask)
+  Ask |> (rest |> rest) <|> Ask <|> (reply <| Heard <| (operation |> operation) <|> Ask)
 }
-Quiet <| { Done |> Done, Ask |> (rest |> rest) · Ask · (reply <| ()) }
+Quiet <| { Done |> Done, Ask |> (rest |> rest) <|> Ask <|> (reply <| ()) }
 EchoIn <| {
-  Done |> Finish · (reply <| Done)
-  Ask |> (rest |> rest) · Ask · (reply <| Heard <| (operation |> operation) · Ask)
+  Done |> Finish <|> (reply <| Done)
+  Ask |> (rest |> rest) <|> Ask <|> (reply <| Heard <| (operation |> operation) <|> Ask)
 }
-AskTwice <| Sequence · (run <| Perform · (asked <| Ping)) · (next <| (
-  reply |> (first |> Sequence · (run <| Perform · (asked <| Pong)) · (next <| (
+AskTwice <| Sequence <|> (run <| Perform <|> (asked <| Ping)) <|> (next <| (
+  reply |> (first |> Sequence <|> (run <| Perform <|> (asked <| Pong)) <|> (next <| (
     reply |> Done <| Pair <| (one <| first, two <| reply)
-  ))) · (first <| reply)
+  ))) <|> (first <| reply)
 ))
-AskThenSay <| Sequence · (run <| Perform · (asked <| Here <| Ping)) · (next <| (
-  reply |> (heard |> Sequence · (run <| Perform · (asked <| There <| heard)) · (
+AskThenSay <| Sequence <|> (run <| Perform <|> (asked <| Here <| Ping)) <|> (next <| (
+  reply |> (heard |> Sequence <|> (run <| Perform <|> (asked <| There <| heard)) <|> (
     next <| reply |> Done <| heard
-  )) · (heard <| reply)
+  )) <|> (heard <| reply)
 ))
 ```
 
 A run gives its first request; what comes after waits in `rest`, and is run as far as it can be without the reply. `Echo` answers each request with what it asked about, held by `Heard`. `AskThenSay` asks in a row of two effects; `HandleFirst` answers the first and leaves the second, and `EchoIn` is `Echo` for when a row is left.
 
 ```core-runs
-Perform · (asked <| Ping)  ⇒  Ask <| (operation <| Ping, rest <| Finish)
+Perform <|> (asked <| Ping)  ⇒  Ask <| (operation <| Ping, rest <| Finish)
 AskTwice  ⇒
   Ask <| (operation <| Ping, rest <| (reply |> (first |> Ask <| (
     operation <| Pong
     rest <| (reply |> Done <| Pair <| (one <| first, two <| reply))
-  )) · (first <| reply)))
-Sequence · (run <| Done <| Found) · (next <| Finish)  ⇒  Done <| Found
-Sequence · (run <| Perform · (asked <| Ping)) · (next <| Finish)  ⇒  Perform · (asked <| Ping)
-Handle · (run <| Done <| Found) · (handler <| Echo)  ⇒  Found
-Handle · (run <| AskTwice) · (handler <| Echo)  ⇒
+  )) <|> (first <| reply)))
+Sequence <|> (run <| Done <| Found) <|> (next <| Finish)  ⇒  Done <| Found
+Sequence <|> (run <| Perform <|> (asked <| Ping)) <|> (next <| Finish)  ⇒
+  Perform <|> (asked <| Ping)
+Handle <|> (run <| Done <| Found) <|> (handler <| Echo)  ⇒  Found
+Handle <|> (run <| AskTwice) <|> (handler <| Echo)  ⇒
   Pair <| (one <| Heard <| Ping, two <| Heard <| Pong)
-HandleFirst · (run <| AskThenSay) · (handler <| EchoIn)  ⇒
+HandleFirst <|> (run <| AskThenSay) <|> (handler <| EchoIn)  ⇒
   Ask <| (operation <| Heard <| Ping, rest <| (reply |> Done <| Heard <| Ping))
-Handle · (run <| HandleFirst · (run <| AskThenSay) · (handler <| EchoIn)) ·
+Handle <|> (run <| HandleFirst <|> (run <| AskThenSay) <|> (handler <| EchoIn)) <|>
   (handler <| Quiet)  ⇒  Heard <| Ping
 ```
 
@@ -134,62 +135,62 @@ A run may be endless. `Chat` is a run without end, with a row of two effects: `H
 Read <| Read <| ()
 Hi <| Hi <| ()
 Once <| Once <| ()
-Chat <| u |> Sequence · (run <| Perform · (asked <| Here <| Read)) · (next <| (
-  reply |> Sequence · (run <| Perform · (asked <| There <| reply)) · (next <| (
-    reply |> Chat · (u <| ())
+Chat <| u |> Sequence <|> (run <| Perform <|> (asked <| Here <| Read)) <|> (next <| (
+  reply |> Sequence <|> (run <| Perform <|> (asked <| There <| reply)) <|> (next <| (
+    reply |> Chat <|> (u <| ())
   ))
 ))
 ReadOnce <| {
   Done |> Done
   Ask |> {
-    Here |> (rest |> rest) · Ask · (reply <| Hi)
+    Here |> (rest |> rest) <|> Ask <|> (reply <| Hi)
     There |> There
-  } · ((operation |> operation) · Ask)
+  } <|> ((operation |> operation) <|> Ask)
 }
-Later <| { Done |> Done, Ask |> reply |> (rest |> rest) · Ask · (Answer · (value <| reply)) }
+Later <| { Done |> Done, Ask |> reply |> (rest |> rest) <|> Ask <|> (Answer <|> (value <| reply)) }
 Ticks <| count |> Ask <| (operation <| count, rest <| (reply |> Ticks))
-Loop <| n |> Ask <| (operation <| n, rest <| (reply |> Loop · (n <| reply)))
+Loop <| n |> Ask <| (operation <| n, rest <| (reply |> Loop <|> (n <| reply)))
 ```
 
 ```core-runs
-Chat · (u <| ())  ⇒
+Chat <|> (u <| ())  ⇒
   Ask <| (
     operation <| Here <| Read
     rest <| (reply |> Ask <| (
       operation <| There <| reply
-      rest <| (reply |> Chat · (u <| ()))
+      rest <| (reply |> Chat <|> (u <| ()))
     ))
   )
-Handle · (run <| Chat · (u <| ())) · (handler <| ReadOnce)  ⇒  Hi
-Handle · (run <| Chat · (u <| ())) · (handler <| Later) · (reply <| Hi) · (reply <| ())  ⇒
-  Handle · (run <| Chat · (u <| ())) · (handler <| Later)
-Ticks · (count <| Once)  ⇒  Ask <| (operation <| Once, rest <| (reply |> Ticks))
-x |> Handle · (run <| Chat · (u <| ())) · (handler <| ReadOnce)  ⇒
-  x |> Handle · (run <| Chat · (u <| ())) · (handler <| ReadOnce)
-(x |> Handle · (run <| Chat · (u <| ())) · (handler <| ReadOnce)) · (x <| ())  ⇒  Hi
-Handle · (run <| Loop · (n <| Found)) ·
-  (handler <| { Done |> Done, Ask |> (operation |> operation) · Ask })  ⇒  Found
+Handle <|> (run <| Chat <|> (u <| ())) <|> (handler <| ReadOnce)  ⇒  Hi
+Handle <|> (run <| Chat <|> (u <| ())) <|> (handler <| Later) <|> (reply <| Hi) <|> (reply <| ())  ⇒
+  Handle <|> (run <| Chat <|> (u <| ())) <|> (handler <| Later)
+Ticks <|> (count <| Once)  ⇒  Ask <| (operation <| Once, rest <| (reply |> Ticks))
+x |> Handle <|> (run <| Chat <|> (u <| ())) <|> (handler <| ReadOnce)  ⇒
+  x |> Handle <|> (run <| Chat <|> (u <| ())) <|> (handler <| ReadOnce)
+(x |> Handle <|> (run <| Chat <|> (u <| ())) <|> (handler <| ReadOnce)) <|> (x <| ())  ⇒  Hi
+Handle <|> (run <| Loop <|> (n <| Found)) <|>
+  (handler <| { Done |> Done, Ask |> (operation |> operation) <|> Ask })  ⇒  Found
 ```
 
 ## Failing
 `Fail` is an effect whose request is never answered, `Fail: Effect = { Fail: () |> () }`: its one operation has no columns, and no reply is ever given to it. A test is a map that performs it, and "otherwise" is its handler:
 
 ```
-F1  ({ A } |> { B }) · v     ≡  { Done |> Done, Ask |> { B } · v } <Fail| ({ A } · v)
+F1  ({ A } |> { B }) <|> v  ≡  { Done |> Done, Ask |> { B } <|> v } <Fail| ({ A } <|> v)
 ```
 
-In the core, the handler that gives `b` in place of a failure is `Otherwise · (value <| b)`:
+In the core, the handler that gives `b` in place of a failure is `Otherwise <|> (value <| b)`:
 
 ```core-defs
 Fail <| Fail <| ()
 None <| None <| ()
 Otherwise <| value |> { Done |> Done, Ask |> value }
-OrNone <| Otherwise · (value <| None)
+OrNone <| Otherwise <|> (value <| None)
 ```
 
 ```core-runs
-Handle · (run <| Done <| Found) · (handler <| OrNone)  ⇒  Found
-Handle · (run <| Perform · (asked <| Fail)) · (handler <| OrNone)  ⇒  None
+Handle <|> (run <| Done <| Found) <|> (handler <| OrNone)  ⇒  Found
+Handle <|> (run <| Perform <|> (asked <| Fail)) <|> (handler <| OrNone)  ⇒  None
 ```
 
 The handler covers the whole of A: a failure anywhere in an arm, in a test, a step or its result, tries what comes next. No place in an arm is privileged. `Fail` therefore always means "not this one"; an error that must not be caught by a later arm is another effect, declared for it. What an arm performed before failing has already happened and is not undone.
@@ -197,17 +198,17 @@ The handler covers the whole of A: a failure anywhere in an arm, in a test, a st
 **Tests.** `Test` is a choice as a test: given `Yes` holding a value it finishes with the value, and given `No` it performs `Fail`, so that "otherwise" can answer it. `Not` is a handler: it answers the `Fail` of its test, and fails in turn when the test holds.
 
 ```core-defs
-Test <| { Yes |> Done <| Yes, No |> Perform · (asked <| Fail) }
-Not <| { Done |> Perform · (asked <| Fail), Ask |> Done <| () }
+Test <| { Yes |> Done <| Yes, No |> Perform <|> (asked <| Fail) }
+Not <| { Done |> Perform <|> (asked <| Fail), Ask |> Done <| () }
 ```
 
 ```core-runs
-Handle · (run <| Sequence · (run <| Test · (Yes <| Found)) · (next <| Finish)) ·
+Handle <|> (run <| Sequence <|> (run <| Test <|> (Yes <| Found)) <|> (next <| Finish)) <|>
   (handler <| OrNone)  ⇒  Found
-Handle · (run <| Sequence · (run <| Test · (No <| Found)) · (next <| Finish)) ·
+Handle <|> (run <| Sequence <|> (run <| Test <|> (No <| Found)) <|> (next <| Finish)) <|>
   (handler <| OrNone)  ⇒  None
-Handle · (run <| Handle · (run <| Done <| Found) · (handler <| Not)) ·
+Handle <|> (run <| Handle <|> (run <| Done <| Found) <|> (handler <| Not)) <|>
   (handler <| OrNone)  ⇒  None
-Handle · (run <| Handle · (run <| Perform · (asked <| Fail)) · (handler <| Not)) ·
+Handle <|> (run <| Handle <|> (run <| Perform <|> (asked <| Fail)) <|> (handler <| Not)) <|>
   (handler <| OrNone)  ⇒  ()
 ```

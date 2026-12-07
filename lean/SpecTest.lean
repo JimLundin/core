@@ -74,7 +74,7 @@ def checkLine (named : List (String × Raw)) (toks : Array Tok) : Except String 
   if canonical actual != canonical want then throw s!"runs to {repr actual}, expected {repr want}"
 
 def refused : List String :=
-  ["Ada", "x |> y", "x <| y", "(x |> x) · Ada", "x = Ada <| () |> x"]
+  ["Ada", "x |> y", "x <| y", "(x |> x) <|> Ada", "x = Ada <| () |> x"]
 
 def refusedCorrectly (text : String) : Bool :=
   match lex text.toList >>= term [] with
