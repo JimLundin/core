@@ -144,239 +144,6 @@ theorem same_unrolled (label : String) {content content' : Raw} (h : Same conten
   (same_subst_left h 0 _).trans
     (same_subst content' 0 (Same.meet (.refl _) (Same.filled h)))
 
-theorem reds_drop_unit_function (f v : Raw) : Reds (.meet (.merge f .empty) v) (.meet f v) :=
-  .step .distributeLeft (.step (.inMergeRight .nothingLeft) (.single .unitRight))
-
-theorem reds_drop_unit_argument {f : Raw} (named : f.isNamed = true) (v : Raw) :
-    Reds (.meet f (.merge v .empty)) (.meet f v) :=
-  .step (.distributeRight named) (.step (.inMergeRight .nothingRight) (.single .unitRight))
-
-def Joinable (a b : Raw) : Prop := ∃ v w, Reds a v ∧ Reds b w ∧ Same v w
-
-theorem Joinable.of_reds {a b : Raw} (h : Reds b a) : Joinable a b := ⟨a, a, .refl _, h, .refl _⟩
-
-theorem Joinable.of_red_same {a b b' : Raw} (h : Red b b') (s : Same a b') : Joinable a b :=
-  ⟨a, b', .refl _, .single h, s⟩
-
-theorem Joinable.map (C : Raw → Raw) (hR : ∀ {a b}, Red a b → Red (C a) (C b))
-    (hS : ∀ {a b}, CommaStep a b → CommaStep (C a) (C b)) {a b : Raw} (h : Joinable a b) :
-    Joinable (C a) (C b) := by
-  obtain ⟨v, w, hv, hw, s⟩ := h
-  exact ⟨C v, C w, Reds.map C hR hv, Reds.map C hR hw, Same.map C hS s⟩
-
-theorem commaStep_joinable {t u : Raw} (h : CommaStep t u) :
-    ∀ t', Red t t' → Joinable t' u := by
-  induction h with
-  | swap =>
-      intro t' r
-      cases r with
-      | unitLeft => exact .of_reds (.single .unitRight)
-      | unitRight => exact .of_reds (.single .unitLeft)
-      | inMergeLeft r => exact .of_red_same (.inMergeRight r) (.single .swap)
-      | inMergeRight r => exact .of_red_same (.inMergeLeft r) (.single .swap)
-  | regroup =>
-      intro t' r
-      cases r with
-      | unitLeft => exact .of_reds (.single (.inMergeLeft .unitLeft))
-      | inMergeLeft r => exact .of_red_same (.inMergeLeft (.inMergeLeft r)) (.single .regroup)
-      | inMergeRight r =>
-          cases r with
-          | unitLeft => exact .of_reds (.single (.inMergeLeft .unitRight))
-          | unitRight => exact .of_reds (.single .unitRight)
-          | inMergeLeft r =>
-              exact .of_red_same (.inMergeLeft (.inMergeRight r)) (.single .regroup)
-          | inMergeRight r => exact .of_red_same (.inMergeRight r) (.single .regroup)
-  | ungroup =>
-      intro t' r
-      cases r with
-      | unitRight => exact .of_reds (.single (.inMergeRight .unitRight))
-      | inMergeRight r =>
-          exact .of_red_same (.inMergeRight (.inMergeRight r)) (.single .ungroup)
-      | inMergeLeft r =>
-          cases r with
-          | unitLeft => exact .of_reds (.single .unitLeft)
-          | unitRight => exact .of_reds (.single (.inMergeRight .unitLeft))
-          | inMergeLeft r => exact .of_red_same (.inMergeLeft r) (.single .ungroup)
-          | inMergeRight r =>
-              exact .of_red_same (.inMergeRight (.inMergeLeft r)) (.single .ungroup)
-  | dropUnit =>
-      intro t' r
-      cases r with
-      | unitLeft => exact .of_reds (.refl _)
-      | unitRight => exact .of_reds (.refl _)
-      | inMergeLeft r => exact ⟨_, _, .single .unitRight, .single r, .refl _⟩
-      | inMergeRight r => cases r
-  | addUnit =>
-      intro t' r
-      exact .of_reds (.step .unitRight (.single r))
-  | inFilled _ ih =>
-      intro t' r
-      cases r with
-      | inFilled r => exact (ih _ r).map (Raw.filled _) .inFilled .inFilled
-  | inOpened _ ih =>
-      intro t' r
-      cases r with
-      | inOpened r => exact (ih _ r).map (Raw.opened _) .inOpened .inOpened
-  | @inMergeLeft left left' right h ih =>
-      intro t' r
-      cases r with
-      | unitLeft =>
-          cases h with
-          | addUnit => exact .of_reds (.step (.inMergeLeft .unitLeft) (.single .unitLeft))
-      | unitRight => exact .of_red_same .unitRight (.single h)
-      | inMergeLeft r => exact (ih _ r).map (Raw.merge · right) .inMergeLeft .inMergeLeft
-      | inMergeRight r => exact .of_red_same (.inMergeRight r) (.single (.inMergeLeft h))
-  | @inMergeRight left right right' h ih =>
-      intro t' r
-      cases r with
-      | unitLeft => exact .of_red_same .unitLeft (.single h)
-      | unitRight =>
-          cases h with
-          | addUnit => exact .of_reds (.step (.inMergeRight .unitLeft) (.single .unitRight))
-      | inMergeLeft r => exact .of_red_same (.inMergeLeft r) (.single (.inMergeRight h))
-      | inMergeRight r => exact (ih _ r).map (Raw.merge left) .inMergeRight .inMergeRight
-  | @inMeetLeft f g v h ih =>
-      intro t' r
-      cases r with
-      | fill =>
-          cases h with
-          | inOpened hb =>
-              exact .of_red_same .fill (.single (commaStep_subst hb 0 _))
-          | addUnit => exact .of_reds ((reds_drop_unit_function _ _).trans (.single .fill))
-      | @fillExchanged label body content =>
-          cases h with
-          | inFilled hc =>
-              exact .of_red_same .fillExchanged
-                (same_subst body 0 (same_unrolled label (.single hc)))
-          | addUnit =>
-              exact .of_reds ((reds_drop_unit_function _ _).trans (.single .fillExchanged))
-      | miss hne =>
-          cases h with
-          | inOpened => exact .of_reds (.single (.miss hne))
-          | addUnit =>
-              exact .of_reds ((reds_drop_unit_function _ _).trans (.single (.miss hne)))
-      | missExchanged hne =>
-          cases h with
-          | inFilled => exact .of_reds (.single (.missExchanged hne))
-          | addUnit =>
-              exact .of_reds ((reds_drop_unit_function _ _).trans (.single (.missExchanged hne)))
-      | mapOnMap =>
-          cases h with
-          | inOpened => exact .of_reds (.single .mapOnMap)
-          | addUnit => exact .of_reds ((reds_drop_unit_function _ _).trans (.single .mapOnMap))
-      | filledOnFilled =>
-          cases h with
-          | inFilled => exact .of_reds (.single .filledOnFilled)
-          | addUnit =>
-              exact .of_reds ((reds_drop_unit_function _ _).trans (.single .filledOnFilled))
-      | nothingRight => exact .of_reds (.single .nothingRight)
-      | distributeRight hn =>
-          cases h with
-          | inOpened hb =>
-              exact .of_red_same .distributeRight
-                (Same.merge (.single (.inMeetLeft (.inOpened hb)))
-                  (.single (.inMeetLeft (.inOpened hb))))
-          | inFilled hb =>
-              exact .of_red_same .distributeRight
-                (Same.merge (.single (.inMeetLeft (.inFilled hb)))
-                  (.single (.inMeetLeft (.inFilled hb))))
-          | addUnit =>
-              exact .of_reds
-                ((reds_drop_unit_function _ _).trans (.single (.distributeRight hn)))
-          | _ => simp [Raw.isNamed] at hn
-      | distributeLeft =>
-          cases h with
-          | swap => exact .of_red_same .distributeLeft (.single .swap)
-          | regroup =>
-              exact ⟨_, _, .single (.inMergeRight .distributeLeft),
-                .step .distributeLeft (.single (.inMergeLeft .distributeLeft)), .single .regroup⟩
-          | ungroup =>
-              exact ⟨_, _, .single (.inMergeLeft .distributeLeft),
-                .step .distributeLeft (.single (.inMergeRight .distributeLeft)), .single .ungroup⟩
-          | dropUnit =>
-              exact ⟨_, _, .step (.inMergeRight .nothingLeft) (.single .unitRight), .refl _,
-                .refl _⟩
-          | addUnit =>
-              exact .of_reds ((reds_drop_unit_function _ _).trans (.single .distributeLeft))
-          | inMergeLeft hm =>
-              exact .of_red_same .distributeLeft (.single (.inMergeLeft (.inMeetLeft hm)))
-          | inMergeRight hm =>
-              exact .of_red_same .distributeLeft (.single (.inMergeRight (.inMeetLeft hm)))
-      | nothingLeft =>
-          cases h with
-          | addUnit =>
-              exact .of_reds ((reds_drop_unit_function _ _).trans (.single .nothingLeft))
-      | inMeetLeft r => exact (ih _ r).map (Raw.meet · v) .inMeetLeft .inMeetLeft
-      | inMeetRight r => exact .of_red_same (.inMeetRight r) (.single (.inMeetLeft h))
-  | @inMeetRight f v d h ih =>
-      intro t' r
-      cases r with
-      | @fill label body content =>
-          cases h with
-          | inFilled hc =>
-              exact .of_red_same .fill (same_subst body 0 (same_unrolled label (.single hc)))
-          | addUnit =>
-              exact .of_reds ((reds_drop_unit_argument rfl _).trans (.single .fill))
-      | fillExchanged =>
-          cases h with
-          | inOpened hb =>
-              exact .of_red_same .fillExchanged (.single (commaStep_subst hb 0 _))
-          | addUnit =>
-              exact .of_reds ((reds_drop_unit_argument rfl _).trans (.single .fillExchanged))
-      | miss hne =>
-          cases h with
-          | inFilled => exact .of_reds (.single (.miss hne))
-          | addUnit =>
-              exact .of_reds ((reds_drop_unit_argument rfl _).trans (.single (.miss hne)))
-      | missExchanged hne =>
-          cases h with
-          | inOpened => exact .of_reds (.single (.missExchanged hne))
-          | addUnit =>
-              exact .of_reds
-                ((reds_drop_unit_argument rfl _).trans (.single (.missExchanged hne)))
-      | mapOnMap =>
-          cases h with
-          | inOpened => exact .of_reds (.single .mapOnMap)
-          | addUnit =>
-              exact .of_reds ((reds_drop_unit_argument rfl _).trans (.single .mapOnMap))
-      | filledOnFilled =>
-          cases h with
-          | inFilled => exact .of_reds (.single .filledOnFilled)
-          | addUnit =>
-              exact .of_reds ((reds_drop_unit_argument rfl _).trans (.single .filledOnFilled))
-      | nothingRight =>
-          cases h with
-          | addUnit =>
-              exact .of_reds (.step (.inMeetRight .unitLeft) (.single .nothingRight))
-      | distributeRight hn =>
-          cases h with
-          | swap => exact .of_red_same .distributeRight (.single .swap)
-          | regroup =>
-              exact ⟨_, _, .single (.inMergeRight .distributeRight),
-                .step .distributeRight (.single (.inMergeLeft .distributeRight)),
-                .single .regroup⟩
-          | ungroup =>
-              exact ⟨_, _, .single (.inMergeLeft .distributeRight),
-                .step .distributeRight (.single (.inMergeRight .distributeRight)),
-                .single .ungroup⟩
-          | dropUnit =>
-              exact ⟨_, _, .step (.inMergeRight .nothingRight) (.single .unitRight), .refl _,
-                .refl _⟩
-          | addUnit =>
-              exact .of_reds ((reds_drop_unit_argument hn _).trans (.single .distributeRight))
-          | inMergeLeft hm =>
-              exact .of_red_same .distributeRight
-                (.single (.inMergeLeft (.inMeetRight hm)))
-          | inMergeRight hm =>
-              exact .of_red_same .distributeRight
-                (.single (.inMergeRight (.inMeetRight hm)))
-      | distributeLeft =>
-          exact .of_red_same .distributeLeft
-            (Same.merge (.single (.inMeetRight h)) (.single (.inMeetRight h)))
-      | nothingLeft => exact .of_reds (.single .nothingLeft)
-      | inMeetLeft r => exact .of_red_same (.inMeetLeft r) (.single (.inMeetRight h))
-      | inMeetRight r => exact (ih _ r).map (Raw.meet f) .inMeetRight .inMeetRight
-
 def Raw.meetings : Raw → Nat
   | .filled _ content => content.meetings
   | .opened _ body => body.meetings
@@ -592,5 +359,223 @@ theorem not_meet_symmetric :
   rw [stays _ _ ha (.inl rfl), stays _ _ hb (.inr rfl)] at hs
   have h := same_leftMeetings hs
   simp [Raw.leftMeetings, Raw.topMeetings] at h
+
+theorem commaStep_isUnits {t u : Raw} (h : CommaStep t u) : t.isUnits = u.isUnits := by
+  induction h <;> simp_all [Raw.isUnits, Bool.and_comm, Bool.and_assoc]
+
+theorem same_isUnits {t u : Raw} (h : Same t u) : t.isUnits = u.isUnits := by
+  induction h with
+  | refl => rfl
+  | step s _ ih => exact (commaStep_isUnits s).trans ih
+
+theorem same_joined (left right : Raw) : Same (Raw.joined left right) (.merge left right) := by
+  unfold Raw.joined
+  split
+  · rename_i h
+    subst h
+    exact (Same.unit _).symm
+  · split
+    · rename_i h
+      subst h
+      exact (Same.unit _).symm.trans (.swap _ _)
+    · exact .refl _
+
+theorem same_comma_map (F : Raw → Raw)
+    (merge : ∀ left right, Same (F (.merge left right)) (.merge (F left) (F right)))
+    (empty : Same (F .empty) .empty)
+    (filled : ∀ {label content content'}, CommaStep content content' →
+      Same (F content) (F content') → Same (F (.filled label content)) (F (.filled label content')))
+    (opened : ∀ {label body body'}, CommaStep body body' →
+      Same (F body) (F body') → Same (F (.opened label body)) (F (.opened label body')))
+    (meetLeft : ∀ {left left' right}, CommaStep left left' →
+      Same (F left) (F left') → Same (F (.meet left right)) (F (.meet left' right)))
+    (meetRight : ∀ {left right right'}, CommaStep right right' →
+      Same (F right) (F right') → Same (F (.meet left right)) (F (.meet left right'))) :
+    ∀ {t u : Raw}, Same t u → Same (F t) (F u) := by
+  have step : ∀ {t u : Raw}, CommaStep t u → Same (F t) (F u) := by
+    intro t u h
+    induction h with
+    | swap => exact (merge _ _).trans ((Same.swap _ _).trans (merge _ _).symm)
+    | regroup =>
+        refine (merge _ _).trans ((Same.merge (.refl _) (merge _ _)).trans ?_)
+        refine (Same.regroup _ _ _).trans ?_
+        exact (Same.merge (merge _ _).symm (.refl _)).trans (merge _ _).symm
+    | ungroup =>
+        refine (merge _ _).trans ((Same.merge (merge _ _) (.refl _)).trans ?_)
+        refine (Same.regroup _ _ _).symm.trans ?_
+        exact (Same.merge (.refl _) (merge _ _).symm).trans (merge _ _).symm
+    | dropUnit =>
+        exact (merge _ _).trans ((Same.merge (.refl _) empty).trans (Same.unit _))
+    | addUnit =>
+        exact (Same.unit _).symm.trans ((Same.merge (.refl _) empty.symm).trans (merge _ _).symm)
+    | inFilled h ih => exact filled h ih
+    | inOpened h ih => exact opened h ih
+    | inMergeLeft _ ih =>
+        exact (merge _ _).trans ((Same.merge ih (.refl _)).trans (merge _ _).symm)
+    | inMergeRight _ ih =>
+        exact (merge _ _).trans ((Same.merge (.refl _) ih).trans (merge _ _).symm)
+    | inMeetLeft h ih => exact meetLeft h ih
+    | inMeetRight h ih => exact meetRight h ih
+  intro t u h
+  induction h with
+  | refl => exact .refl _
+  | step s _ ih => exact (step s).trans ih
+
+theorem same_spread_meet {f f' v v' : Raw} (hs : Same (.meet f v) (.meet f' v')) (right : Raw) :
+    Same ((Raw.meet f v).spread right) ((Raw.meet f' v').spread right) := by
+  simp only [Raw.spread]
+  split
+  · exact .refl _
+  · exact hs.meet (.refl _)
+
+theorem same_spreadRight_left {left left' : Raw}
+    (contracted : ∀ {right : Raw}, right.isNamed = true →
+      Same (Raw.contracted left right) (Raw.contracted left' right))
+    (hs : Same left left') (right : Raw) :
+    Same (left.spreadRight right) (left'.spreadRight right) := by
+  induction right with
+  | merge first second ihf ihs =>
+      exact (spreadRight_merge_same _ _ _).trans
+        ((Same.merge ihf ihs).trans (spreadRight_merge_same _ _ _).symm)
+  | empty => exact .refl _
+  | opened label body =>
+      rw [spreadRight_named _ rfl, spreadRight_named _ rfl]
+      exact contracted rfl
+  | filled label content =>
+      rw [spreadRight_named _ rfl, spreadRight_named _ rfl]
+      exact contracted rfl
+  | name n =>
+      rw [show left.spreadRight (.name n) = Raw.contracted left (.name n) from rfl,
+        show left'.spreadRight (.name n) = Raw.contracted left' (.name n) from rfl,
+        contracted_not_named _ rfl, contracted_not_named _ rfl]
+      exact hs.meet (.refl _)
+  | meet f v =>
+      rw [show left.spreadRight (.meet f v) = Raw.contracted left (.meet f v) from rfl,
+        show left'.spreadRight (.meet f v) = Raw.contracted left' (.meet f v) from rfl,
+        contracted_not_named _ rfl, contracted_not_named _ rfl]
+      exact hs.meet (.refl _)
+
+theorem same_spread_left {left left' : Raw} (h : Same left left') (right : Raw) :
+    Same (left.spread right) (left'.spread right) := by
+  refine same_comma_map (·.spread right) (fun _ _ ↦ spread_merge_same _ _ _) (.refl _)
+    ?_ ?_ ?_ ?_ h
+  · intro label content content' hc _
+    simp only [spread_named (left := .filled label _) rfl]
+    refine same_spreadRight_left ?_ (.single (.inFilled hc)) right
+    intro other hr
+    cases other <;> simp [Raw.isNamed] at hr <;> simp only [Raw.contracted] <;> (try split) <;>
+      first | exact .refl _ | exact same_subst _ 0 (same_unrolled _ (.single hc))
+  · intro label body body' hb _
+    simp only [spread_named (left := .opened label _) rfl]
+    refine same_spreadRight_left ?_ (.single (.inOpened hb)) right
+    intro other hr
+    cases other <;> simp [Raw.isNamed] at hr <;> simp only [Raw.contracted] <;> (try split) <;>
+      first | exact .refl _ | exact .single (commaStep_subst hb 0 _)
+  · intro left left' right' h _
+    exact same_spread_meet (.single (.inMeetLeft h)) right
+  · intro left right' right'' h _
+    exact same_spread_meet (.single (.inMeetRight h)) right
+
+theorem same_spreadRight_right {left : Raw} (hn : left.isNamed = true) {right right' : Raw}
+    (h : Same right right') : Same (left.spreadRight right) (left.spreadRight right') := by
+  refine same_comma_map left.spreadRight (fun _ _ ↦ spreadRight_merge_same _ _ _) (.refl _)
+    ?_ ?_ ?_ ?_ h
+  · intro label content content' hc _
+    rw [spreadRight_named _ rfl, spreadRight_named _ rfl]
+    cases left <;> simp [Raw.isNamed] at hn <;> simp only [Raw.contracted] <;> (try split) <;>
+      first | exact .refl _ | exact same_subst _ 0 (same_unrolled _ (.single hc))
+  · intro label body body' hb _
+    rw [spreadRight_named _ rfl, spreadRight_named _ rfl]
+    cases left <;> simp [Raw.isNamed] at hn <;> simp only [Raw.contracted] <;> (try split) <;>
+      first | exact .refl _ | exact .single (commaStep_subst hb 0 _)
+  · intro f f' v h _
+    rw [show left.spreadRight (.meet f v) = Raw.contracted left (.meet f v) from rfl,
+      show left.spreadRight (.meet f' v) = Raw.contracted left (.meet f' v) from rfl,
+      contracted_not_named _ rfl, contracted_not_named _ rfl]
+    exact Same.meet (.refl _) (.single (.inMeetLeft h))
+  · intro f v v' h _
+    rw [show left.spreadRight (.meet f v) = Raw.contracted left (.meet f v) from rfl,
+      show left.spreadRight (.meet f v') = Raw.contracted left (.meet f v') from rfl,
+      contracted_not_named _ rfl, contracted_not_named _ rfl]
+    exact Same.meet (.refl _) (.single (.inMeetRight h))
+
+theorem same_spread_right (left : Raw) {right right' : Raw} (h : Same right right') :
+    Same (left.spread right) (left.spread right') := by
+  induction left with
+  | merge first second ihf ihs =>
+      exact (spread_merge_same _ _ _).trans
+        ((Same.merge ihf ihs).trans (spread_merge_same _ _ _).symm)
+  | empty => exact .refl _
+  | opened label body =>
+      rw [spread_named rfl, spread_named rfl]
+      exact same_spreadRight_right rfl h
+  | filled label content =>
+      rw [spread_named rfl, spread_named rfl]
+      exact same_spreadRight_right rfl h
+  | name n =>
+      simp only [Raw.spread, same_isUnits h]
+      split
+      · exact .refl _
+      · exact Same.meet (.refl _) h
+  | meet f v =>
+      simp only [Raw.spread, same_isUnits h]
+      split
+      · exact .refl _
+      · exact Same.meet (.refl _) h
+
+theorem same_dev {t u : Raw} (h : Same t u) : Same t.dev u.dev := by
+  refine same_comma_map Raw.dev (fun _ _ ↦ same_joined _ _) (.refl _) ?_ ?_ ?_ ?_ h
+  · intro label content content' _ ih
+    exact ih.filled
+  · intro label body body' _ ih
+    exact ih.opened
+  · intro left left' right _ ih
+    exact same_spread_left ih _
+  · intro left right right' _ ih
+    exact same_spread_right _ ih
+
+def Raw.developed : Nat → Raw → Raw
+  | 0, t => t
+  | n + 1, t => Raw.developed n t.dev
+
+theorem developed_add (m n : Nat) (t : Raw) :
+    Raw.developed (m + n) t = Raw.developed m (Raw.developed n t) := by
+  induction n generalizing t with
+  | zero => rfl
+  | succ n ih => exact ih t.dev
+
+theorem par_developed (n : Nat) {a b : Raw} (h : Par a b) :
+    Par (Raw.developed n a) (Raw.developed n b) := by
+  induction n generalizing a b with
+  | zero => exact h
+  | succ n ih => exact ih (par_dev (par_dev h))
+
+theorem reds_developed (n : Nat) (t : Raw) : Reds t (Raw.developed n t) := by
+  induction n generalizing t with
+  | zero => exact .refl _
+  | succ n ih => exact (par_reds (par_dev (par_refl t))).trans (ih t.dev)
+
+theorem same_developed (n : Nat) {t u : Raw} (h : Same t u) :
+    Same (Raw.developed n t) (Raw.developed n u) := by
+  induction n generalizing t u with
+  | zero => exact h
+  | succ n ih => exact ih (same_dev h)
+
+theorem reds_to_developed {t t' : Raw} (h : Reds t t') : ∃ n, Reds t' (Raw.developed n t) := by
+  induction h with
+  | refl => exact ⟨0, .refl _⟩
+  | step r _ ih =>
+      obtain ⟨n, hn⟩ := ih
+      exact ⟨n + 1, hn.trans (par_reds (par_developed n (par_dev (red_par r))))⟩
+
+theorem same_joinable {t u t' u' : Raw} (h : Same t u) (ht : Reds t t') (hu : Reds u u') :
+    ∃ t'' u'', Reds t' t'' ∧ Reds u' u'' ∧ Same t'' u'' := by
+  obtain ⟨n, hn⟩ := reds_to_developed ht
+  obtain ⟨m, hm⟩ := reds_to_developed hu
+  refine ⟨Raw.developed (m + n) t, Raw.developed (m + n) u, ?_, ?_, same_developed _ h⟩
+  · rw [developed_add]
+    exact hn.trans (reds_developed m _)
+  · rw [Nat.add_comm, developed_add]
+    exact hm.trans (reds_developed n _)
 
 end Core

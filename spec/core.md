@@ -74,7 +74,7 @@ So a meeting is the same in either order: where each side runs to opened names, 
 
 ## Running
 
-A term is run by using the laws from left to right wherever one applies, until none does. The laws of order and grouping are not used, and results are compared up to them. Whichever order the laws are used in, the result is the same. The body of an opened name is run before the name is filled, so everything that can be decided before the value arrives is decided. What a map meets is run before the map.
+A term is run by using the laws from left to right wherever one applies, until none does. The laws of order and grouping are not used, and results are compared up to them. Whichever order the laws are used in, the result is the same. Two terms that are the same up to the laws of the comma run on to results that are the same up to them, however far each has been run. The body of an opened name is run before the name is filled, so everything that can be decided before the value arrives is decided. What a map meets is run before the map.
 
 Outside every opened name, a filled name that refers to itself is unrolled whenever it is met. Inside an opened name it is unrolled only where it can choose at once, where what it holds is two or more opened names side by side, and what it is met with is a filled name or filled names side by side. Anywhere else inside an opened name it is left as it is written, and runs when the name is filled.
 
