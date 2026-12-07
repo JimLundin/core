@@ -50,12 +50,13 @@ The comparisons, `Less` to `Differ`, never fail on two `Int`s: each gives back t
 
 `≡` means the two sides are the same program.
 
-Two rules run a program:
+Three rules run a program:
 
 ```
 D   p = v |> body           ≡  body, with the parts of v for the names in p;
                                inside v, those names still stand for v
 B   { f, g } <| (K <| u)    ≡  the function at K's position, applied to u
+K   T <| x                  ≡  x, when x is known to have passed the check T
 ```
 
 Two relate forms:
@@ -67,7 +68,7 @@ E   x |> f <| x             ≡  f
 
 S is "the two arrows meet": an open slot filled on the spot is a definition. But `=` is more than the meeting. In `(x |> body) <| v` the name is visible in `body` only; in `x = v |> body` it is visible in `v` as well. That is self-reference, and it cannot be written with the arrows alone in a way that finishes. D is therefore a fixed-point equation, and R1 below is what gives it exactly one solution. Other languages mark this with a word such as `rec`; here it is what `=` means.
 
-B chooses and D substitutes; every application of a written function is S and then D. E says a function is nothing more than what it does when applied.
+B chooses and D substitutes; every application of a written function is S and then D. E says a function is nothing more than what it does when applied. K folds a check away with what is known of a name, described below.
 
 An application outside what a function accepts fails, and a term one of whose parts fails fails.
 
@@ -113,7 +114,7 @@ There is one way a program runs, and compiling is the first part of it.
 1. written program          with sugar, colons, things left out
        |  desugar
 2. core term                six elements, no types; every check is an application  T <| v
-       |  run with what is known       rules D, B, S, E
+       |  run with what is known       rules D, B, K, S, E
 3. residual program         everything that could be decided has been; it waits on a request
        |  answer it, run again         the same rules
 4. result
@@ -123,6 +124,24 @@ There is one way a program runs, and compiling is the first part of it.
 - **Any number of times.** A residual program can be run again when an answer arrives, and again after that. Answering a request is applying its `k` to the reply, an ordinary application, so running, answering and running again gives what answering first and running once gives. With every answer present at compile time, the whole program runs away to its result.
 - **A check is an application.** A type is a map that gives back what it accepts. Running a check at compile time has three outcomes: it gives the value back and disappears; it fails, which is a compile-time error; or it depends on an answer not yet there, and then it stays and the arrow around it names `Fail`.
 - **What waits on an answer stays.** The reply to a request is not known until the request is answered. A check on it stays in the rest of the request, and is decided when the answer is applied.
+
+## What is known of a name
+
+Running is folding what can be decided with what is known at the time. What is known of a name is the checks that have been applied to what it is bound to. The checks are the given maps that give back what they accept: `Int` and `Unit`.
+
+In `(x |> body) <| e`, the argument `e` has passed the check `T` when it is `T <| u` for some `u`, when it is a value that `T` gives back, such as a literal for `Int`, `()` for `Unit` or a name already known to have passed `T`, or when it fails, since the application then fails whatever `body` does. Inside `body`, `x` is known to have passed every check that `e` has passed.
+
+A check a name has already passed gives the name back: that is K. It is ordinary running, and it does not wait for the value. While `e` still waits on a name or an answer, `body` is run, and a check on `x` in it is folded away; once `e` is a value it has passed the check, so the result is the same as checking the value. A name bound any other way, by a function not applied, by a product of names, by an arm of a block or by a definition, has nothing known of it.
+
+```core-runs
+y |> (x |> (Int <| x, Int <| x)) <| (Int <| y)          ⇒  y |> (x |> (x, x)) <| (Int <| y)
+(y |> (x |> (Int <| x, Int <| x)) <| (Int <| y)) <| 5   ⇒  (5, 5)
+(y |> (x |> (Int <| x, Int <| x)) <| (Int <| y)) <| ()  ⇒  fails
+y |> (x |> (z |> Int <| z) <| x) <| (Int <| y)          ⇒  y |> (x |> x) <| (Int <| y)
+y |> (x |> (Int <| x, Unit <| x)) <| (Int <| y)         ⇒  y |> (x |> (x, Unit <| x)) <| (Int <| y)
+y |> (x |> (Int <| x, Int <| x)) <| y                   ⇒  y |> (Int <| y, Int <| y)
+y |> (x |> Int <| x) <| (Unit <| y)                     ⇒  y |> (x |> Int <| x) <| (Unit <| y)
+```
 
 ## Recursion
 

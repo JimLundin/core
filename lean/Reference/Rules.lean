@@ -94,8 +94,9 @@ theorem descentPlaces_ne_nil {v : Raw} (hr : v.recursion ≠ []) (hs : v.onSmall
       exact List.ne_nil_of_mem
         (List.mem_flatMap.mpr ⟨d, hd, List.mem_flatMap.mpr ⟨m, List.contains_iff_mem.mp hdm, hp⟩⟩)
 
-theorem stepIn_app_define_name {v : Raw} (w : Raw) (i : Nat) (h : v.mentions 0 = true) :
-    (Raw.app (.define v w) (.name i)).stepIn true = none := by
+theorem stepIn_app_define_name {v : Raw} (context : Context) (w : Raw) (i : Nat)
+    (h : v.mentions 0 = true) :
+    (Raw.app (.define v w) (.name i)).stepIn context true = none := by
   have hu : v.unfoldsOn true (.name i) = false := by
     cases hs : v.onSmallerParts with
     | false => simp [Raw.unfoldsOn, Raw.unfolds, hs]
@@ -110,7 +111,7 @@ theorem stepIn_app_define_name {v : Raw} (w : Raw) (i : Nat) (h : v.mentions 0 =
 
 theorem step_app_fn (b v : Raw) (hv : v.isValue = true) :
     (Raw.app (.fn b) v).step = some (b.subst 0 v) := by
-  cases v <;> simp_all [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply]
+  cases v <;> simp_all [Raw.step, Raw.stepIn, Raw.isValue]
 
 theorem step_app_fnPair (b u v : Raw) (hu : u.isValue = true) (hv : v.isValue = true) :
     (Raw.app (.fnPair b) (.pair u v)).step = some ((b.subst 0 (v.lift 0)).subst 0 u) := by
@@ -134,7 +135,7 @@ theorem prelude_ints (o : Op) (a b : Int) :
 
 theorem prelude_waits (o : Op) (i : Nat) (n : Int) :
     (Raw.app (.op o) (.pair (.name i) (.lit n))).step = none := by
-  simp [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply, Raw.waits]
+  simp [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply, Raw.waits, Raw.hasPassed]
 
 theorem step_app_eta (f v : Raw) (hv : v.isValue = true) :
     (Raw.app (.fn (.app (f.lift 0) (.name 0))) v).step = some (.app f v) := by

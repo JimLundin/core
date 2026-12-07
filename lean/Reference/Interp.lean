@@ -60,12 +60,33 @@ def Raw.apply : Raw → Raw → Option Raw
   | .define _ _, _ => none
   | _, v => if v.waits then none else some .fail
 
+abbrev Context : Type := List (List Raw)
+
+def Raw.isCheck : Raw → Bool
+  | .int => true
+  | .unitMap => true
+  | _ => false
+
+def Raw.hasPassed (context : Context) : Raw → Raw → Bool
+  | .name n, check => check.isCheck && decide (check ∈ context.getD n [])
+  | .lit _, .int => true
+  | .unit, .unitMap => true
+  | _, _ => false
+
+def Raw.passes (context : Context) : Raw → Raw → Bool
+  | .fail, check => check.isCheck
+  | .app f _, check => check.isCheck && f == check
+  | value, check => value.hasPassed context check
+
+def Raw.checksPassed (context : Context) (argument : Raw) : List Raw :=
+  [Raw.int, Raw.unitMap].filter (argument.passes context)
+
 def Raw.unfolds (inFunction : Bool) (v : Raw) : Bool := !inFunction || v.onSmallerParts
 
 def Raw.unfoldsOn (inFunction : Bool) (v u : Raw) : Bool :=
   v.isValue && u.isValue && (v.descentPlaces.all fun p ↦ u.knownAt p) && v.unfolds inFunction
 
-def Raw.stepIn (inFunction : Bool) : Raw → Option Raw
+def Raw.stepIn (context : Context) (inFunction : Bool) : Raw → Option Raw
   | .app .fail _ => some .fail
   | .app _ .fail => some .fail
   | .pair .fail _ => some .fail
@@ -74,33 +95,42 @@ def Raw.stepIn (inFunction : Bool) : Raw → Option Raw
       if v.isValue then
         if v.unfolds inFunction then some (b.subst 0 (.define v v)) else none
       else
-        match v.stepIn inFunction with
+        match v.stepIn ([] :: context) inFunction with
         | some v' => some (.define v' b)
-        | none => (b.stepIn inFunction).map (.define v)
+        | none => (b.stepIn ([] :: context) inFunction).map (.define v)
   | .app (.define v w) u =>
       if v.unfoldsOn inFunction u then
         some (.app (w.subst 0 (.define v v)) u)
-      else (u.stepIn inFunction).map (.app (.define v w))
+      else (u.stepIn context inFunction).map (.app (.define v w))
+  | .app (.fn b) v =>
+      if v.isValue then some (b.subst 0 v)
+      else
+        match v.stepIn context inFunction with
+        | some v' => some (.app (.fn b) v')
+        | none =>
+          (b.stepIn (v.checksPassed context :: context) true).map fun b' ↦ .app (.fn b') v
   | .app f v =>
       match (if f.isValue && v.isValue then Raw.apply f v else none) with
       | some r => some r
       | none =>
-        match v.stepIn inFunction with
-        | some v' => some (.app f v')
-        | none => (f.stepIn inFunction).map (.app · v)
-  | .fn b => (b.stepIn true).map .fn
-  | .fnPair b => (b.stepIn true).map .fnPair
+        if v.hasPassed context f then some v
+        else
+          match v.stepIn context inFunction with
+          | some v' => some (.app f v')
+          | none => (f.stepIn context inFunction).map (.app · v)
+  | .fn b => (b.stepIn ([] :: context) true).map .fn
+  | .fnPair b => (b.stepIn ([] :: [] :: context) true).map .fnPair
   | .block f g =>
-      match f.stepIn inFunction with
+      match f.stepIn context inFunction with
       | some f' => some (.block f' g)
-      | none => (g.stepIn inFunction).map (.block f)
+      | none => (g.stepIn context inFunction).map (.block f)
   | .pair u v =>
-      match u.stepIn inFunction with
+      match u.stepIn context inFunction with
       | some u' => some (.pair u' v)
-      | none => (v.stepIn inFunction).map (.pair u)
+      | none => (v.stepIn context inFunction).map (.pair u)
   | _ => none
 
-def Raw.step (t : Raw) : Option Raw := t.stepIn false
+def Raw.step (t : Raw) : Option Raw := t.stepIn [] false
 
 def Raw.run : Nat → Raw → Raw
   | 0, t => t

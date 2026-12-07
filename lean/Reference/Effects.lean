@@ -100,13 +100,16 @@ def handleFirstStep : Raw :=
         (.name 1))))
     (.name 0))
 
-theorem sequence_unfold (x : Raw) : Red (.app sequence x) (.app sequenceStep x) :=
+theorem sequence_unfold {context : Context} (x : Raw) :
+    Red context (.app sequence x) (.app sequenceStep x) :=
   .inAppFn (.unfold rfl)
 
-theorem handle_unfold (x : Raw) : Red (.app handle x) (.app handleStep x) :=
+theorem handle_unfold {context : Context} (x : Raw) :
+    Red context (.app handle x) (.app handleStep x) :=
   .inAppFn (.unfold rfl)
 
-theorem handleFirst_unfold (x : Raw) : Red (.app handleFirst x) (.app handleFirstStep x) :=
+theorem handleFirst_unfold {context : Context} (x : Raw) :
+    Red context (.app handleFirst x) (.app handleFirstStep x) :=
   .inAppFn (.unfold rfl)
 
 def Raw.lifts : Nat → Raw → Raw
@@ -160,17 +163,19 @@ theorem lift_subst_name (t : Raw) : ∀ c, (t.lift (c + 1)).subst c (.name c) = 
   | define v b ihv ihb => intro c; simp [Raw.lift, Raw.subst, ihv (c + 1), ihb (c + 1)]
   | _ => intro c; simp [Raw.lift, Raw.subst]
 
-theorem resume (b : Raw) : Red (.app ((Raw.fn b).lift 0) (.name 0)) b := by
+theorem resume {context : Context} (b : Raw) :
+    Red context (.app ((Raw.fn b).lift 0) (.name 0)) b := by
   refine .apply rfl rfl ?_
   simp [Raw.apply, Raw.lift, lift_subst_name b 0]
 
-theorem red_perform (u : Raw) (hu : u.isValue = true) :
-    Red (.app perform u) (.app .second (.pair u finish)) := by
+theorem red_perform {context : Context} (u : Raw) (hu : u.isValue = true) :
+    Red context (.app perform u) (.app .second (.pair u finish)) := by
   refine Red.apply rfl hu ?_
   simp [perform, Raw.apply, Raw.subst]
 
-theorem sequence_finished (v rest : Raw) (hv : v.isValue = true) (hr : rest.isValue = true) :
-    Reds (.app sequence (.pair (.app .first v) rest)) (.app rest v) := by
+theorem sequence_finished {context : Context} (v rest : Raw) (hv : v.isValue = true)
+    (hr : rest.isValue = true) :
+    Reds context (.app sequence (.pair (.app .first v) rest)) (.app rest v) := by
   refine .step (sequence_unfold _) ?_
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
   simp [Raw.subst, Raw.lift, *]
@@ -179,9 +184,9 @@ theorem sequence_finished (v rest : Raw) (hv : v.isValue = true) (hr : rest.isVa
   simp [Raw.subst, lift_subst_self]
   exact .refl _
 
-theorem sequence_request (u k rest : Raw) (hu : u.isValue = true) (hk : k.isValue = true)
-    (hr : rest.isValue = true) :
-    Reds (.app sequence (.pair (.app .second (.pair u k)) rest))
+theorem sequence_request {context : Context} (u k rest : Raw) (hu : u.isValue = true)
+    (hk : k.isValue = true) (hr : rest.isValue = true) :
+    Reds context (.app sequence (.pair (.app .second (.pair u k)) rest))
       (.app .second (.pair u
         (.fn (.app sequence (.pair (.app (k.lift 0) (.name 0)) (rest.lift 0)))))) := by
   refine .step (sequence_unfold _) ?_
@@ -192,8 +197,9 @@ theorem sequence_request (u k rest : Raw) (hu : u.isValue = true) (hk : k.isValu
   simp [Raw.subst, *]
   exact .refl _
 
-theorem handle_finished (h v : Raw) (hh : h.isValue = true) (hv : v.isValue = true) :
-    Reds (.app handle (.pair h (.app .first v))) (.app h (.app .first v)) := by
+theorem handle_finished {context : Context} (h v : Raw) (hh : h.isValue = true)
+    (hv : v.isValue = true) :
+    Reds context (.app handle (.pair h (.app .first v))) (.app h (.app .first v)) := by
   refine .step (handle_unfold _) ?_
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
   simp [Raw.subst, Raw.lift, lift_subst_self, *]
@@ -202,9 +208,9 @@ theorem handle_finished (h v : Raw) (hh : h.isValue = true) (hv : v.isValue = tr
   simp [Raw.subst, lift_subst_self]
   exact .refl _
 
-theorem handle_request (h u k : Raw) (hh : h.isValue = true) (hu : u.isValue = true)
-    (hk : k.isValue = true) :
-    Reds (.app handle (.pair h (.app .second (.pair u k))))
+theorem handle_request {context : Context} (h u k : Raw) (hh : h.isValue = true)
+    (hu : u.isValue = true) (hk : k.isValue = true) :
+    Reds context (.app handle (.pair h (.app .second (.pair u k))))
       (.app h (.app .second (.pair u
         (.fn (.app handle (.pair (h.lift 0) (.app (k.lift 0) (.name 0)))))))) := by
   refine .step (handle_unfold _) ?_
@@ -215,8 +221,9 @@ theorem handle_request (h u k : Raw) (hh : h.isValue = true) (hu : u.isValue = t
   simp [Raw.subst, lift_subst_self, *]
   exact .refl _
 
-theorem handleFirst_finished (h v : Raw) (hh : h.isValue = true) (hv : v.isValue = true) :
-    Reds (.app handleFirst (.pair h (.app .first v))) (.app h (.app .first v)) := by
+theorem handleFirst_finished {context : Context} (h v : Raw) (hh : h.isValue = true)
+    (hv : v.isValue = true) :
+    Reds context (.app handleFirst (.pair h (.app .first v))) (.app h (.app .first v)) := by
   refine .step (handleFirst_unfold _) ?_
   refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
   simp [Raw.subst, Raw.lift, lift_subst_self, *]
@@ -225,9 +232,9 @@ theorem handleFirst_finished (h v : Raw) (hh : h.isValue = true) (hv : v.isValue
   simp [Raw.subst, lift_subst_self]
   exact .refl _
 
-theorem handleFirst_request_first (h e k : Raw) (hh : h.isValue = true) (he : e.isValue = true)
-    (hk : k.isValue = true) :
-    Reds (.app handleFirst (.pair h (.app .second (.pair (.app .first e) k))))
+theorem handleFirst_request_first {context : Context} (h e k : Raw) (hh : h.isValue = true)
+    (he : e.isValue = true) (hk : k.isValue = true) :
+    Reds context (.app handleFirst (.pair h (.app .second (.pair (.app .first e) k))))
       (.app h (.app .second (.pair e
         (.fn (.app handleFirst (.pair (h.lift 0) (.app (k.lift 0) (.name 0)))))))) := by
   refine .step (handleFirst_unfold _) ?_
@@ -241,9 +248,9 @@ theorem handleFirst_request_first (h e k : Raw) (hh : h.isValue = true) (he : e.
   simp [Raw.subst, lift_subst_self, *]
   exact .refl _
 
-theorem handleFirst_request_second (h f k : Raw) (hh : h.isValue = true) (hf : f.isValue = true)
-    (hk : k.isValue = true) :
-    Reds (.app handleFirst (.pair h (.app .second (.pair (.app .second f) k))))
+theorem handleFirst_request_second {context : Context} (h f k : Raw) (hh : h.isValue = true)
+    (hf : f.isValue = true) (hk : k.isValue = true) :
+    Reds context (.app handleFirst (.pair h (.app .second (.pair (.app .second f) k))))
       (.app .second (.pair f
         (.fn (.app handleFirst (.pair (h.lift 0) (.app (k.lift 0) (.name 0))))))) := by
   refine .step (handleFirst_unfold _) ?_
@@ -259,22 +266,22 @@ theorem handleFirst_request_second (h f k : Raw) (hh : h.isValue = true) (hf : f
 
 def out : Raw := .block (.fn (.name 0)) .noArms
 
-theorem handle_out_finished (v : Raw) (hv : v.isValue = true) :
-    Reds (.app handle (.pair out (.app .first v))) v := by
+theorem handle_out_finished {context : Context} (v : Raw) (hv : v.isValue = true) :
+    Reds context (.app handle (.pair out (.app .first v))) v := by
   refine (handle_finished out v rfl hv).trans ?_
   refine .step (.apply rfl (by simp [Raw.isValue, hv]) rfl) ?_
   exact .step (.apply rfl hv rfl) (by simp [Raw.subst]; exact .refl _)
 
-theorem finish_handle_out (v : Raw) (hv : v.isValue = true) :
-    Reds (.app finish (.app handle (.pair out (.app .first v)))) (.app .first v) := by
+theorem finish_handle_out {context : Context} (v : Raw) (hv : v.isValue = true) :
+    Reds context (.app finish (.app handle (.pair out (.app .first v)))) (.app .first v) := by
   refine (Reds.map (Raw.app finish) .inAppArg (handle_out_finished v hv)).trans ?_
   refine .step (.apply rfl hv rfl) ?_
   simp [Raw.subst]
   exact .refl _
 
-theorem handle_out_request (u k : Raw) (hu : u.isValue = true) (hk : k.isValue = true)
-    (hw : u.waits = false) :
-    Reds (.app handle (.pair out (.app .second (.pair u k)))) .fail := by
+theorem handle_out_request {context : Context} (u k : Raw) (hu : u.isValue = true)
+    (hk : k.isValue = true) (hw : u.waits = false) :
+    Reds context (.app handle (.pair out (.app .second (.pair u k)))) .fail := by
   refine (handle_request out u k rfl hu hk).trans ?_
   refine .step (.apply rfl (by simp [Raw.isValue, hu]) rfl) ?_
   refine .step (.apply rfl (by simp [Raw.isValue, hu]) ?_) (.refl _)
@@ -287,38 +294,44 @@ inductive IsRun : Raw → Prop where
 theorem IsRun.isValue {c : Raw} (h : IsRun c) : c.isValue = true := by
   cases h <;> simp [Raw.isValue, *]
 
-theorem under_request (u : Raw) {b b' : Raw} (r : Reds b b') :
-    Reds (.app .second (.pair u (.fn b))) (.app .second (.pair u (.fn b'))) :=
+theorem under_request {context : Context} (u : Raw) {b b' : Raw}
+    (r : Reds ([] :: context) b b') :
+    Reds context (.app .second (.pair u (.fn b))) (.app .second (.pair u (.fn b'))) :=
   Reds.map (fun x ↦ .app .second (.pair u (.fn x))) (fun r ↦ .inAppArg (.inPairRight (.inFn r))) r
 
-theorem sequence_resume (u b rest : Raw) (hu : u.isValue = true) (hr : rest.isValue = true) :
-    Reds (.app sequence (.pair (.app .second (.pair u (.fn b))) rest))
+theorem sequence_resume {context : Context} (u b rest : Raw) (hu : u.isValue = true)
+    (hr : rest.isValue = true) :
+    Reds context (.app sequence (.pair (.app .second (.pair u (.fn b))) rest))
       (.app .second (.pair u (.fn (.app sequence (.pair b (rest.lift 0)))))) :=
   (sequence_request u (.fn b) rest hu rfl hr).trans
     (under_request u (.single (.inAppArg (.inPairLeft (resume b)))))
 
-theorem sequence_finish {c : Raw} (h : IsRun c) : Reds (.app sequence (.pair c finish)) c := by
+theorem sequence_finish {c : Raw} (h : IsRun c) :
+    ∀ context : Context, Reds context (.app sequence (.pair c finish)) c := by
   induction h with
   | finished hv =>
+      intro context
       refine (sequence_finished _ finish hv rfl).trans ?_
       refine .step (.apply rfl hv rfl) ?_
       simp [Raw.subst]
       exact .refl _
   | asks hu _ ih =>
+      intro context
       refine (sequence_resume _ _ finish hu rfl).trans ?_
       simp only [finish_lift]
-      exact under_request _ ih
+      exact under_request _ (ih _)
 
 theorem isValue_lift' (t : Raw) (c : Nat) (h : t.isValue = true) : (t.lift c).isValue = true := by
   rw [isValue_lift]; exact h
 
-theorem sequence_assoc {c : Raw} (h : IsRun c) : ∀ f g, f.isValue = true → g.isValue = true →
-    ∃ d, Reds (.app sequence (.pair (.app sequence (.pair c f)) g)) d ∧
-      Reds (.app sequence (.pair c
+theorem sequence_assoc {c : Raw} (h : IsRun c) :
+    ∀ (context : Context) (f g : Raw), f.isValue = true → g.isValue = true →
+    ∃ d, Reds context (.app sequence (.pair (.app sequence (.pair c f)) g)) d ∧
+      Reds context (.app sequence (.pair c
         (.fn (.app sequence (.pair (.app (f.lift 0) (.name 0)) (g.lift 0)))))) d := by
   induction h with
   | @finished v hv =>
-      intro f g hf hg
+      intro context f g hf hg
       refine ⟨.app sequence (.pair (.app f v) g), ?_, ?_⟩
       · exact Reds.map (fun x ↦ .app sequence (.pair x g)) (fun r ↦ .inAppArg (.inPairLeft r))
           (sequence_finished _ f hv hf)
@@ -327,8 +340,9 @@ theorem sequence_assoc {c : Raw} (h : IsRun c) : ∀ f g, f.isValue = true → g
         simp [Raw.subst, lift_subst_self]
         exact .refl _
   | @asks u b hu _ ih =>
-      intro f g hf hg
-      obtain ⟨d, h1, h2⟩ := ih (f.lift 0) (g.lift 0) (isValue_lift' f 0 hf) (isValue_lift' g 0 hg)
+      intro context f g hf hg
+      obtain ⟨d, h1, h2⟩ :=
+        ih ([] :: context) (f.lift 0) (g.lift 0) (isValue_lift' f 0 hf) (isValue_lift' g 0 hg)
       refine ⟨.app .second (.pair u (.fn d)), ?_, ?_⟩
       · refine (Reds.map (fun x ↦ .app sequence (.pair x g)) (fun r ↦ .inAppArg (.inPairLeft r))
           (sequence_resume u b f hu hf)).trans ?_
@@ -343,12 +357,12 @@ theorem sequence_assoc {c : Raw} (h : IsRun c) : ∀ f g, f.isValue = true → g
 
 def test : Raw := .block (.fn (.app finish (.name 0))) (.fn (.app perform .unit))
 
-theorem handle_arg (h : Raw) {a a' : Raw} (r : Reds a a') :
-    Reds (.app handle (.pair h a)) (.app handle (.pair h a')) :=
+theorem handle_arg {context : Context} (h : Raw) {a a' : Raw} (r : Reds context a a') :
+    Reds context (.app handle (.pair h a)) (.app handle (.pair h a')) :=
   Reds.map (fun x ↦ .app handle (.pair h x)) (fun r ↦ .inAppArg (.inPairRight r)) r
 
-theorem test_holds (u : Raw) (hu : u.isValue = true) :
-    Reds (.app test (.app .first u)) (.app .first u) := by
+theorem test_holds {context : Context} (u : Raw) (hu : u.isValue = true) :
+    Reds context (.app test (.app .first u)) (.app .first u) := by
   refine .step (.apply rfl (by simp [Raw.isValue, hu]) rfl) ?_
   refine .step (.apply rfl hu rfl) ?_
   simp only [Raw.subst, finish]
@@ -356,21 +370,21 @@ theorem test_holds (u : Raw) (hu : u.isValue = true) :
   simp [Raw.subst]
   exact .refl _
 
-theorem test_fails (u : Raw) (hu : u.isValue = true) :
-    Reds (.app test (.app .second u)) (.app .second (.pair .unit finish)) := by
+theorem test_fails {context : Context} (u : Raw) (hu : u.isValue = true) :
+    Reds context (.app test (.app .second u)) (.app .second (.pair .unit finish)) := by
   refine .step (.apply rfl (by simp [Raw.isValue, hu]) rfl) ?_
   refine .step (.apply rfl hu rfl) ?_
   simp only [Raw.subst, perform, finish]
   exact .single (red_perform .unit rfl)
 
-theorem otherwise_test_holds (b u : Raw) (hu : u.isValue = true) :
-    Reds (.app handle (.pair (otherwise b) (.app test (.app .first u)))) u := by
+theorem otherwise_test_holds {context : Context} (b u : Raw) (hu : u.isValue = true) :
+    Reds context (.app handle (.pair (otherwise b) (.app test (.app .first u)))) u := by
   refine (handle_arg _ (test_holds u hu)).trans ((handle_finished _ u rfl hu).trans ?_)
   refine .step (.apply rfl (by simp [Raw.isValue, hu]) rfl) ?_
   exact .step (.apply rfl hu rfl) (by simp [Raw.subst]; exact .refl _)
 
-theorem otherwise_test_fails (b u : Raw) (hu : u.isValue = true) :
-    Reds (.app handle (.pair (otherwise b) (.app test (.app .second u)))) b := by
+theorem otherwise_test_fails {context : Context} (b u : Raw) (hu : u.isValue = true) :
+    Reds context (.app handle (.pair (otherwise b) (.app test (.app .second u)))) b := by
   refine (handle_arg _ (test_fails u hu)).trans
     ((handle_request _ .unit finish rfl rfl rfl).trans ?_)
   refine .step (.apply rfl (by simp [Raw.isValue]) rfl) ?_

@@ -2,28 +2,68 @@ import Reference.Interp
 
 namespace Core
 
-inductive Red : Raw → Raw → Prop where
-  | apply {f v r : Raw} : f.isValue = true → v.isValue = true → Raw.apply f v = some r →
-      Red (.app f v) r
-  | failFn {v : Raw} : Red (.app .fail v) .fail
-  | failArg {f : Raw} : Red (.app f .fail) .fail
-  | failLeft {v : Raw} : Red (.pair .fail v) .fail
-  | failRight {u : Raw} : Red (.pair u .fail) .fail
-  | unfold {v b : Raw} : v.isValue = true → Red (.define v b) (b.subst 0 (.define v v))
-  | inFn {b b' : Raw} : Red b b' → Red (.fn b) (.fn b')
-  | inFnPair {b b' : Raw} : Red b b' → Red (.fnPair b) (.fnPair b')
-  | inBlockLeft {f f' g : Raw} : Red f f' → Red (.block f g) (.block f' g)
-  | inBlockRight {f g g' : Raw} : Red g g' → Red (.block f g) (.block f g')
-  | inPairLeft {u u' v : Raw} : Red u u' → Red (.pair u v) (.pair u' v)
-  | inPairRight {u v v' : Raw} : Red v v' → Red (.pair u v) (.pair u v')
-  | inAppFn {f f' v : Raw} : Red f f' → Red (.app f v) (.app f' v)
-  | inAppArg {f v v' : Raw} : Red v v' → Red (.app f v) (.app f v')
-  | inDefineValue {v v' b : Raw} : Red v v' → Red (.define v b) (.define v' b)
-  | inDefineBody {v b b' : Raw} : Red b b' → Red (.define v b) (.define v b')
+def Raw.hasFailingPart : Raw → Bool
+  | .app .fail _ => true
+  | .app _ .fail => true
+  | .pair .fail _ => true
+  | .pair _ .fail => true
+  | _ => false
 
-theorem stepIn_sound (inFunction : Bool) (t : Raw) :
-    ∀ t', t.stepIn inFunction = some t' → Red t t' := by
-  fun_induction Raw.stepIn inFunction t <;> intro t' h
+theorem hasFailingPart_app_fail (f : Raw) : (Raw.app f .fail).hasFailingPart = true := by
+  cases f <;> rfl
+
+theorem hasFailingPart_pair_fail (u : Raw) : (Raw.pair u .fail).hasFailingPart = true := by
+  cases u <;> rfl
+
+theorem hasFailingPart_app {f v : Raw} (h : (Raw.app f v).hasFailingPart = true) :
+    f = .fail ∨ v = .fail := by
+  unfold Raw.hasFailingPart at h
+  split at h <;> simp_all
+
+theorem hasFailingPart_pair {u v : Raw} (h : (Raw.pair u v).hasFailingPart = true) :
+    u = .fail ∨ v = .fail := by
+  unfold Raw.hasFailingPart at h
+  split at h <;> simp_all
+
+inductive Red : Context → Raw → Raw → Prop where
+  | apply {context : Context} {f v r : Raw} : f.isValue = true → v.isValue = true →
+      Raw.apply f v = some r → Red context (.app f v) r
+  | fail {context : Context} {t : Raw} : t.hasFailingPart = true → Red context t .fail
+  | unfold {context : Context} {v b : Raw} : v.isValue = true →
+      Red context (.define v b) (b.subst 0 (.define v v))
+  | known {context : Context} {check v : Raw} : v.hasPassed context check = true →
+      Red context (.app check v) v
+  | inFn {context : Context} {b b' : Raw} : Red ([] :: context) b b' →
+      Red context (.fn b) (.fn b')
+  | inFnPair {context : Context} {b b' : Raw} : Red ([] :: [] :: context) b b' →
+      Red context (.fnPair b) (.fnPair b')
+  | inBlockLeft {context : Context} {f f' g : Raw} : Red context f f' →
+      Red context (.block f g) (.block f' g)
+  | inBlockRight {context : Context} {f g g' : Raw} : Red context g g' →
+      Red context (.block f g) (.block f g')
+  | inPairLeft {context : Context} {u u' v : Raw} : Red context u u' →
+      Red context (.pair u v) (.pair u' v)
+  | inPairRight {context : Context} {u v v' : Raw} : Red context v v' →
+      Red context (.pair u v) (.pair u v')
+  | inAppFn {context : Context} {f f' v : Raw} : Red context f f' →
+      Red context (.app f v) (.app f' v)
+  | inAppArg {context : Context} {f v v' : Raw} : Red context v v' →
+      Red context (.app f v) (.app f v')
+  | inApplied {context : Context} {known : List Raw} {b b' v : Raw} :
+      (∀ check ∈ known, v.passes context check = true) → Red (known :: context) b b' →
+      Red context (.app (.fn b) v) (.app (.fn b') v)
+  | inDefineValue {context : Context} {v v' b : Raw} : Red ([] :: context) v v' →
+      Red context (.define v b) (.define v' b)
+  | inDefineBody {context : Context} {v b b' : Raw} : Red ([] :: context) b b' →
+      Red context (.define v b) (.define v b')
+
+theorem passes_of_mem_checksPassed {context : Context} {argument check : Raw}
+    (h : check ∈ argument.checksPassed context) : argument.passes context check = true :=
+  (List.mem_filter.mp h).2
+
+theorem stepIn_sound (context : Context) (inFunction : Bool) (t : Raw) :
+    ∀ t', t.stepIn context inFunction = some t' → Red context t t' := by
+  fun_induction Raw.stepIn context inFunction t <;> intro t' h
   all_goals (try simp only [Option.some.injEq] at h)
   all_goals (try simp only [Option.map_eq_some_iff] at h)
   case case5 => rename_i hv _; subst h; exact Red.unfold hv
@@ -34,28 +74,37 @@ theorem stepIn_sound (inFunction : Bool) (t : Raw) :
     rename_i hv; subst h; simp only [Raw.unfoldsOn, Bool.and_eq_true] at hv
     exact Red.inAppFn (Red.unfold hv.1.1.1)
   case case10 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inAppArg (ih _ hy)
-  case case11 =>
-    rename_i f v _ _ _ r hr
+  case case11 => rename_i hv; subst h; exact Red.apply rfl hv rfl
+  case case12 => rename_i hs ih; subst h; exact Red.inAppArg (ih _ hs)
+  case case13 =>
+    rename_i ih
+    obtain ⟨y, hy, rfl⟩ := h
+    exact Red.inApplied (fun _ ↦ passes_of_mem_checksPassed) (ih _ hy)
+  case case14 =>
+    rename_i f v _ _ _ _ r hr
     subst h
     by_cases hfv : (f.isValue && v.isValue) = true
     · simp only [hfv, ite_true] at hr
       simp only [Bool.and_eq_true] at hfv
       exact Red.apply hfv.1 hfv.2 hr
     · simp [hfv] at hr
-  case case12 => rename_i hs ih; subst h; exact Red.inAppArg (ih _ hs)
-  case case13 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inAppFn (ih _ hy)
-  case case14 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inFn (ih _ hy)
-  case case15 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inFnPair (ih _ hy)
-  case case16 => rename_i hs ih; subst h; exact Red.inBlockLeft (ih _ hs)
-  case case17 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inBlockRight (ih _ hy)
-  case case18 => rename_i hs ih; subst h; exact Red.inPairLeft (ih _ hs)
-  case case19 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inPairRight (ih _ hy)
-  case case20 => cases h
+  case case15 => rename_i hp; subst h; exact Red.known hp
+  case case16 => rename_i hs ih; subst h; exact Red.inAppArg (ih _ hs)
+  case case17 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inAppFn (ih _ hy)
+  case case18 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inFn (ih _ hy)
+  case case19 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inFnPair (ih _ hy)
+  case case20 => rename_i hs ih; subst h; exact Red.inBlockLeft (ih _ hs)
+  case case21 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inBlockRight (ih _ hy)
+  case case22 => rename_i hs ih; subst h; exact Red.inPairLeft (ih _ hs)
+  case case23 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inPairRight (ih _ hy)
+  case case24 => cases h
   all_goals
     subst h
     first
-      | exact Red.failFn | exact Red.failArg | exact Red.failLeft | exact Red.failRight
+      | exact Red.fail rfl
+      | exact Red.fail (hasFailingPart_app_fail _)
+      | exact Red.fail (hasFailingPart_pair_fail _)
 
-theorem step_sound (t : Raw) : ∀ t', t.step = some t' → Red t t' := stepIn_sound false t
+theorem step_sound (t : Raw) : ∀ t', t.step = some t' → Red [] t t' := stepIn_sound [] false t
 
 end Core
