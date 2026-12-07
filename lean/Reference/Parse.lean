@@ -97,17 +97,18 @@ structure Ctx where
   toks : Array Tok
   globals : List (String × Raw)
 
+def isBound (cx : Ctx) (env : List String) (x : String) : Bool :=
+  (indexOf x env).isSome || (lookup x cx.globals).isSome
+
 def resolve (cx : Ctx) (env : List String) (x : String) : Raw :=
   match indexOf x env with
   | some i => .name i
-  | none => (lookup x cx.globals).getD (.index x)
+  | none => (lookup x cx.globals).getD (.filled x .empty)
 
-def insertEntry (label : String) (value : Raw) : Raw → Except String Raw
-  | .entry other otherValue rest =>
-    if label == other then .error s!"the label {label} is written twice in one map"
-    else if label < other then .ok (.entry label value (.entry other otherValue rest))
-    else do return .entry other otherValue (← insertEntry label value rest)
-  | rest => .ok (.entry label value rest)
+def comma : List Raw → Raw
+  | [] => .empty
+  | [item] => item
+  | item :: rest => .merge item (comma rest)
 
 mutual
 
@@ -115,19 +116,29 @@ partial def expr (cx : Ctx) (env : List String) (i : Nat) : Except String (Raw �
   match cx.toks[i]?, cx.toks[i + 1]? with
   | some (.ident x), some (.sym "|>") =>
     let (b, j) ← expr cx (x :: env) (i + 2)
-    return (.fn b, j)
+    return (.opened x b, j)
   | some (.ident x), some (.sym "=") =>
     let (v, j) ← app cx (x :: env) (i + 2)
     match cx.toks[j]? with
     | some (.sym "|>") =>
       let (b, k) ← expr cx (x :: env) (j + 1)
-      return (.define v b, k)
+      if v.mentions 0 then return (.define v b, k)
+      else return (.app (.opened x b) (.filled x (v.subst 0 .empty)), k)
     | _ => throw s!"expected |> after the value of {x}"
   | _, _ => app cx env i
 
 partial def app (cx : Ctx) (env : List String) (i : Nat) : Except String (Raw × Nat) := do
-  let (f, j) ← atom cx env i
-  appRest cx env f j
+  match cx.toks[i]?, cx.toks[i + 1]? with
+  | some (.ident x), some (.sym "<|") =>
+    if isBound cx env x then
+      let (f, j) ← atom cx env i
+      appRest cx env f j
+    else
+      let (content, j) ← atom cx env (i + 2)
+      appRest cx env (.filled x content) j
+  | _, _ =>
+    let (f, j) ← atom cx env i
+    appRest cx env f j
 
 partial def appRest (cx : Ctx) (env : List String) (f : Raw) (i : Nat) :
     Except String (Raw × Nat) := do
@@ -140,28 +151,21 @@ partial def appRest (cx : Ctx) (env : List String) (f : Raw) (i : Nat) :
 partial def atom (cx : Ctx) (env : List String) (i : Nat) : Except String (Raw × Nat) := do
   match cx.toks[i]? with
   | some (.ident x) => return (resolve cx env x, i + 1)
-  | some (.sym "(") =>
-    let (e, j) ← expr cx env (i + 1)
-    match cx.toks[j]? with
-    | some (.sym ")") => return (e, j + 1)
-    | _ => throw "expected )"
-  | some (.sym "{") =>
-    match cx.toks[i + 1]? with
-    | some (.sym "}") => return (.empty, i + 2)
-    | _ => mapEntries cx env (i + 1) .empty
+  | some (.sym "(") => items cx env ")" (i + 1) []
+  | some (.sym "{") => items cx env "}" (i + 1) []
   | some t => throw s!"unexpected {repr t}"
   | none => throw "unexpected end of a term"
 
-partial def mapEntries (cx : Ctx) (env : List String) (i : Nat) (map : Raw) :
-    Except String (Raw × Nat) := do
-  let some (.ident label) := cx.toks[i]? | throw "an entry is written: label = term"
-  if cx.toks[i + 1]? != some (.sym "=") then throw "an entry is written: label = term"
-  let (value, j) ← expr cx env (i + 2)
-  let map ← insertEntry label value map
+partial def items (cx : Ctx) (env : List String) (closing : String) (i : Nat)
+    (done : List Raw) : Except String (Raw × Nat) := do
+  if cx.toks[i]? == some (.sym closing) then return (comma done.reverse, i + 1)
+  let (item, j) ← expr cx env i
   match cx.toks[j]? with
-  | some (.sym ",") => mapEntries cx env (j + 1) map
-  | some (.sym "}") => return (map, j + 1)
-  | _ => throw "expected , or }"
+  | some (.sym ",") => items cx env closing (j + 1) (item :: done)
+  | some (.sym c) =>
+    if c == closing then return (comma (item :: done).reverse, j + 1)
+    else throw s!"expected , or {closing}"
+  | _ => throw s!"expected , or {closing}"
 
 end
 

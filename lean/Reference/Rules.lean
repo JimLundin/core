@@ -3,71 +3,73 @@ import Reference.Subst
 
 namespace Core
 
-theorem step_app_fn (b v : Raw) (hv : v.isValue = true) :
-    (Raw.app (.fn b) v).step = some (b.subst 0 v) := by
-  simp [Raw.step, Raw.stepIn, hv]
-
-theorem step_found (label : String) (value rest : Raw) :
-    (Raw.app (.entry label value rest) (.index label)).step = some value := by
-  simp [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply]
-
-theorem step_pass (label other : String) (value rest : Raw) (h : other ≠ label) :
-    (Raw.app (.entry label value rest) (.index other)).step =
-      some (.app rest (.index other)) := by
-  simp [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply, h]
-
-theorem step_empty (v : Raw) (hv : v.isValue = true) :
-    (Raw.app .empty v).step = some .empty := by
+theorem step_meet (label : String) (body content : Raw) (hv : content.isValue = true) :
+    (Raw.app (.opened label body) (.filled label content)).step =
+      some (body.subst 0 content) := by
   simp [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply, hv]
 
-theorem step_choose (label : String) (value rest tag held : Raw)
-    (hk : tag.headIsIndex = true) (hv : (Raw.app tag held).isValue = true) :
-    (Raw.app (.entry label value rest) (.app tag held)).step =
-      some (.app (.app (.entry label value rest) tag) held) := by
-  simp only [Raw.isValue, hk, Bool.true_and, Bool.and_eq_true] at hv
-  simp [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply, hk, hv]
+theorem step_miss {label other : String} (body content : Raw) (h : other ≠ label)
+    (hv : content.isValue = true) :
+    (Raw.app (.opened label body) (.filled other content)).step = some .empty := by
+  simp [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply, hv, h]
 
-def Raw.lookup (label : String) : Raw → Option Raw
-  | .empty => some .empty
-  | .entry other value rest => if other = label then some value else rest.lookup label
-  | _ => none
+theorem step_distributeLeft (first second argument : Raw) (hf : first.isValue = true)
+    (hs : second.isValue = true) (ha : argument.isValue = true) :
+    (Raw.app (.merge first second) argument).step =
+      some (.merge (.app first argument) (.app second argument)) := by
+  simp [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply, hf, hs, ha]
 
-theorem lookup_reds (label : String) (map result : Raw) (h : map.lookup label = some result) :
-    Reds (.app map (.index label)) result := by
-  induction map with
-  | empty =>
-      simp only [Raw.lookup, Option.some.injEq] at h
-      subst h
-      exact .single .nothing
-  | entry other value rest _ ihr =>
-      simp only [Raw.lookup] at h
-      split at h
-      · rename_i he
-        subst he
-        cases h
-        exact .single .found
-      · rename_i he
-        exact .step (.pass (by simp [Raw.misses, Ne.symm he])) (ihr h)
-  | _ => simp [Raw.lookup] at h
+theorem step_distributeRight (label : String) (body first second : Raw)
+    (hf : first.isValue = true) (hs : second.isValue = true) :
+    (Raw.app (.opened label body) (.merge first second)).step =
+      some (.merge (.app (.opened label body) first) (.app (.opened label body) second)) := by
+  simp [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply, hf, hs]
 
-def Raw.isChain : Raw → Bool
-  | .empty => true
-  | .entry _ _ rest => rest.isChain
-  | _ => false
+theorem meeting (label : String) (body content : Raw) :
+    Reds (.app (.opened label body) (.filled label content)) (body.subst 0 content) :=
+  .single .meet
 
-theorem chain_on_map (map argument : Raw) (hm : map.isChain = true)
-    (ha : ∀ label, argument.misses label = true) : Reds (.app map argument) .empty := by
-  induction map with
-  | empty => exact .single .nothing
-  | entry label value rest _ ihr =>
-      simp only [Raw.isChain] at hm
-      exact .step (.pass (ha label)) (ihr hm)
-  | _ => simp [Raw.isChain] at hm
+theorem missing {label other : String} (body content : Raw) (h : other ≠ label) :
+    Reds (.app (.opened label body) (.filled other content)) .empty :=
+  .single (.miss h)
 
-theorem choosing (label other : String) (value rest held result : Raw)
-    (h : (Raw.entry label value rest).lookup other = some result) :
-    Reds (.app (.entry label value rest) (.app (.index other) held)) (.app result held) :=
-  .step (.choose rfl) (Reds.map (Raw.app · held) .inAppFn (lookup_reds other _ result h))
+theorem choosing {label other : String} (body body' content : Raw) (h : other ≠ label) :
+    Reds (.app (.merge (.opened label body) (.opened other body')) (.filled label content))
+      (body.subst 0 content) :=
+  .step .distributeLeft
+    (.step (.inMergeLeft .meet) (.step (.inMergeRight (.miss (Ne.symm h))) (.single .unitRight)))
+
+theorem projecting {label other : String} (content content' : Raw) (h : other ≠ label) :
+    Reds (.app (.opened label (.name 0)) (.merge (.filled label content) (.filled other content')))
+      content := by
+  refine .step .distributeRight (.step (.inMergeLeft .meet) ?_)
+  simp only [Raw.subst, ite_true]
+  exact .step (.inMergeRight (.miss h)) (.single .unitRight)
+
+theorem every_arm_every_entry {label other : String} (body body' content content' : Raw)
+    (h : other ≠ label) :
+    Reds (.app (.merge (.opened label body) (.opened other body'))
+        (.merge (.filled label content) (.filled other content')))
+      (.merge (body.subst 0 content) (body'.subst 0 content')) := by
+  refine .step .distributeLeft (.step (.inMergeLeft .distributeRight) ?_)
+  refine .step (.inMergeLeft (.inMergeLeft .meet)) ?_
+  refine .step (.inMergeLeft (.inMergeRight (.miss h))) ?_
+  refine .step (.inMergeLeft .unitRight) ?_
+  refine .step (.inMergeRight .distributeRight) ?_
+  refine .step (.inMergeRight (.inMergeLeft (.miss (Ne.symm h)))) ?_
+  refine .step (.inMergeRight (.inMergeRight .meet)) ?_
+  exact .single (.inMergeRight .unitLeft)
+
+theorem nothing_left (argument : Raw) : Reds (.app .empty argument) .empty :=
+  .single .nothingLeft
+
+theorem nothing_right (label : String) (body : Raw) :
+    Reds (.app (.opened label body) .empty) .empty :=
+  .single .nothingRight
+
+theorem map_on_map (label other : String) (body body' : Raw) :
+    Reds (.app (.opened label body) (.opened other body')) .empty :=
+  .single .mapOnMap
 
 theorem step_define (v b : Raw) (hv : v.isValue = true) :
     (Raw.define v b).step = some (b.subst 0 (.define v v)) := by
@@ -82,14 +84,9 @@ theorem stepIn_app_define_chooses {v : Raw} (w u : Raw) (hv : v.isValue = true)
     (Raw.app (.define v w) u).stepIn true = some (.app (w.subst 0 (.define v v)) u) := by
   simp [Raw.stepIn, Raw.unfoldsOn, hv, hu, hc]
 
-theorem stepIn_app_define_name {v : Raw} (w : Raw) (n : Nat) (h : v.mentions 0 = true) :
-    (Raw.app (.define v w) (.name n)).stepIn true = none := by
-  simp [Raw.stepIn, Raw.unfoldsOn, Raw.unfolds, Raw.choosesOn, Raw.headIsIndex, h]
-
-theorem step_app_eta (f v : Raw) (hv : v.isValue = true) :
-    (Raw.app (.fn (.app (f.lift 0) (.name 0))) v).step = some (.app f v) := by
-  rw [step_app_fn _ _ hv]
-  simp [Raw.subst, lift_subst_self]
+theorem stepIn_app_define_name {v : Raw} (w : Raw) (n : Nat) (hv : v.isValue = true)
+    (h : v.mentions 0 = true) : (Raw.app (.define v w) (.name n)).stepIn true = none := by
+  simp [Raw.stepIn, Raw.unfoldsOn, Raw.unfolds, Raw.choosesOn, Raw.isEntries, hv, h]
 
 theorem runFinished_run (n : Nat) : ∀ (t r : Raw), t.runFinished n = some r →
     t.run n = r ∧ r.step = none := by

@@ -22,6 +22,23 @@ theorem staging (C : Raw → Raw) (hC : ∀ {a b : Raw}, Red a b → Red (C a) (
     (Reds.map C hC (run_reds n t)).trans (run_reds m _)
   exact confluence h1 (run_reds k _)
 
+theorem reds_subst (t : Raw) {s s' : Raw} (h : Reds s s') (j : Nat) :
+    Reds (t.subst j s) (t.subst j s') := by
+  induction h with
+  | refl => exact .refl _
+  | step r _ ih => exact (par_reds (par_subst (par_refl t) j _ _ (red_par r))).trans ih
+
+theorem define_unused (value body : Raw) :
+    Reds (.define (value.lift 0) body) (body.subst 0 value) := by
+  refine .step .unfold (reds_subst body (.single ?_) 0)
+  have h := Red.unfold (value := value.lift 0) (body := value.lift 0)
+  rwa [lift_subst_self] at h
+
+theorem meeting_as_definition (label : String) (value body : Raw) :
+    ∃ c, Reds (.define (value.lift 0) body) c ∧
+      Reds (.app (.opened label body) (.filled label value)) c :=
+  ⟨_, define_unused value body, .single .meet⟩
+
 def Raw.Normal (t : Raw) : Prop := ∀ t', Red t t' → False
 
 theorem reds_normal {a b : Raw} (h : Reds a b) (ha : a.Normal) : b = a := by
@@ -37,28 +54,26 @@ theorem staging_normal (C : Raw → Raw) (hC : ∀ {a b : Raw}, Red a b → Red 
   rw [← reds_normal hc1 h1, ← reds_normal hc2 h2]
 
 def Raw.isData : Raw → Bool
-  | .index _ => true
+  | .filled _ content => content.isData
   | .empty => true
-  | .entry _ value rest => value.isData && rest.isData
-  | .app f v => f.headIsIndex && f.isData && v.isData
+  | .merge left right => left != .empty && right != .empty && left.isData && right.isData
   | _ => false
 
 theorem data_normal (t : Raw) (h : t.isData = true) : t.Normal := by
   induction t with
-  | entry label value rest ihv ihr =>
+  | filled label content ih =>
       intro t' r
-      simp only [Raw.isData, Bool.and_eq_true] at h
+      simp only [Raw.isData] at h
       cases r with
-      | inEntryValue r => exact ihv h.1 _ r
-      | inEntryRest r => exact ihr h.2 _ r
-  | app f v ihf ihv =>
+      | inFilled r => exact ih h _ r
+  | merge left right ihl ihr =>
       intro t' r
-      simp only [Raw.isData, Bool.and_eq_true] at h
+      simp only [Raw.isData, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
       cases r with
-      | inAppFn r => exact ihf h.1.2 _ r
-      | inAppArg r => exact ihv h.2 _ r
-      | _ => simp [Raw.headIsIndex] at h
-  | index label => intro t' r; cases r
+      | unitLeft => exact h.1.1.1 rfl
+      | unitRight => exact h.1.1.2 rfl
+      | inMergeLeft r => exact ihl h.1.2 _ r
+      | inMergeRight r => exact ihr h.2 _ r
   | empty => intro t' r; cases r
   | _ => simp [Raw.isData] at h
 

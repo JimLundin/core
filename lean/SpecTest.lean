@@ -41,6 +41,22 @@ def runTerm (t : Raw) : Except String Raw :=
   | some r => .ok r
   | none => .error s!"did not finish in {fuel} steps"
 
+def items : Raw → List Raw
+  | .merge left right => items left ++ items right
+  | .empty => []
+  | t => [t]
+
+partial def canonical : Raw → Raw
+  | .merge left right =>
+    let sorted := (((items (.merge left right)).map canonical).filter (· != .empty)).toArray.qsort
+      (fun a b ↦ toString (repr a) < toString (repr b))
+    comma sorted.toList
+  | .filled label content => .filled label (canonical content)
+  | .opened label body => .opened label (canonical body)
+  | .app f v => .app (canonical f) (canonical v)
+  | .define v b => .define (canonical v) (canonical b)
+  | t => t
+
 def splitArrow (toks : Array Tok) : Option (Array Tok × Array Tok) :=
   match toks.findIdx? (· == Tok.sym "⇒") with
   | some i => some (toks.extract 0 i, toks.extract (i + 1) toks.size)
@@ -50,7 +66,7 @@ def checkLine (globals : List (String × Raw)) (toks : Array Tok) : Except Strin
   let some (lhs, rhs) := splitArrow toks | throw "a check is written: term ⇒ result"
   let want ← runTerm (← term globals [] rhs)
   let actual ← runTerm (← term globals [] lhs)
-  if actual != want then throw s!"runs to {repr actual}, expected {repr want}"
+  if canonical actual != canonical want then throw s!"runs to {repr actual}, expected {repr want}"
 
 def loadDefs (bs : List (List (List Char))) : Except String (List (String × Raw)) := do
   let mut globals : List (String × Raw) := []

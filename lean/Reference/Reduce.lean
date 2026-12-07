@@ -3,51 +3,56 @@ import Reference.Interp
 namespace Core
 
 inductive Red : Raw → Raw → Prop where
-  | substitute {body argument : Raw} : Red (.app (.fn body) argument) (body.subst 0 argument)
-  | found {label : String} {value rest : Raw} :
-      Red (.app (.entry label value rest) (.index label)) value
-  | pass {label : String} {value rest argument : Raw} : argument.misses label = true →
-      Red (.app (.entry label value rest) argument) (.app rest argument)
-  | nothing {argument : Raw} : Red (.app .empty argument) .empty
-  | choose {label : String} {value rest tag held : Raw} : tag.headIsIndex = true →
-      Red (.app (.entry label value rest) (.app tag held))
-        (.app (.app (.entry label value rest) tag) held)
+  | meet {label : String} {body content : Raw} :
+      Red (.app (.opened label body) (.filled label content)) (body.subst 0 content)
+  | miss {label other : String} {body content : Raw} : other ≠ label →
+      Red (.app (.opened label body) (.filled other content)) .empty
+  | mapOnMap {label other : String} {body body' : Raw} :
+      Red (.app (.opened label body) (.opened other body')) .empty
+  | distributeLeft {first second argument : Raw} :
+      Red (.app (.merge first second) argument)
+        (.merge (.app first argument) (.app second argument))
+  | distributeRight {label : String} {body first second : Raw} :
+      Red (.app (.opened label body) (.merge first second))
+        (.merge (.app (.opened label body) first) (.app (.opened label body) second))
+  | nothingLeft {argument : Raw} : Red (.app .empty argument) .empty
+  | nothingRight {label : String} {body : Raw} : Red (.app (.opened label body) .empty) .empty
+  | unitLeft {right : Raw} : Red (.merge .empty right) right
+  | unitRight {left : Raw} : Red (.merge left .empty) left
   | unfold {value body : Raw} : Red (.define value body) (body.subst 0 (.define value value))
-  | inFn {b b' : Raw} : Red b b' → Red (.fn b) (.fn b')
-  | inEntryValue {label : String} {value value' rest : Raw} : Red value value' →
-      Red (.entry label value rest) (.entry label value' rest)
-  | inEntryRest {label : String} {value rest rest' : Raw} : Red rest rest' →
-      Red (.entry label value rest) (.entry label value rest')
-  | inAppFn {f f' v : Raw} : Red f f' → Red (.app f v) (.app f' v)
-  | inAppArg {f v v' : Raw} : Red v v' → Red (.app f v) (.app f v')
+  | inFilled {label : String} {content content' : Raw} : Red content content' →
+      Red (.filled label content) (.filled label content')
+  | inOpened {label : String} {body body' : Raw} : Red body body' →
+      Red (.opened label body) (.opened label body')
+  | inMergeLeft {left left' right : Raw} : Red left left' →
+      Red (.merge left right) (.merge left' right)
+  | inMergeRight {left right right' : Raw} : Red right right' →
+      Red (.merge left right) (.merge left right')
+  | inAppFunction {f f' v : Raw} : Red f f' → Red (.app f v) (.app f' v)
+  | inAppArgument {f v v' : Raw} : Red v v' → Red (.app f v) (.app f v')
   | inDefineValue {v v' b : Raw} : Red v v' → Red (.define v b) (.define v' b)
   | inDefineBody {v b b' : Raw} : Red b b' → Red (.define v b) (.define v b')
 
 theorem apply_sound {f v r : Raw} (h : Raw.apply f v = some r) : Red (.app f v) r := by
   unfold Raw.apply at h
   split at h
-  · cases h
-    exact .substitute
-  · cases h
-    exact .nothing
-  · rename_i label value rest other
-    split at h
+  · split at h
     · rename_i he
       cases h
       subst he
-      exact .found
+      exact .meet
     · rename_i he
       cases h
-      exact .pass (by simp [Raw.misses, he])
-  · split at h
-    · cases h
-      exact .choose (by assumption)
-    · cases h
-  · split at h
-    · cases h
-      exact .pass (by assumption)
-    · cases h
-  · cases h
+      exact .miss he
+  all_goals first
+    | cases h
+      first
+        | exact .mapOnMap
+        | exact .distributeRight
+        | exact .nothingRight
+        | exact .distributeLeft
+        | exact .nothingLeft
+    | cases h
 
 theorem stepIn_sound (inFunction : Bool) (t : Raw) :
     ∀ t', t.stepIn inFunction = some t' → Red t t' := by
@@ -58,26 +63,39 @@ theorem stepIn_sound (inFunction : Bool) (t : Raw) :
   case case2 => cases h
   case case3 => rename_i hs ih; subst h; exact .inDefineValue (ih _ hs)
   case case4 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact .inDefineBody (ih _ hy)
-  case case5 => subst h; exact .inAppFn .unfold
-  case case6 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact .inAppArg (ih _ hy)
-  case case7 => subst h; exact .substitute
-  case case8 => rename_i hs ih; subst h; exact .inAppArg (ih _ hs)
-  case case9 =>
+  case case5 => subst h; exact .inAppFunction .unfold
+  case case6 => rename_i hs ih; subst h; exact .inAppArgument (ih _ hs)
+  case case7 => cases h
+  case case8 =>
     rename_i ih
     obtain ⟨y, hy, rfl⟩ := h
-    exact .inAppFn (.inFn (ih _ hy))
-  case case10 =>
+    exact .inAppFunction (.inDefineValue (ih _ hy))
+  case case9 =>
     rename_i hr
     subst h
     split at hr
     · exact apply_sound hr
     · cases hr
-  case case11 => rename_i hs ih; subst h; exact .inAppArg (ih _ hs)
-  case case12 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact .inAppFn (ih _ hy)
-  case case13 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact .inFn (ih _ hy)
-  case case14 => rename_i hs ih; subst h; exact .inEntryValue (ih _ hs)
-  case case15 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact .inEntryRest (ih _ hy)
-  case case16 => cases h
+  case case10 => rename_i hs ih; subst h; exact .inAppArgument (ih _ hs)
+  case case11 =>
+    rename_i ih
+    obtain ⟨y, hy, rfl⟩ := h
+    exact .inAppFunction (.inOpened (ih _ hy))
+  case case12 =>
+    rename_i hr
+    subst h
+    split at hr
+    · exact apply_sound hr
+    · cases hr
+  case case13 => rename_i hs ih; subst h; exact .inAppArgument (ih _ hs)
+  case case14 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact .inAppFunction (ih _ hy)
+  case case15 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact .inOpened (ih _ hy)
+  case case16 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact .inFilled (ih _ hy)
+  case case17 => subst h; exact .unitRight
+  case case18 => subst h; exact .unitLeft
+  case case19 => rename_i hs ih; subst h; exact .inMergeLeft (ih _ hs)
+  case case20 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact .inMergeRight (ih _ hy)
+  case case21 => cases h
 
 theorem step_sound (t : Raw) : ∀ t', t.step = some t' → Red t t' := stepIn_sound false t
 
