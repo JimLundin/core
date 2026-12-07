@@ -4,60 +4,151 @@ namespace Core
 
 namespace Effects
 
-def finish : Raw := .fn (.app .first (.name 0))
+def done : Raw := .index "Done"
 
-def perform : Raw := .fn (.app .second (.pair (.name 0) finish))
+def ask : Raw := .index "Ask"
 
-def sequenceBody : Raw :=
-  .fnPair (.app
-    (.block (.fn (.app (.name 1) (.name 0)))
-      (.fnPair (.app .second (.pair (.name 1)
-        (.fn (.app (.name 5) (.pair (.app (.name 1) (.name 0)) (.name 3))))))))
-    (.name 1))
+def requestOf (operation rest : Raw) : Raw :=
+  .entry "operation" operation (.entry "rest" rest .empty)
 
-def sequence : Raw := .define sequenceBody sequenceBody
+def request (operation rest : Raw) : Raw := .app ask (requestOf operation rest)
 
-def handleBody : Raw :=
-  .fnPair (.app
-    (.block (.fn (.app (.name 2) (.app .first (.name 0))))
-      (.fnPair (.app (.name 3) (.app .second (.pair (.name 1)
-        (.fn (.app (.name 5) (.pair (.name 4) (.app (.name 1) (.name 0))))))))))
+def operationOf (q : Raw) : Raw := .app q (.index "operation")
+
+def restOf (q : Raw) : Raw := .app q (.index "rest")
+
+def runMap (whenDone whenAsked : Raw) : Raw :=
+  .entry "Ask" whenAsked (.entry "Done" whenDone .empty)
+
+@[simp] theorem done_lift (c : Nat) : done.lift c = done := rfl
+
+@[simp] theorem done_subst (j : Nat) (x : Raw) : done.subst j x = done := rfl
+
+@[simp] theorem ask_lift (c : Nat) : ask.lift c = ask := rfl
+
+@[simp] theorem ask_subst (j : Nat) (x : Raw) : ask.subst j x = ask := rfl
+
+@[simp] theorem requestOf_lift (operation rest : Raw) (c : Nat) :
+    (requestOf operation rest).lift c = requestOf (operation.lift c) (rest.lift c) := rfl
+
+@[simp] theorem requestOf_subst (operation rest : Raw) (j : Nat) (x : Raw) :
+    (requestOf operation rest).subst j x = requestOf (operation.subst j x) (rest.subst j x) :=
+  rfl
+
+@[simp] theorem request_lift (operation rest : Raw) (c : Nat) :
+    (request operation rest).lift c = request (operation.lift c) (rest.lift c) := rfl
+
+@[simp] theorem request_subst (operation rest : Raw) (j : Nat) (x : Raw) :
+    (request operation rest).subst j x = request (operation.subst j x) (rest.subst j x) := rfl
+
+@[simp] theorem operationOf_lift (q : Raw) (c : Nat) :
+    (operationOf q).lift c = operationOf (q.lift c) := rfl
+
+@[simp] theorem operationOf_subst (q : Raw) (j : Nat) (x : Raw) :
+    (operationOf q).subst j x = operationOf (q.subst j x) := rfl
+
+@[simp] theorem restOf_lift (q : Raw) (c : Nat) : (restOf q).lift c = restOf (q.lift c) := rfl
+
+@[simp] theorem restOf_subst (q : Raw) (j : Nat) (x : Raw) :
+    (restOf q).subst j x = restOf (q.subst j x) := rfl
+
+@[simp] theorem runMap_lift (whenDone whenAsked : Raw) (c : Nat) :
+    (runMap whenDone whenAsked).lift c = runMap (whenDone.lift c) (whenAsked.lift c) := rfl
+
+@[simp] theorem runMap_subst (whenDone whenAsked : Raw) (j : Nat) (x : Raw) :
+    (runMap whenDone whenAsked).subst j x = runMap (whenDone.subst j x) (whenAsked.subst j x) :=
+  rfl
+
+theorem lookup_head (label : String) (value rest : Raw) :
+    (Raw.entry label value rest).lookup label = some value := by
+  simp [Raw.lookup]
+
+theorem lookup_second {label other : String} (h : label ≠ other) (value value' rest : Raw) :
+    (Raw.entry label value (.entry other value' rest)).lookup other = some value' := by
+  simp [Raw.lookup, h]
+
+theorem operationOf_requestOf (operation rest : Raw) :
+    Red (operationOf (requestOf operation rest)) operation :=
+  .found
+
+theorem restOf_requestOf (operation rest : Raw) : Reds (restOf (requestOf operation rest)) rest :=
+  .step (.pass (by decide)) (.single .found)
+
+theorem runMap_done (whenDone whenAsked v : Raw) :
+    Reds (.app (runMap whenDone whenAsked) (.app done v)) (.app whenDone v) :=
+  choosing "Ask" "Done" _ _ v whenDone (lookup_second (by decide) _ _ _)
+
+theorem runMap_request (whenDone whenAsked operation rest : Raw) :
+    Reds (.app (runMap whenDone whenAsked) (request operation rest))
+      (.app whenAsked (requestOf operation rest)) :=
+  choosing "Ask" "Ask" _ _ _ whenAsked (lookup_head _ _ _)
+
+def finish : Raw := .fn (.app done (.name 0))
+
+def perform : Raw := .fn (request (.name 0) finish)
+
+def sequenceWith (self : Raw) : Raw :=
+  .fn (.app
+    (runMap (.fn (.fn (.app (.name 0) (.name 1))))
+      (.fn (.fn (request (operationOf (.name 1))
+        (.fn (.app (.app self (.app (restOf (.name 2)) (.name 0))) (.name 1)))))))
     (.name 0))
 
-def handle : Raw := .define handleBody handleBody
+def sequence : Raw := .define (sequenceWith (.name 4)) (sequenceWith (.name 4))
 
-def handleFirstBody : Raw :=
-  .fnPair (.app
-    (.block (.fn (.app (.name 2) (.app .first (.name 0))))
-      (.fnPair (.app
-        (.block
-          (.fn (.app (.name 4) (.app .second (.pair (.name 0)
-            (.fn (.app (.name 6) (.pair (.name 5) (.app (.name 2) (.name 0)))))))))
-          (.fn (.app .second (.pair (.name 0)
-            (.fn (.app (.name 6) (.pair (.name 5) (.app (.name 2) (.name 0)))))))))
-        (.name 1))))
+def handleWith (self : Raw) : Raw :=
+  .fn (.app
+    (runMap (.fn (.fn (.app (.name 0) (.app done (.name 1)))))
+      (.fn (.fn (.app (.name 0) (request (operationOf (.name 1))
+        (.fn (.app (.app self (.app (restOf (.name 2)) (.name 0))) (.name 1))))))))
     (.name 0))
 
-def handleFirst : Raw := .define handleFirstBody handleFirstBody
+def handle : Raw := .define (handleWith (.name 4)) (handleWith (.name 4))
 
-def otherwise (b : Raw) : Raw := .block (.fn (.name 0)) (.fnPair ((b.lift 0).lift 0))
+def resumeWith (self : Raw) : Raw :=
+  .fn (.app (.app self (.app (restOf (.name 3)) (.name 0))) (.name 2))
 
-theorem finish_closed : finish.Closed := by
-  constructor <;> intro c <;> (try intro x) <;> simp [finish, Raw.lift, Raw.subst]
+def handleFirstWith (self : Raw) : Raw :=
+  .fn (.app
+    (runMap (.fn (.fn (.app (.name 0) (.app done (.name 1)))))
+      (.fn (.fn (.app
+        (.entry "Here" (.fn (.app (.name 1) (request (.name 0) (resumeWith self))))
+          (.entry "There" (.fn (request (.name 0) (resumeWith self))) .empty))
+        (operationOf (.name 1))))))
+    (.name 0))
+
+def handleFirst : Raw := .define (handleFirstWith (.name 5)) (handleFirstWith (.name 5))
+
+def here : Raw := .index "Here"
+
+def there : Raw := .index "There"
+
+@[simp] theorem here_lift (c : Nat) : here.lift c = here := rfl
+
+@[simp] theorem here_subst (j : Nat) (x : Raw) : here.subst j x = here := rfl
+
+@[simp] theorem there_lift (c : Nat) : there.lift c = there := rfl
+
+@[simp] theorem there_subst (j : Nat) (x : Raw) : there.subst j x = there := rfl
+
+@[simp] theorem finish_lift (c : Nat) : finish.lift c = finish := rfl
+
+@[simp] theorem finish_subst (j : Nat) (x : Raw) : finish.subst j x = finish := rfl
 
 theorem sequence_closed : sequence.Closed := by
-  constructor <;> intro c <;> (try intro x) <;> simp [sequence, sequenceBody, Raw.lift, Raw.subst]
+  constructor <;> intro c <;> (try intro x) <;>
+    simp [sequence, sequenceWith, runMap, request, requestOf, operationOf, restOf, ask,
+      Raw.lift, Raw.subst]
 
 theorem handle_closed : handle.Closed := by
-  constructor <;> intro c <;> (try intro x) <;> simp [handle, handleBody, Raw.lift, Raw.subst]
+  constructor <;> intro c <;> (try intro x) <;>
+    simp [handle, handleWith, runMap, request, requestOf, operationOf, restOf, ask, done,
+      Raw.lift, Raw.subst]
 
 theorem handleFirst_closed : handleFirst.Closed := by
   constructor <;> intro c <;> (try intro x) <;>
-    simp [handleFirst, handleFirstBody, Raw.lift, Raw.subst]
-
-@[simp] theorem finish_lift (c : Nat) : finish.lift c = finish := finish_closed.1 c
-
-@[simp] theorem finish_subst (j : Nat) (x : Raw) : finish.subst j x = finish := finish_closed.2 j x
+    simp [handleFirst, handleFirstWith, resumeWith, runMap, request, requestOf, operationOf,
+      restOf, ask, done, Raw.lift, Raw.subst]
 
 @[simp] theorem sequence_lift (c : Nat) : sequence.lift c = sequence := sequence_closed.1 c
 
@@ -66,7 +157,8 @@ theorem handleFirst_closed : handleFirst.Closed := by
 
 @[simp] theorem handle_lift (c : Nat) : handle.lift c = handle := handle_closed.1 c
 
-@[simp] theorem handle_subst (j : Nat) (x : Raw) : handle.subst j x = handle := handle_closed.2 j x
+@[simp] theorem handle_subst (j : Nat) (x : Raw) : handle.subst j x = handle :=
+  handle_closed.2 j x
 
 @[simp] theorem handleFirst_lift (c : Nat) : handleFirst.lift c = handleFirst :=
   handleFirst_closed.1 c
@@ -74,43 +166,32 @@ theorem handleFirst_closed : handleFirst.Closed := by
 @[simp] theorem handleFirst_subst (j : Nat) (x : Raw) : handleFirst.subst j x = handleFirst :=
   handleFirst_closed.2 j x
 
-def sequenceStep : Raw :=
-  .fnPair (.app
-    (.block (.fn (.app (.name 1) (.name 0)))
-      (.fnPair (.app .second (.pair (.name 1)
-        (.fn (.app sequence (.pair (.app (.name 1) (.name 0)) (.name 3))))))))
-    (.name 1))
+theorem sequence_unfold (x : Raw) : Red (.app sequence x) (.app (sequenceWith sequence) x) := by
+  have h : (sequenceWith (.name 4)).subst 0 sequence = sequenceWith sequence := by
+    simp [sequenceWith, Raw.subst]
+  exact h ▸ .inAppFn .unfold
 
-def handleStep : Raw :=
-  .fnPair (.app
-    (.block (.fn (.app (.name 2) (.app .first (.name 0))))
-      (.fnPair (.app (.name 3) (.app .second (.pair (.name 1)
-        (.fn (.app handle (.pair (.name 4) (.app (.name 1) (.name 0))))))))))
-    (.name 0))
+theorem handle_unfold (x : Raw) : Red (.app handle x) (.app (handleWith handle) x) := by
+  have h : (handleWith (.name 4)).subst 0 handle = handleWith handle := by
+    simp [handleWith, Raw.subst]
+  exact h ▸ .inAppFn .unfold
 
-def handleFirstStep : Raw :=
-  .fnPair (.app
-    (.block (.fn (.app (.name 2) (.app .first (.name 0))))
-      (.fnPair (.app
-        (.block
-          (.fn (.app (.name 4) (.app .second (.pair (.name 0)
-            (.fn (.app handleFirst (.pair (.name 5) (.app (.name 2) (.name 0)))))))))
-          (.fn (.app .second (.pair (.name 0)
-            (.fn (.app handleFirst (.pair (.name 5) (.app (.name 2) (.name 0)))))))))
-        (.name 1))))
-    (.name 0))
+theorem handleFirst_unfold (x : Raw) :
+    Red (.app handleFirst x) (.app (handleFirstWith handleFirst) x) := by
+  have h : (handleFirstWith (.name 5)).subst 0 handleFirst = handleFirstWith handleFirst := by
+    simp [handleFirstWith, resumeWith, Raw.subst]
+  exact h ▸ .inAppFn .unfold
 
-theorem sequence_unfold {context : Context} (x : Raw) :
-    Red context (.app sequence x) (.app sequenceStep x) :=
-  .inAppFn (.unfold rfl)
-
-theorem handle_unfold {context : Context} (x : Raw) :
-    Red context (.app handle x) (.app handleStep x) :=
-  .inAppFn (.unfold rfl)
-
-theorem handleFirst_unfold {context : Context} (x : Raw) :
-    Red context (.app handleFirst x) (.app handleFirstStep x) :=
-  .inAppFn (.unfold rfl)
+theorem sequence_finished (v next : Raw) :
+    Reds (.app (.app sequence (.app done v)) next) (.app next v) := by
+  refine .step (.inAppFn (sequence_unfold _)) ?_
+  refine .step (.inAppFn .substitute) ?_
+  simp [Raw.subst, Raw.lift]
+  refine (Reds.map (Raw.app · next) .inAppFn (runMap_done _ _ v)).trans ?_
+  refine .step (.inAppFn .substitute) ?_
+  refine .step .substitute ?_
+  simp [Raw.subst, lift_subst_self]
+  exact .refl _
 
 def Raw.lifts : Nat → Raw → Raw
   | 0, t => t
@@ -133,15 +214,28 @@ theorem lifts_subst (n j : Nat) (h : j ≤ n) (t s : Raw) :
   simp only [Raw.lifts]
   rw [lifts_lift n j h, lift_subst_self]
 
-@[simp] theorem lift2_subst1 (t s : Raw) : ((t.lift 0).lift 0).subst 1 s = t.lift 0 :=
+@[simp] theorem lift_lift_subst_one (t s : Raw) : ((t.lift 0).lift 0).subst 1 s = t.lift 0 :=
   lifts_subst 1 1 (by omega) t s
 
-@[simp] theorem lift3_subst2 (t s : Raw) :
-    (((t.lift 0).lift 0).lift 0).subst 2 s = (t.lift 0).lift 0 := lifts_subst 2 2 (by omega) t s
+@[simp] theorem lift_lift_lift_subst_two (t s : Raw) :
+    (((t.lift 0).lift 0).lift 0).subst 2 s = (t.lift 0).lift 0 :=
+  lifts_subst 2 2 (by omega) t s
 
-@[simp] theorem lift4_subst3 (t s : Raw) :
+@[simp] theorem lift_lift_lift_lift_subst_three (t s : Raw) :
     ((((t.lift 0).lift 0).lift 0).lift 0).subst 3 s = ((t.lift 0).lift 0).lift 0 :=
   lifts_subst 3 3 (by omega) t s
+
+theorem red_request_operation {operation operation' : Raw} (rest : Raw)
+    (h : Red operation operation') : Red (request operation rest) (request operation' rest) :=
+  .inAppArg (.inEntryValue h)
+
+theorem red_request_rest (operation : Raw) {rest rest' : Raw} (h : Red rest rest') :
+    Red (request operation rest) (request operation rest') :=
+  .inAppArg (.inEntryRest (.inEntryValue h))
+
+theorem reds_request_rest (operation : Raw) {rest rest' : Raw} (h : Reds rest rest') :
+    Reds (request operation rest) (request operation rest') :=
+  Reds.map (request operation) (red_request_rest operation) h
 
 theorem lift_subst_name (t : Raw) : ∀ c, (t.lift (c + 1)).subst c (.name c) = t := by
   induction t with
@@ -156,239 +250,216 @@ theorem lift_subst_name (t : Raw) : ∀ c, (t.lift (c + 1)).subst c (.name c) = 
         have h2 : n + 1 > c := by omega
         simp [Raw.lift, Raw.subst, h, h1, h2]
   | fn b ih => intro c; simp [Raw.lift, Raw.subst, ih (c + 1)]
-  | fnPair b ih => intro c; simp [Raw.lift, Raw.subst, ih (c + 2)]
-  | block f g ihf ihg => intro c; simp [Raw.lift, Raw.subst, ihf, ihg]
+  | entry label u v ihu ihv => intro c; simp [Raw.lift, Raw.subst, ihu, ihv]
   | app f v ihf ihv => intro c; simp [Raw.lift, Raw.subst, ihf, ihv]
-  | pair u v ihu ihv => intro c; simp [Raw.lift, Raw.subst, ihu, ihv]
   | define v b ihv ihb => intro c; simp [Raw.lift, Raw.subst, ihv (c + 1), ihb (c + 1)]
   | _ => intro c; simp [Raw.lift, Raw.subst]
 
-theorem resume {context : Context} (b : Raw) :
-    Red context (.app ((Raw.fn b).lift 0) (.name 0)) b := by
-  refine .apply rfl rfl ?_
-  simp [Raw.apply, Raw.lift, lift_subst_name b 0]
+theorem resume (b : Raw) : Red (.app ((Raw.fn b).lift 0) (.name 0)) b := by
+  have r : Red (.app (.fn (b.lift 1)) (.name 0)) ((b.lift 1).subst 0 (.name 0)) := .substitute
+  rwa [lift_subst_name b 0] at r
 
-theorem red_perform {context : Context} (u : Raw) (hu : u.isValue = true) :
-    Red context (.app perform u) (.app .second (.pair u finish)) := by
-  refine Red.apply rfl hu ?_
-  simp [perform, Raw.apply, Raw.subst]
+theorem red_perform (u : Raw) : Red (.app perform u) (request u finish) := by
+  have h : (request (.name 0) finish).subst 0 u = request u finish := by simp [Raw.subst]
+  exact h ▸ .substitute
 
-theorem sequence_finished {context : Context} (v rest : Raw) (hv : v.isValue = true)
-    (hr : rest.isValue = true) :
-    Reds context (.app sequence (.pair (.app .first v) rest)) (.app rest v) := by
-  refine .step (sequence_unfold _) ?_
-  refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  simp [Raw.subst, Raw.lift, *]
-  refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  refine .step (.apply rfl hv rfl) ?_
-  simp [Raw.subst, lift_subst_self]
-  exact .refl _
-
-theorem sequence_request {context : Context} (u k rest : Raw) (hu : u.isValue = true)
-    (hk : k.isValue = true) (hr : rest.isValue = true) :
-    Reds context (.app sequence (.pair (.app .second (.pair u k)) rest))
-      (.app .second (.pair u
-        (.fn (.app sequence (.pair (.app (k.lift 0) (.name 0)) (rest.lift 0)))))) := by
-  refine .step (sequence_unfold _) ?_
-  refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  simp [Raw.subst, Raw.lift, *]
-  refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  simp [Raw.subst, *]
-  exact .refl _
-
-theorem handle_finished {context : Context} (h v : Raw) (hh : h.isValue = true)
-    (hv : v.isValue = true) :
-    Reds context (.app handle (.pair h (.app .first v))) (.app h (.app .first v)) := by
-  refine .step (handle_unfold _) ?_
-  refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  simp [Raw.subst, Raw.lift, lift_subst_self, *]
-  refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  refine .step (.apply rfl hv rfl) ?_
-  simp [Raw.subst, lift_subst_self]
-  exact .refl _
-
-theorem handle_request {context : Context} (h u k : Raw) (hh : h.isValue = true)
-    (hu : u.isValue = true) (hk : k.isValue = true) :
-    Reds context (.app handle (.pair h (.app .second (.pair u k))))
-      (.app h (.app .second (.pair u
-        (.fn (.app handle (.pair (h.lift 0) (.app (k.lift 0) (.name 0)))))))) := by
-  refine .step (handle_unfold _) ?_
-  refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  simp [Raw.subst, Raw.lift, lift_subst_self, *]
-  refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  simp [Raw.subst, lift_subst_self, *]
-  exact .refl _
-
-theorem handleFirst_finished {context : Context} (h v : Raw) (hh : h.isValue = true)
-    (hv : v.isValue = true) :
-    Reds context (.app handleFirst (.pair h (.app .first v))) (.app h (.app .first v)) := by
-  refine .step (handleFirst_unfold _) ?_
-  refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  simp [Raw.subst, Raw.lift, lift_subst_self, *]
-  refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  refine .step (.apply rfl hv rfl) ?_
-  simp [Raw.subst, lift_subst_self]
-  exact .refl _
-
-theorem handleFirst_request_first {context : Context} (h e k : Raw) (hh : h.isValue = true)
-    (he : e.isValue = true) (hk : k.isValue = true) :
-    Reds context (.app handleFirst (.pair h (.app .second (.pair (.app .first e) k))))
-      (.app h (.app .second (.pair e
-        (.fn (.app handleFirst (.pair (h.lift 0) (.app (k.lift 0) (.name 0)))))))) := by
-  refine .step (handleFirst_unfold _) ?_
-  refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  simp [Raw.subst, Raw.lift, lift_subst_self, *]
-  refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  simp [Raw.subst, *]
-  refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  refine .step (.apply rfl he rfl) ?_
-  simp [Raw.subst, lift_subst_self, *]
-  exact .refl _
-
-theorem handleFirst_request_second {context : Context} (h f k : Raw) (hh : h.isValue = true)
-    (hf : f.isValue = true) (hk : k.isValue = true) :
-    Reds context (.app handleFirst (.pair h (.app .second (.pair (.app .second f) k))))
-      (.app .second (.pair f
-        (.fn (.app handleFirst (.pair (h.lift 0) (.app (k.lift 0) (.name 0))))))) := by
-  refine .step (handleFirst_unfold _) ?_
-  refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  simp [Raw.subst, Raw.lift, lift_subst_self, *]
-  refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  simp [Raw.subst, *]
-  refine .step (.apply rfl (by simp [Raw.isValue, *]) rfl) ?_
-  refine .step (.apply rfl hf rfl) ?_
-  simp [Raw.subst, *]
-  exact .refl _
-
-def out : Raw := .block (.fn (.name 0)) .noArms
-
-theorem handle_out_finished {context : Context} (v : Raw) (hv : v.isValue = true) :
-    Reds context (.app handle (.pair out (.app .first v))) v := by
-  refine (handle_finished out v rfl hv).trans ?_
-  refine .step (.apply rfl (by simp [Raw.isValue, hv]) rfl) ?_
-  exact .step (.apply rfl hv rfl) (by simp [Raw.subst]; exact .refl _)
-
-theorem finish_handle_out {context : Context} (v : Raw) (hv : v.isValue = true) :
-    Reds context (.app finish (.app handle (.pair out (.app .first v)))) (.app .first v) := by
-  refine (Reds.map (Raw.app finish) .inAppArg (handle_out_finished v hv)).trans ?_
-  refine .step (.apply rfl hv rfl) ?_
+theorem sequence_request (u k next : Raw) :
+    Reds (.app (.app sequence (request u k)) next)
+      (request u (.fn (.app (.app sequence (.app (k.lift 0) (.name 0))) (next.lift 0)))) := by
+  refine .step (.inAppFn (sequence_unfold _)) ?_
+  refine .step (.inAppFn .substitute) ?_
   simp [Raw.subst]
+  refine (Reds.map (Raw.app · next) .inAppFn (runMap_request _ _ u k)).trans ?_
+  refine .step (.inAppFn .substitute) ?_
+  refine .step .substitute ?_
+  simp [Raw.subst, lift_subst_self]
+  refine .step (red_request_operation _ (operationOf_requestOf u k)) ?_
+  exact reds_request_rest u (Reds.map (fun x ↦ .fn (.app (.app sequence (.app x _)) _))
+    (fun r ↦ .inFn (.inAppFn (.inAppArg (.inAppFn r)))) (restOf_requestOf _ _))
+
+theorem handle_finished (v h : Raw) :
+    Reds (.app (.app handle (.app done v)) h) (.app h (.app done v)) := by
+  refine .step (.inAppFn (handle_unfold _)) ?_
+  refine .step (.inAppFn .substitute) ?_
+  simp [Raw.subst, Raw.lift]
+  refine (Reds.map (Raw.app · h) .inAppFn (runMap_done _ _ v)).trans ?_
+  refine .step (.inAppFn .substitute) ?_
+  refine .step .substitute ?_
+  simp [Raw.subst, lift_subst_self]
   exact .refl _
 
-theorem handle_out_request {context : Context} (u k : Raw) (hu : u.isValue = true)
-    (hk : k.isValue = true) (hw : u.waits = false) :
-    Reds context (.app handle (.pair out (.app .second (.pair u k)))) .fail := by
-  refine (handle_request out u k rfl hu hk).trans ?_
-  refine .step (.apply rfl (by simp [Raw.isValue, hu]) rfl) ?_
-  refine .step (.apply rfl (by simp [Raw.isValue, hu]) ?_) (.refl _)
-  simp [Raw.apply, Raw.waits, hw]
+theorem handle_request (u k h : Raw) :
+    Reds (.app (.app handle (request u k)) h)
+      (.app h (request u (.fn (.app (.app handle (.app (k.lift 0) (.name 0))) (h.lift 0))))) := by
+  refine .step (.inAppFn (handle_unfold _)) ?_
+  refine .step (.inAppFn .substitute) ?_
+  simp [Raw.subst]
+  refine (Reds.map (Raw.app · h) .inAppFn (runMap_request _ _ u k)).trans ?_
+  refine .step (.inAppFn .substitute) ?_
+  refine .step .substitute ?_
+  simp [Raw.subst, lift_subst_self]
+  refine .step (.inAppArg (red_request_operation _ (operationOf_requestOf u k))) ?_
+  exact Reds.map (Raw.app h) .inAppArg (reds_request_rest u
+    (Reds.map (fun x ↦ .fn (.app (.app handle (.app x _)) _))
+      (fun r ↦ .inFn (.inAppFn (.inAppArg (.inAppFn r)))) (restOf_requestOf _ _)))
+
+theorem handleFirst_finished (v h : Raw) :
+    Reds (.app (.app handleFirst (.app done v)) h) (.app h (.app done v)) := by
+  refine .step (.inAppFn (handleFirst_unfold _)) ?_
+  refine .step (.inAppFn .substitute) ?_
+  simp [Raw.subst, Raw.lift]
+  refine (Reds.map (Raw.app · h) .inAppFn (runMap_done _ _ v)).trans ?_
+  refine .step (.inAppFn .substitute) ?_
+  refine .step .substitute ?_
+  simp [Raw.subst, lift_subst_self]
+  exact .refl _
+
+theorem handleFirst_request_here (e k h : Raw) :
+    Reds (.app (.app handleFirst (request (.app here e) k)) h)
+      (.app h (request e
+        (.fn (.app (.app handleFirst (.app (k.lift 0) (.name 0))) (h.lift 0))))) := by
+  refine .step (.inAppFn (handleFirst_unfold _)) ?_
+  refine .step (.inAppFn .substitute) ?_
+  simp [Raw.subst, Raw.lift]
+  refine (Reds.map (Raw.app · h) .inAppFn (runMap_request _ _ _ k)).trans ?_
+  refine .step (.inAppFn .substitute) ?_
+  refine .step .substitute ?_
+  simp [resumeWith, Raw.subst, Raw.lift, lift_subst_self]
+  refine .step (.inAppArg (operationOf_requestOf _ k)) ?_
+  refine (choosing "Here" "Here" _ _ e _ (lookup_head _ _ _)).trans ?_
+  refine .step .substitute ?_
+  simp [Raw.subst, lift_subst_self]
+  exact Reds.map (Raw.app h) .inAppArg (reds_request_rest e
+    (Reds.map (fun x ↦ .fn (.app (.app handleFirst (.app x _)) _))
+      (fun r ↦ .inFn (.inAppFn (.inAppArg (.inAppFn r)))) (restOf_requestOf _ _)))
+
+theorem handleFirst_request_there (f k h : Raw) :
+    Reds (.app (.app handleFirst (request (.app there f) k)) h)
+      (request f (.fn (.app (.app handleFirst (.app (k.lift 0) (.name 0))) (h.lift 0)))) := by
+  refine .step (.inAppFn (handleFirst_unfold _)) ?_
+  refine .step (.inAppFn .substitute) ?_
+  simp [Raw.subst, Raw.lift]
+  refine (Reds.map (Raw.app · h) .inAppFn (runMap_request _ _ _ k)).trans ?_
+  refine .step (.inAppFn .substitute) ?_
+  refine .step .substitute ?_
+  simp [resumeWith, Raw.subst, Raw.lift, lift_subst_self]
+  refine .step (.inAppArg (operationOf_requestOf _ k)) ?_
+  refine (choosing "Here" "There" _ _ f _ (lookup_second (by decide) _ _ _)).trans ?_
+  refine .step .substitute ?_
+  simp [Raw.subst]
+  exact reds_request_rest f
+    (Reds.map (fun x ↦ .fn (.app (.app handleFirst (.app x _)) _))
+      (fun r ↦ .inFn (.inAppFn (.inAppArg (.inAppFn r)))) (restOf_requestOf _ _))
+
+def out : Raw := .entry "Done" (.fn (.name 0)) .empty
+
+theorem handle_out_finished (v : Raw) : Reds (.app (.app handle (.app done v)) out) v := by
+  refine (handle_finished v out).trans ?_
+  refine (choosing "Done" "Done" _ _ v _ (lookup_head _ _ _)).trans ?_
+  exact .single .substitute
+
+theorem finish_handle_out (v : Raw) :
+    Reds (.app finish (.app (.app handle (.app done v)) out)) (.app done v) :=
+  (Reds.map (Raw.app finish) .inAppArg (handle_out_finished v)).trans
+    (.step .substitute (by simp [Raw.subst]; exact .refl _))
+
+theorem handle_out_request (u k : Raw) : Reds (.app (.app handle (request u k)) out) .empty := by
+  refine (handle_request u k out).trans ?_
+  refine .step (.choose rfl) ?_
+  refine .step (.inAppFn (.pass (by decide))) ?_
+  exact .step (.inAppFn .nothing) (.single .nothing)
 
 inductive IsRun : Raw → Prop where
-  | finished {v : Raw} : v.isValue = true → IsRun (.app .first v)
-  | asks {u b : Raw} : u.isValue = true → IsRun b → IsRun (.app .second (.pair u (.fn b)))
+  | finished {v : Raw} : v.isValue = true → IsRun (.app done v)
+  | asks {u b : Raw} : IsRun b → IsRun (request u (.fn b))
 
 theorem IsRun.isValue {c : Raw} (h : IsRun c) : c.isValue = true := by
-  cases h <;> simp [Raw.isValue, *]
+  cases h <;> simp [Raw.isValue, Raw.headIsIndex, done, request, ask, requestOf, *]
 
-theorem under_request {context : Context} (u : Raw) {b b' : Raw}
-    (r : Reds ([] :: context) b b') :
-    Reds context (.app .second (.pair u (.fn b))) (.app .second (.pair u (.fn b'))) :=
-  Reds.map (fun x ↦ .app .second (.pair u (.fn x))) (fun r ↦ .inAppArg (.inPairRight (.inFn r))) r
+theorem sequence_resume (u b next : Raw) :
+    Reds (.app (.app sequence (request u (.fn b))) next)
+      (request u (.fn (.app (.app sequence b) (next.lift 0)))) :=
+  (sequence_request u (.fn b) next).trans
+    (reds_request_rest u (.single (.inFn (.inAppFn (.inAppArg (resume b))))))
 
-theorem sequence_resume {context : Context} (u b rest : Raw) (hu : u.isValue = true)
-    (hr : rest.isValue = true) :
-    Reds context (.app sequence (.pair (.app .second (.pair u (.fn b))) rest))
-      (.app .second (.pair u (.fn (.app sequence (.pair b (rest.lift 0)))))) :=
-  (sequence_request u (.fn b) rest hu rfl hr).trans
-    (under_request u (.single (.inAppArg (.inPairLeft (resume b)))))
-
-theorem sequence_finish {c : Raw} (h : IsRun c) :
-    ∀ context : Context, Reds context (.app sequence (.pair c finish)) c := by
+theorem sequence_finish {c : Raw} (h : IsRun c) : Reds (.app (.app sequence c) finish) c := by
   induction h with
-  | finished hv =>
-      intro context
-      refine (sequence_finished _ finish hv rfl).trans ?_
-      refine .step (.apply rfl hv rfl) ?_
+  | @finished v _ =>
+      refine (sequence_finished v finish).trans (.step .substitute ?_)
       simp [Raw.subst]
       exact .refl _
-  | asks hu _ ih =>
-      intro context
-      refine (sequence_resume _ _ finish hu rfl).trans ?_
+  | @asks u b _ ih =>
+      refine (sequence_resume u b finish).trans ?_
       simp only [finish_lift]
-      exact under_request _ (ih _)
-
-theorem isValue_lift' (t : Raw) (c : Nat) (h : t.isValue = true) : (t.lift c).isValue = true := by
-  rw [isValue_lift]; exact h
+      exact reds_request_rest u (Reds.map Raw.fn .inFn ih)
 
 theorem sequence_assoc {c : Raw} (h : IsRun c) :
-    ∀ (context : Context) (f g : Raw), f.isValue = true → g.isValue = true →
-    ∃ d, Reds context (.app sequence (.pair (.app sequence (.pair c f)) g)) d ∧
-      Reds context (.app sequence (.pair c
-        (.fn (.app sequence (.pair (.app (f.lift 0) (.name 0)) (g.lift 0)))))) d := by
+    ∀ f g : Raw, ∃ d, Reds (.app (.app sequence (.app (.app sequence c) f)) g) d ∧
+      Reds (.app (.app sequence c)
+        (.fn (.app (.app sequence (.app (f.lift 0) (.name 0))) (g.lift 0)))) d := by
   induction h with
-  | @finished v hv =>
-      intro context f g hf hg
-      refine ⟨.app sequence (.pair (.app f v) g), ?_, ?_⟩
-      · exact Reds.map (fun x ↦ .app sequence (.pair x g)) (fun r ↦ .inAppArg (.inPairLeft r))
-          (sequence_finished _ f hv hf)
-      · refine (sequence_finished _ _ hv rfl).trans ?_
-        refine .step (.apply rfl hv rfl) ?_
+  | @finished v _ =>
+      intro f g
+      refine ⟨.app (.app sequence (.app f v)) g, ?_, ?_⟩
+      · exact Reds.map (fun x ↦ .app (.app sequence x) g) (fun r ↦ .inAppFn (.inAppArg r))
+          (sequence_finished v f)
+      · refine (sequence_finished v _).trans ?_
+        refine .step .substitute ?_
         simp [Raw.subst, lift_subst_self]
         exact .refl _
-  | @asks u b hu _ ih =>
-      intro context f g hf hg
-      obtain ⟨d, h1, h2⟩ :=
-        ih ([] :: context) (f.lift 0) (g.lift 0) (isValue_lift' f 0 hf) (isValue_lift' g 0 hg)
-      refine ⟨.app .second (.pair u (.fn d)), ?_, ?_⟩
-      · refine (Reds.map (fun x ↦ .app sequence (.pair x g)) (fun r ↦ .inAppArg (.inPairLeft r))
-          (sequence_resume u b f hu hf)).trans ?_
-        refine (sequence_resume u _ g hu hg).trans (under_request u h1)
-      · refine (sequence_resume u b _ hu rfl).trans (under_request u ?_)
-        have e : (Raw.fn (.app sequence (.pair (.app (f.lift 0) (.name 0)) (g.lift 0)))).lift 0 =
-            .fn (.app sequence
-              (.pair (.app ((f.lift 0).lift 0) (.name 0)) ((g.lift 0).lift 0))) := by
+  | @asks u b _ ih =>
+      intro f g
+      obtain ⟨d, h1, h2⟩ := ih (f.lift 0) (g.lift 0)
+      refine ⟨request u (.fn d), ?_, ?_⟩
+      · refine (Reds.map (fun x ↦ .app (.app sequence x) g) (fun r ↦ .inAppFn (.inAppArg r))
+          (sequence_resume u b f)).trans ?_
+        exact (sequence_resume u _ g).trans (reds_request_rest u (Reds.map Raw.fn .inFn h1))
+      · refine (sequence_resume u b _).trans (reds_request_rest u (Reds.map Raw.fn .inFn ?_))
+        have e : (Raw.fn (.app (.app sequence (.app (f.lift 0) (.name 0))) (g.lift 0))).lift 0 =
+            .fn (.app (.app sequence (.app ((f.lift 0).lift 0) (.name 0)))
+              ((g.lift 0).lift 0)) := by
           simp [Raw.lift, lift_lift f 0 0 (Nat.le_refl 0), lift_lift g 0 0 (Nat.le_refl 0)]
         rw [e]
         exact h2
 
-def test : Raw := .block (.fn (.app finish (.name 0))) (.fn (.app perform .unit))
+def yes : Raw := .index "Yes"
 
-theorem handle_arg {context : Context} (h : Raw) {a a' : Raw} (r : Reds context a a') :
-    Reds context (.app handle (.pair h a)) (.app handle (.pair h a')) :=
-  Reds.map (fun x ↦ .app handle (.pair h x)) (fun r ↦ .inAppArg (.inPairRight r)) r
+def no : Raw := .index "No"
 
-theorem test_holds {context : Context} (u : Raw) (hu : u.isValue = true) :
-    Reds context (.app test (.app .first u)) (.app .first u) := by
-  refine .step (.apply rfl (by simp [Raw.isValue, hu]) rfl) ?_
-  refine .step (.apply rfl hu rfl) ?_
-  simp only [Raw.subst, finish]
-  refine .step (.apply rfl hu rfl) ?_
+def fail : Raw := .index "Fail"
+
+def test : Raw :=
+  .entry "No" (.fn (.app perform fail)) (.entry "Yes" (.fn (.app done (.name 0))) .empty)
+
+theorem handle_run {a a' : Raw} (h : Raw) (r : Reds a a') :
+    Reds (.app (.app handle a) h) (.app (.app handle a') h) :=
+  Reds.map (fun x ↦ .app (.app handle x) h) (fun r ↦ .inAppFn (.inAppArg r)) r
+
+theorem test_holds (u : Raw) : Reds (.app test (.app yes u)) (.app done u) := by
+  refine (choosing "No" "Yes" _ _ u _ (lookup_second (by decide) _ _ _)).trans ?_
+  refine .step .substitute ?_
   simp [Raw.subst]
   exact .refl _
 
-theorem test_fails {context : Context} (u : Raw) (hu : u.isValue = true) :
-    Reds context (.app test (.app .second u)) (.app .second (.pair .unit finish)) := by
-  refine .step (.apply rfl (by simp [Raw.isValue, hu]) rfl) ?_
-  refine .step (.apply rfl hu rfl) ?_
-  simp only [Raw.subst, perform, finish]
-  exact .single (red_perform .unit rfl)
+theorem test_fails (u : Raw) : Reds (.app test (.app no u)) (request fail finish) := by
+  refine (choosing "No" "No" _ _ u _ (lookup_head _ _ _)).trans ?_
+  refine .step .substitute ?_
+  simp only [Raw.subst]
+  exact .single (red_perform fail)
 
-theorem otherwise_test_holds {context : Context} (b u : Raw) (hu : u.isValue = true) :
-    Reds context (.app handle (.pair (otherwise b) (.app test (.app .first u)))) u := by
-  refine (handle_arg _ (test_holds u hu)).trans ((handle_finished _ u rfl hu).trans ?_)
-  refine .step (.apply rfl (by simp [Raw.isValue, hu]) rfl) ?_
-  exact .step (.apply rfl hu rfl) (by simp [Raw.subst]; exact .refl _)
+def otherwise (b : Raw) : Raw := runMap (.fn (.name 0)) (.fn (b.lift 0))
 
-theorem otherwise_test_fails {context : Context} (b u : Raw) (hu : u.isValue = true) :
-    Reds context (.app handle (.pair (otherwise b) (.app test (.app .second u)))) b := by
-  refine (handle_arg _ (test_fails u hu)).trans
-    ((handle_request _ .unit finish rfl rfl rfl).trans ?_)
-  refine .step (.apply rfl (by simp [Raw.isValue]) rfl) ?_
-  refine .step (.apply rfl (by simp [Raw.isValue]) rfl) ?_
+theorem otherwise_test_holds (b u : Raw) :
+    Reds (.app (.app handle (.app test (.app yes u))) (otherwise b)) u := by
+  refine (handle_run _ (test_holds u)).trans ((handle_finished u _).trans ?_)
+  refine (runMap_done _ _ u).trans ?_
+  exact .single .substitute
+
+theorem otherwise_test_fails (b u : Raw) :
+    Reds (.app (.app handle (.app test (.app no u))) (otherwise b)) b := by
+  refine (handle_run _ (test_fails u)).trans ((handle_request fail finish _).trans ?_)
+  refine (runMap_request _ _ _ _).trans ?_
+  refine .step .substitute ?_
   simp [lift_subst_self]
   exact .refl _
 

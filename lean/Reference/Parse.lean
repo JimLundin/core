@@ -1,4 +1,4 @@
-import Reference.Host
+import Reference.Interp
 
 namespace Core
 
@@ -6,8 +6,6 @@ namespace Parse
 
 inductive Tok where
   | ident : String → Tok
-  | num : Int → Tok
-  | text : String → Tok
   | sym : String → Tok
   deriving Repr, BEq, Inhabited
 
@@ -17,33 +15,14 @@ def isIdentStart (c : Char) : Bool := c.isAlpha || c == '_'
 
 def isIdentChar (c : Char) : Bool := c.isAlphanum || c == '_'
 
-def digitsValue (ds : List Char) : Nat := ds.foldl (fun n d ↦ n * 10 + (d.toNat - '0'.toNat)) 0
-
-partial def lexText : List Char → String → Except String (String × List Char)
-  | [], _ => .error "a text is not closed"
-  | '"' :: cs, acc => .ok (acc, cs)
-  | '\\' :: '"' :: cs, acc => lexText cs (acc.push '"')
-  | '\\' :: '\\' :: cs, acc => lexText cs (acc.push '\\')
-  | '\\' :: _, _ => .error "in a text, a backslash comes before a quote or a backslash"
-  | c :: cs, acc => lexText cs (acc.push c)
-
 partial def lexFrom : List Char → Array Tok → Except String (Array Tok)
   | [], acc => .ok acc
   | c :: cs, acc =>
     if c.isWhitespace then lexFrom cs acc
-    else if c == '"' then do
-      let (t, rest) ← lexText cs ""
-      lexFrom rest (acc.push (.text t))
     else if c == '|' && cs.head? == some '>' then lexFrom cs.tail (acc.push (.sym "|>"))
     else if c == '<' && cs.head? == some '|' then lexFrom cs.tail (acc.push (.sym "<|"))
     else if c == '(' || c == ')' || c == '{' || c == '}' || c == ',' || c == '=' || c == '⇒' then
       lexFrom cs (acc.push (.sym (chars [c])))
-    else if c.isDigit then
-      lexFrom ((c :: cs).dropWhile Char.isDigit)
-        (acc.push (.num (digitsValue ((c :: cs).takeWhile Char.isDigit))))
-    else if c == '-' && (cs.head?.map Char.isDigit).getD false then
-      lexFrom (cs.dropWhile Char.isDigit)
-        (acc.push (.num (-(digitsValue (cs.takeWhile Char.isDigit) : Int))))
     else if isIdentStart c then
       lexFrom ((c :: cs).dropWhile isIdentChar)
         (acc.push (.ident (chars ((c :: cs).takeWhile isIdentChar))))
@@ -106,13 +85,6 @@ def entriesFrom : List (List Char) → Option (String × Array Tok) → List Ent
 
 def entries (lines : List (List Char)) : List Entry := entriesFrom lines none []
 
-def preludeMaps : List (String × Raw) :=
-  [("Int", .int), ("Unit", .unitMap), ("First", .first), ("Second", .second),
-   ("IntAdd", .op .intAdd), ("IntSub", .op .intSub), ("IntMul", .op .intMul),
-   ("IntDiv", .op .intDiv), ("IntMod", .op .intMod),
-   ("Less", .op .less), ("Greater", .op .greater), ("AtMost", .op .atMost),
-   ("AtLeast", .op .atLeast), ("Equal", .op .equal), ("Differ", .op .differ)]
-
 def lookup {α : Type} (x : String) : List (String × α) → Option α
   | [] => none
   | (y, t) :: rest => if y == x then some t else lookup x rest
@@ -125,21 +97,17 @@ structure Ctx where
   toks : Array Tok
   globals : List (String × Raw)
 
-def resolve (cx : Ctx) (env : List String) (x : String) : Except String Raw :=
+def resolve (cx : Ctx) (env : List String) (x : String) : Raw :=
   match indexOf x env with
-  | some i => .ok (.name i)
-  | none =>
-    match lookup x cx.globals with
-    | some t => .ok t
-    | none =>
-      match lookup x preludeMaps with
-      | some t => .ok t
-      | none => .error s!"unknown name {x}"
+  | some i => .name i
+  | none => (lookup x cx.globals).getD (.index x)
 
-def nest (k : Raw → Raw → Raw) : List Raw → Raw
-  | [] => .unit
-  | [x] => x
-  | x :: xs => k x (nest k xs)
+def insertEntry (label : String) (value : Raw) : Raw → Except String Raw
+  | .entry other otherValue rest =>
+    if label == other then .error s!"the label {label} is written twice in one map"
+    else if label < other then .ok (.entry label value (.entry other otherValue rest))
+    else do return .entry other otherValue (← insertEntry label value rest)
+  | rest => .ok (.entry label value rest)
 
 mutual
 
@@ -155,12 +123,6 @@ partial def expr (cx : Ctx) (env : List String) (i : Nat) : Except String (Raw �
       let (b, k) ← expr cx (x :: env) (j + 1)
       return (.define v b, k)
     | _ => throw s!"expected |> after the value of {x}"
-  | some (.sym "("), _ =>
-    match cx.toks[i + 1]?, cx.toks[i + 2]?, cx.toks[i + 3]?, cx.toks[i + 4]?, cx.toks[i + 5]? with
-    | some (.ident a), some (.sym ","), some (.ident b), some (.sym ")"), some (.sym "|>") =>
-      let (body, j) ← expr cx (b :: a :: env) (i + 6)
-      return (.fnPair body, j)
-    | _, _, _, _, _ => app cx env i
   | _, _ => app cx env i
 
 partial def app (cx : Ctx) (env : List String) (i : Nat) : Except String (Raw × Nat) := do
@@ -177,34 +139,29 @@ partial def appRest (cx : Ctx) (env : List String) (f : Raw) (i : Nat) :
 
 partial def atom (cx : Ctx) (env : List String) (i : Nat) : Except String (Raw × Nat) := do
   match cx.toks[i]? with
-  | some (.ident x) => return (← resolve cx env x, i + 1)
-  | some (.num n) => return (.lit n, i + 1)
-  | some (.text t) => return (Raw.ofText t, i + 1)
+  | some (.ident x) => return (resolve cx env x, i + 1)
   | some (.sym "(") =>
-    match cx.toks[i + 1]? with
-    | some (.sym ")") => return (.unit, i + 2)
-    | _ =>
-      let (xs, j) ← items cx env (i + 1) ")"
-      return (nest .pair xs, j)
+    let (e, j) ← expr cx env (i + 1)
+    match cx.toks[j]? with
+    | some (.sym ")") => return (e, j + 1)
+    | _ => throw "expected )"
   | some (.sym "{") =>
     match cx.toks[i + 1]? with
-    | some (.sym "}") => return (.noArms, i + 2)
-    | _ =>
-      let (xs, j) ← items cx env (i + 1) "}"
-      return (nest .block xs, j)
+    | some (.sym "}") => return (.empty, i + 2)
+    | _ => mapEntries cx env (i + 1) .empty
   | some t => throw s!"unexpected {repr t}"
   | none => throw "unexpected end of a term"
 
-partial def items (cx : Ctx) (env : List String) (i : Nat) (close : String) :
-    Except String (List Raw × Nat) := do
-  let (e, j) ← expr cx env i
+partial def mapEntries (cx : Ctx) (env : List String) (i : Nat) (map : Raw) :
+    Except String (Raw × Nat) := do
+  let some (.ident label) := cx.toks[i]? | throw "an entry is written: label = term"
+  if cx.toks[i + 1]? != some (.sym "=") then throw "an entry is written: label = term"
+  let (value, j) ← expr cx env (i + 2)
+  let map ← insertEntry label value map
   match cx.toks[j]? with
-  | some (.sym ",") =>
-    let (rest, k) ← items cx env (j + 1) close
-    return (e :: rest, k)
-  | some (.sym s) =>
-    if s == close then return ([e], j + 1) else throw s!"expected {close}, found {s}"
-  | _ => throw s!"expected {close}"
+  | some (.sym ",") => mapEntries cx env (j + 1) map
+  | some (.sym "}") => return (map, j + 1)
+  | _ => throw "expected , or }"
 
 end
 
@@ -218,7 +175,7 @@ def definition (globals : List (String × Raw)) (toks : Array Tok) :
   match toks[0]?, toks[1]? with
   | some (Tok.ident x), some (Tok.sym "=") =>
     let body ← term globals [x] (toks.extract 2 toks.size)
-    let t := if body.mentions 0 then Raw.define body body else body.subst 0 .unit
+    let t := if body.mentions 0 then Raw.define body body else body.subst 0 .empty
     return (x, t)
   | _, _ => throw "expected a definition, Name = term"
 

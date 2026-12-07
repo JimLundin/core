@@ -11,10 +11,8 @@ theorem lift_lift (t : Raw) : ∀ (c d : Nat), c ≤ d →
       repeat' split
       all_goals first | omega | (simp only [Raw.lift]; repeat' split) <;> first | omega | rfl
   | fn b ih => intro c d h; simp [Raw.lift, ih (c + 1) (d + 1) (by omega)]
-  | fnPair b ih => intro c d h; simp [Raw.lift, ih (c + 2) (d + 2) (by omega)]
-  | block f g ihf ihg => intro c d h; simp [Raw.lift, ihf c d h, ihg c d h]
   | app f v ihf ihv => intro c d h; simp [Raw.lift, ihf c d h, ihv c d h]
-  | pair u v ihu ihv => intro c d h; simp [Raw.lift, ihu c d h, ihv c d h]
+  | entry label u v ihu ihv => intro c d h; simp [Raw.lift, ihu c d h, ihv c d h]
   | define v b ihv ihb =>
       intro c d h; simp [Raw.lift, ihv (c + 1) (d + 1) (by omega), ihb (c + 1) (d + 1) (by omega)]
   | _ => intro c d h; simp [Raw.lift]
@@ -27,10 +25,8 @@ theorem lift_subst_self (t : Raw) : ∀ (c : Nat) (s : Raw), (t.lift c).subst c 
       split <;> simp only [Raw.subst] <;> repeat' split
       all_goals first | omega | rfl
   | fn b ih => intro c s; simp [Raw.lift, Raw.subst, ih]
-  | fnPair b ih => intro c s; simp [Raw.lift, Raw.subst, ih]
-  | block f g ihf ihg => intro c s; simp [Raw.lift, Raw.subst, ihf, ihg]
   | app f v ihf ihv => intro c s; simp [Raw.lift, Raw.subst, ihf, ihv]
-  | pair u v ihu ihv => intro c s; simp [Raw.lift, Raw.subst, ihu, ihv]
+  | entry label u v ihu ihv => intro c s; simp [Raw.lift, Raw.subst, ihu, ihv]
   | define v b ihv ihb => intro c s; simp [Raw.lift, Raw.subst, ihv, ihb]
   | _ => intro c s; simp [Raw.lift, Raw.subst]
 
@@ -50,13 +46,8 @@ theorem lift_subst_lo (t : Raw) : ∀ (c j : Nat) (s : Raw), c ≤ j →
       intro c j s h
       simp [Raw.lift, Raw.subst, ← ih (c + 1) (j + 1) (s.lift 0) (by omega),
         lift_lift s 0 c (by omega)]
-  | fnPair b ih =>
-      intro c j s h
-      simp [Raw.lift, Raw.subst, ← ih (c + 2) (j + 2) ((s.lift 0).lift 0) (by omega),
-        lift_lift s 0 c (by omega), lift_lift (s.lift 0) 0 (c + 1) (by omega)]
-  | block f g ihf ihg => intro c j s h; simp [Raw.lift, Raw.subst, ihf c j s h, ihg c j s h]
   | app f v ihf ihv => intro c j s h; simp [Raw.lift, Raw.subst, ihf c j s h, ihv c j s h]
-  | pair u v ihu ihv => intro c j s h; simp [Raw.lift, Raw.subst, ihu c j s h, ihv c j s h]
+  | entry label u v ihu ihv => intro c j s h; simp [Raw.lift, Raw.subst, ihu c j s h, ihv c j s h]
   | define v b ihv ihb =>
       intro c j s h
       simp [Raw.lift, Raw.subst, ← ihv (c + 1) (j + 1) (s.lift 0) (by omega),
@@ -79,13 +70,8 @@ theorem lift_subst_hi (t : Raw) : ∀ (j c : Nat) (s : Raw), j ≤ c →
       intro j c s h
       simp [Raw.lift, Raw.subst, ih (j + 1) (c + 1) (s.lift 0) (by omega),
         lift_lift s 0 c (by omega)]
-  | fnPair b ih =>
-      intro j c s h
-      simp [Raw.lift, Raw.subst, ih (j + 2) (c + 2) ((s.lift 0).lift 0) (by omega),
-        lift_lift s 0 c (by omega), lift_lift (s.lift 0) 0 (c + 1) (by omega)]
-  | block f g ihf ihg => intro j c s h; simp [Raw.lift, Raw.subst, ihf j c s h, ihg j c s h]
   | app f v ihf ihv => intro j c s h; simp [Raw.lift, Raw.subst, ihf j c s h, ihv j c s h]
-  | pair u v ihu ihv => intro j c s h; simp [Raw.lift, Raw.subst, ihu j c s h, ihv j c s h]
+  | entry label u v ihu ihv => intro j c s h; simp [Raw.lift, Raw.subst, ihu j c s h, ihv j c s h]
   | define v b ihv ihb =>
       intro j c s h
       simp [Raw.lift, Raw.subst, ihv (j + 1) (c + 1) (s.lift 0) (by omega),
@@ -107,14 +93,8 @@ theorem subst_subst (t : Raw) : ∀ (k j : Nat) (v s : Raw), k ≤ j →
       intro k j v s h
       simp [Raw.subst, ih (k + 1) (j + 1) (v.lift 0) (s.lift 0) (by omega),
         lift_lift s 0 k (by omega), lift_subst_lo v 0 j s (by omega)]
-  | fnPair b ih =>
-      intro k j v s h
-      simp [Raw.subst, ih (k + 2) (j + 2) ((v.lift 0).lift 0) ((s.lift 0).lift 0) (by omega),
-        lift_lift s 0 k (by omega), lift_lift (s.lift 0) 0 (k + 1) (by omega),
-        lift_subst_lo (v.lift 0) 0 (j + 1) (s.lift 0) (by omega), lift_subst_lo v 0 j s (by omega)]
-  | block f g ihf ihg => intro k j v s h; simp [Raw.subst, ihf k j v s h, ihg k j v s h]
   | app f u ihf ihu => intro k j v s h; simp [Raw.subst, ihf k j v s h, ihu k j v s h]
-  | pair u w ihu ihw => intro k j v s h; simp [Raw.subst, ihu k j v s h, ihw k j v s h]
+  | entry label u w ihu ihw => intro k j v s h; simp [Raw.subst, ihu k j v s h, ihw k j v s h]
   | define u b ihu ihb =>
       intro k j v s h
       simp [Raw.subst, ihu (k + 1) (j + 1) (v.lift 0) (s.lift 0) (by omega),
