@@ -12,28 +12,31 @@ inductive Par : Raw → Raw → Prop where
   | empty : Par .empty .empty
   | merge {left left' right right' : Raw} : Par left left' → Par right right' →
       Par (.merge left right) (.merge left' right')
-  | app {f f' v v' : Raw} : Par f f' → Par v v' → Par (.app f v) (.app f' v')
-  | define {v v' b b' : Raw} : Par v v' → Par b b' → Par (.define v b) (.define v' b')
-  | meet {label : String} {f v body content : Raw} : Par f (.opened label body) →
-      Par v (.filled label content) → Par (.app f v) (body.subst 0 content)
-  | miss {label other : String} {f v body content : Raw} : other ≠ label →
-      Par f (.opened label body) → Par v (.filled other content) → Par (.app f v) .empty
-  | mapOnMap {label other : String} {f v body body' : Raw} : Par f (.opened label body) →
-      Par v (.opened other body') → Par (.app f v) .empty
-  | distributeLeft {f v first second v' : Raw} : Par f (.merge first second) → Par v v' →
-      Par (.app f v) (.merge (.app first v') (.app second v'))
-  | distributeRight {label : String} {f v body first second : Raw} :
-      Par f (.opened label body) → Par v (.merge first second) →
-      Par (.app f v) (.merge (.app (.opened label body) first) (.app (.opened label body) second))
-  | nothingLeft {f v : Raw} : Par f .empty → Par (.app f v) .empty
-  | nothingRight {label : String} {f v body : Raw} : Par f (.opened label body) →
-      Par v .empty → Par (.app f v) .empty
+  | meet {left left' right right' : Raw} : Par left left' → Par right right' →
+      Par (.meet left right) (.meet left' right')
+  | fill {label : String} {left right body content : Raw} : Par left (.opened label body) →
+      Par right (.filled label content) →
+      Par (.meet left right) (body.subst 0 (Raw.unrolled label content))
+  | miss {label other : String} {left right body content : Raw} : other ≠ label →
+      Par left (.opened label body) → Par right (.filled other content) →
+      Par (.meet left right) .empty
+  | mapOnMap {label other : String} {left right body body' : Raw} :
+      Par left (.opened label body) → Par right (.opened other body') →
+      Par (.meet left right) .empty
+  | filledLeft {label : String} {left right content : Raw} :
+      Par left (.filled label content) → Par (.meet left right) .empty
+  | distributeLeft {left right first second right' : Raw} : Par left (.merge first second) →
+      Par right right' → Par (.meet left right) (.merge (.meet first right') (.meet second right'))
+  | distributeRight {label : String} {left right body first second : Raw} :
+      Par left (.opened label body) → Par right (.merge first second) →
+      Par (.meet left right)
+        (.merge (.meet (.opened label body) first) (.meet (.opened label body) second))
+  | nothingLeft {left right : Raw} : Par left .empty → Par (.meet left right) .empty
+  | nothingRight {left right : Raw} : Par right .empty → Par (.meet left right) .empty
   | unitLeft {left right right' : Raw} : Par left .empty → Par right right' →
       Par (.merge left right) right'
   | unitRight {left left' right : Raw} : Par left left' → Par right .empty →
       Par (.merge left right) left'
-  | unfold {v v' b b' : Raw} : Par v v' → Par b b' →
-      Par (.define v b) (b'.subst 0 (.define v' v'))
 
 theorem par_refl (t : Raw) : Par t t := by
   induction t with
@@ -42,34 +45,33 @@ theorem par_refl (t : Raw) : Par t t := by
   | opened label body ih => exact .opened ih
   | empty => exact .empty
   | merge left right ihl ihr => exact .merge ihl ihr
-  | app f v ihf ihv => exact .app ihf ihv
-  | define v b ihv ihb => exact .define ihv ihb
+  | meet left right ihl ihr => exact .meet ihl ihr
+
+theorem par_held {content content' : Raw} (label : String) (h : Par content content') :
+    Par (Raw.held label content) (Raw.held label content') :=
+  .meet (.opened (.name 0)) (.filled h)
 
 theorem par_lift {t t' : Raw} (h : Par t t') : ∀ c, Par (t.lift c) (t'.lift c) := by
   induction h with
   | name n => intro c; simp only [Raw.lift]; split <;> exact .name _
-  | filled _ ih => intro c; exact .filled (ih c)
+  | filled _ ih => intro c; exact .filled (ih _)
   | opened _ ih => intro c; exact .opened (ih _)
   | empty => intro c; exact .empty
   | merge _ _ ihl ihr => intro c; exact .merge (ihl c) (ihr c)
-  | app _ _ ihf ihv => intro c; exact .app (ihf c) (ihv c)
-  | define _ _ ihv ihb => intro c; exact .define (ihv _) (ihb _)
-  | meet _ _ ihf ihv =>
+  | meet _ _ ihl ihr => intro c; exact .meet (ihl c) (ihr c)
+  | fill _ _ ihl ihr =>
       intro c
-      rw [lift_subst_hi _ 0 c _ (Nat.zero_le _)]
-      exact .meet (ihf c) (ihv c)
-  | miss hne _ _ ihf ihv => intro c; exact .miss hne (ihf c) (ihv c)
-  | mapOnMap _ _ ihf ihv => intro c; exact .mapOnMap (ihf c) (ihv c)
-  | distributeLeft _ _ ihf ihv => intro c; exact .distributeLeft (ihf c) (ihv c)
-  | distributeRight _ _ ihf ihv => intro c; exact .distributeRight (ihf c) (ihv c)
-  | nothingLeft _ ihf => intro c; exact .nothingLeft (ihf c)
-  | nothingRight _ _ ihf ihv => intro c; exact .nothingRight (ihf c) (ihv c)
+      rw [lift_subst_hi _ 0 c _ (Nat.zero_le _), unrolled_lift]
+      exact .fill (ihl c) (ihr c)
+  | miss hne _ _ ihl ihr => intro c; exact .miss hne (ihl c) (ihr c)
+  | mapOnMap _ _ ihl ihr => intro c; exact .mapOnMap (ihl c) (ihr c)
+  | filledLeft _ ihl => intro c; exact .filledLeft (ihl c)
+  | distributeLeft _ _ ihl ihr => intro c; exact .distributeLeft (ihl c) (ihr c)
+  | distributeRight _ _ ihl ihr => intro c; exact .distributeRight (ihl c) (ihr c)
+  | nothingLeft _ ihl => intro c; exact .nothingLeft (ihl c)
+  | nothingRight _ ihr => intro c; exact .nothingRight (ihr c)
   | unitLeft _ _ ihl ihr => intro c; exact .unitLeft (ihl c) (ihr c)
   | unitRight _ _ ihl ihr => intro c; exact .unitRight (ihl c) (ihr c)
-  | unfold _ _ ihv ihb =>
-      intro c
-      rw [lift_subst_hi _ 0 c _ (Nat.zero_le _)]
-      exact .unfold (ihv _) (ihb _)
 
 theorem par_subst {t t' : Raw} (h : Par t t') :
     ∀ (j : Nat) (s s' : Raw), Par s s' → Par (t.subst j s) (t'.subst j s') := by
@@ -80,36 +82,32 @@ theorem par_subst {t t' : Raw} (h : Par t t') :
       split
       · exact hp
       · split <;> exact .name _
-  | filled _ ih => intro j s s' hp; exact .filled (ih j s s' hp)
+  | filled _ ih => intro j s s' hp; exact .filled (ih _ _ _ (par_lift hp 0))
   | opened _ ih => intro j s s' hp; exact .opened (ih _ _ _ (par_lift hp 0))
   | empty => intro j s s' hp; exact .empty
   | merge _ _ ihl ihr => intro j s s' hp; exact .merge (ihl j s s' hp) (ihr j s s' hp)
-  | app _ _ ihf ihv => intro j s s' hp; exact .app (ihf j s s' hp) (ihv j s s' hp)
-  | define _ _ ihv ihb =>
+  | meet _ _ ihl ihr => intro j s s' hp; exact .meet (ihl j s s' hp) (ihr j s s' hp)
+  | fill _ _ ihl ihr =>
       intro j s s' hp
-      exact .define (ihv _ _ _ (par_lift hp 0)) (ihb _ _ _ (par_lift hp 0))
-  | meet _ _ ihf ihv =>
+      rw [subst_subst _ 0 j _ _ (Nat.zero_le _), unrolled_subst]
+      exact .fill (ihl j s s' hp) (ihr j s s' hp)
+  | miss hne _ _ ihl ihr => intro j s s' hp; exact .miss hne (ihl j s s' hp) (ihr j s s' hp)
+  | mapOnMap _ _ ihl ihr => intro j s s' hp; exact .mapOnMap (ihl j s s' hp) (ihr j s s' hp)
+  | filledLeft _ ihl => intro j s s' hp; exact .filledLeft (ihl j s s' hp)
+  | distributeLeft _ _ ihl ihr =>
       intro j s s' hp
-      rw [subst_subst _ 0 j _ _ (Nat.zero_le _)]
-      exact .meet (ihf j s s' hp) (ihv j s s' hp)
-  | miss hne _ _ ihf ihv => intro j s s' hp; exact .miss hne (ihf j s s' hp) (ihv j s s' hp)
-  | mapOnMap _ _ ihf ihv => intro j s s' hp; exact .mapOnMap (ihf j s s' hp) (ihv j s s' hp)
-  | distributeLeft _ _ ihf ihv =>
+      exact .distributeLeft (ihl j s s' hp) (ihr j s s' hp)
+  | distributeRight _ _ ihl ihr =>
       intro j s s' hp
-      exact .distributeLeft (ihf j s s' hp) (ihv j s s' hp)
-  | distributeRight _ _ ihf ihv =>
-      intro j s s' hp
-      exact .distributeRight (ihf j s s' hp) (ihv j s s' hp)
-  | nothingLeft _ ihf => intro j s s' hp; exact .nothingLeft (ihf j s s' hp)
-  | nothingRight _ _ ihf ihv =>
-      intro j s s' hp
-      exact .nothingRight (ihf j s s' hp) (ihv j s s' hp)
+      exact .distributeRight (ihl j s s' hp) (ihr j s s' hp)
+  | nothingLeft _ ihl => intro j s s' hp; exact .nothingLeft (ihl j s s' hp)
+  | nothingRight _ ihr => intro j s s' hp; exact .nothingRight (ihr j s s' hp)
   | unitLeft _ _ ihl ihr => intro j s s' hp; exact .unitLeft (ihl j s s' hp) (ihr j s s' hp)
   | unitRight _ _ ihl ihr => intro j s s' hp; exact .unitRight (ihl j s s' hp) (ihr j s s' hp)
-  | unfold _ _ ihv ihb =>
-      intro j s s' hp
-      rw [subst_subst _ 0 j _ _ (Nat.zero_le _)]
-      exact .unfold (ihv _ _ _ (par_lift hp 0)) (ihb _ _ _ (par_lift hp 0))
+
+theorem par_unrolled {content content' : Raw} (label : String) (h : Par content content') :
+    Par (Raw.unrolled label content) (Raw.unrolled label content') :=
+  par_subst h 0 _ _ (par_held label h)
 
 theorem par_opened_inversion {label : String} {body t : Raw} (h : Par (.opened label body) t) :
     ∃ body', t = .opened label body' ∧ Par body body' := by
@@ -134,7 +132,17 @@ theorem par_merge_inversion {left right t : Raw} (h : Par (.merge left right) t)
   | unitLeft pl pr => exact .inr (.inl ⟨pl, pr⟩)
   | unitRight pl pr => exact .inr (.inr ⟨pl, pr⟩)
 
-def Raw.applied (f v : Raw) : Raw := (Raw.apply f v).getD (.app f v)
+def Raw.applied (left right : Raw) : Raw := (Raw.apply left right).getD (.meet left right)
+
+theorem applied_empty_right (left : Raw) : Raw.applied left .empty = .empty := by
+  cases left <;> rfl
+
+theorem applied_empty_left (right : Raw) : Raw.applied .empty right = .empty := by
+  cases right <;> rfl
+
+theorem applied_filled_left (label : String) (content right : Raw) :
+    Raw.applied (.filled label content) right = .empty := by
+  cases right <;> rfl
 
 def Raw.joined (left right : Raw) : Raw :=
   if right = .empty then left else if left = .empty then right else .merge left right
@@ -162,29 +170,29 @@ theorem par_joined {left left' right right' : Raw} (hl : Par left left')
       exact .unitLeft hl hr
     · exact .merge hl hr
 
-theorem par_applied {f f' v v' : Raw} (hf : Par f f') (hv : Par v v') :
-    Par (.app f v) (Raw.applied f' v') := by
+theorem par_applied {left left' right right' : Raw} (hl : Par left left')
+    (hr : Par right right') : Par (.meet left right) (Raw.applied left' right') := by
   unfold Raw.applied Raw.apply
   split
+  · exact .nothingRight hr
   · split
     · rename_i he
       subst he
-      exact .meet hf hv
+      exact .fill hl hr
     · rename_i he
-      exact .miss he hf hv
-  · exact .mapOnMap hf hv
-  · exact .distributeRight hf hv
-  · exact .nothingRight hf hv
-  · exact .distributeLeft hf hv
-  · exact .nothingLeft hf
-  · exact .app hf hv
+      exact .miss he hl hr
+  · exact .mapOnMap hl hr
+  · exact .distributeRight hl hr
+  · exact .distributeLeft hl hr
+  · exact .filledLeft hl
+  · exact .nothingLeft hl
+  · exact .meet hl hr
 
 def Raw.dev : Raw → Raw
   | .filled label content => .filled label content.dev
   | .opened label body => .opened label body.dev
   | .merge left right => Raw.joined left.dev right.dev
-  | .app f v => Raw.applied f.dev v.dev
-  | .define v b => b.dev.subst 0 (.define v.dev v.dev)
+  | .meet left right => Raw.applied left.dev right.dev
   | t => t
 
 theorem par_dev {t t' : Raw} (h : Par t t') : Par t' t.dev := by
@@ -194,47 +202,55 @@ theorem par_dev {t t' : Raw} (h : Par t t') : Par t' t.dev := by
   | opened _ ih => exact .opened ih
   | empty => exact .empty
   | merge _ _ ihl ihr => exact par_joined ihl ihr
-  | app _ _ ihf ihv => exact par_applied ihf ihv
-  | define _ _ ihv ihb => exact .unfold ihv ihb
-  | unfold _ _ ihv ihb => exact par_subst ihb 0 _ _ (.define ihv ihv)
-  | meet _ _ ihf ihv =>
-      obtain ⟨body', hf, pb⟩ := par_opened_inversion ihf
-      obtain ⟨content', hv, pc⟩ := par_filled_inversion ihv
-      simp only [Raw.dev, hf, hv, Raw.applied, Raw.apply, ite_true, Option.getD_some]
-      exact par_subst pb 0 _ _ pc
-  | miss hne _ _ ihf ihv =>
-      obtain ⟨body', hf, _⟩ := par_opened_inversion ihf
-      obtain ⟨content', hv, _⟩ := par_filled_inversion ihv
-      simp only [Raw.dev, hf, hv, Raw.applied, Raw.apply, hne, ite_false, Option.getD_some]
+  | meet _ _ ihl ihr => exact par_applied ihl ihr
+  | fill _ _ ihl ihr =>
+      obtain ⟨body', hl, pb⟩ := par_opened_inversion ihl
+      obtain ⟨content', hr, pc⟩ := par_filled_inversion ihr
+      simp only [Raw.dev, hl, hr, Raw.applied, Raw.apply, ite_true, Option.getD_some]
+      exact par_subst pb 0 _ _ (par_unrolled _ pc)
+  | miss hne _ _ ihl ihr =>
+      obtain ⟨body', hl, _⟩ := par_opened_inversion ihl
+      obtain ⟨content', hr, _⟩ := par_filled_inversion ihr
+      simp only [Raw.dev, hl, hr, Raw.applied, Raw.apply, hne, ite_false, Option.getD_some]
       exact .empty
-  | mapOnMap _ _ ihf ihv =>
-      obtain ⟨body', hf, _⟩ := par_opened_inversion ihf
-      obtain ⟨_, hv, _⟩ := par_opened_inversion ihv
-      simp only [Raw.dev, hf, hv, Raw.applied, Raw.apply, Option.getD_some]
+  | mapOnMap _ _ ihl ihr =>
+      obtain ⟨body', hl, _⟩ := par_opened_inversion ihl
+      obtain ⟨_, hr, _⟩ := par_opened_inversion ihr
+      simp only [Raw.dev, hl, hr, Raw.applied, Raw.apply, Option.getD_some]
       exact .empty
-  | nothingLeft _ ihf =>
-      simp only [Raw.dev, par_empty_inversion ihf, Raw.applied, Raw.apply, Option.getD_some]
+  | filledLeft _ ihl =>
+      obtain ⟨content', hl, _⟩ := par_filled_inversion ihl
+      simp only [Raw.dev, hl, applied_filled_left]
       exact .empty
-  | nothingRight _ _ ihf ihv =>
-      obtain ⟨body', hf, _⟩ := par_opened_inversion ihf
-      simp only [Raw.dev, hf, par_empty_inversion ihv, Raw.applied, Raw.apply,
-        Option.getD_some]
+  | nothingLeft _ ihl =>
+      simp only [Raw.dev, par_empty_inversion ihl, applied_empty_left]
       exact .empty
-  | distributeLeft _ _ ihf ihv =>
+  | nothingRight _ ihr =>
+      simp only [Raw.dev, par_empty_inversion ihr, applied_empty_right]
+      exact .empty
+  | @distributeLeft left right first second right' _ _ ihl ihr =>
       simp only [Raw.dev]
-      rcases par_merge_inversion ihf with ⟨first', second', hf, pf, ps⟩ | ⟨pf, ps⟩ | ⟨pf, ps⟩
-      · rw [hf]
-        exact .merge (.app pf ihv) (.app ps ihv)
-      · exact .unitLeft (.nothingLeft pf) (par_applied ps ihv)
-      · exact .unitRight (par_applied pf ihv) (.nothingLeft ps)
-  | distributeRight _ _ ihf ihv =>
-      obtain ⟨body', hf, pb⟩ := par_opened_inversion ihf
-      simp only [Raw.dev, hf]
-      rcases par_merge_inversion ihv with ⟨first', second', hv, pf, ps⟩ | ⟨pf, ps⟩ | ⟨pf, ps⟩
-      · rw [hv]
-        exact .merge (.app (.opened pb) pf) (.app (.opened pb) ps)
-      · exact .unitLeft (.nothingRight (par_refl _) pf) (par_applied (.opened pb) ps)
-      · exact .unitRight (par_applied (.opened pb) pf) (.nothingRight (par_refl _) ps)
+      by_cases he : right.dev = .empty
+      · rw [he, applied_empty_right]
+        rw [he] at ihr
+        exact .unitLeft (.nothingRight ihr) (.nothingRight ihr)
+      rcases par_merge_inversion ihl with ⟨first', second', hl, pf, ps⟩ | ⟨pf, ps⟩ | ⟨pf, ps⟩
+      · rw [hl]
+        have e : Raw.applied (.merge first' second') right.dev =
+            .merge (.meet first' right.dev) (.meet second' right.dev) := by
+          cases hr : right.dev <;> simp_all [Raw.applied, Raw.apply]
+        rw [e]
+        exact .merge (.meet pf ihr) (.meet ps ihr)
+      · exact .unitLeft (.nothingLeft pf) (par_applied ps ihr)
+      · exact .unitRight (par_applied pf ihr) (.nothingLeft ps)
+  | distributeRight _ _ ihl ihr =>
+      obtain ⟨body', hl, pb⟩ := par_opened_inversion ihl
+      simp only [Raw.dev, hl]
+      rcases par_merge_inversion ihr with ⟨first', second', hr, pf, ps⟩ | ⟨pf, ps⟩ | ⟨pf, ps⟩
+      · rw [hr]
+        exact .merge (.meet (.opened pb) pf) (.meet (.opened pb) ps)
+      · exact .unitLeft (.nothingRight pf) (par_applied (.opened pb) ps)
+      · exact .unitRight (par_applied (.opened pb) pf) (.nothingRight ps)
   | unitLeft _ _ ihl ihr =>
       simp only [Raw.dev]
       rw [par_empty_inversion ihl, joined_empty_left]
@@ -245,9 +261,10 @@ theorem par_dev {t t' : Raw} (h : Par t t') : Par t' t.dev := by
       exact ihl
 
 theorem par_reds {t t' : Raw} (h : Par t t') : Reds t t' := by
-  have app_reds : ∀ {f f' v v' : Raw}, Reds f f' → Reds v v' → Reds (.app f v) (.app f' v') :=
-    fun hf hv ↦ (Reds.map (Raw.app · _) Red.inAppFunction hf).trans
-      (Reds.map (Raw.app _) Red.inAppArgument hv)
+  have meet_reds : ∀ {l l' r r' : Raw}, Reds l l' → Reds r r' →
+      Reds (.meet l r) (.meet l' r') :=
+    fun hl hr ↦ (Reds.map (Raw.meet · _) Red.inMeetLeft hl).trans
+      (Reds.map (Raw.meet _) Red.inMeetRight hr)
   have merge_reds : ∀ {l l' r r' : Raw}, Reds l l' → Reds r r' →
       Reds (.merge l r) (.merge l' r') :=
     fun hl hr ↦ (Reds.map (Raw.merge · _) Red.inMergeLeft hl).trans
@@ -256,47 +273,39 @@ theorem par_reds {t t' : Raw} (h : Par t t') : Reds t t' := by
   | filled _ ih => exact Reds.map (Raw.filled _) Red.inFilled ih
   | opened _ ih => exact Reds.map (Raw.opened _) Red.inOpened ih
   | merge _ _ ihl ihr => exact merge_reds ihl ihr
-  | app _ _ ihf ihv => exact app_reds ihf ihv
-  | define _ _ ihv ihb =>
-      exact (Reds.map (Raw.define · _) Red.inDefineValue ihv).trans
-        (Reds.map (Raw.define _) Red.inDefineBody ihb)
-  | meet _ _ ihf ihv => exact (app_reds ihf ihv).trans (.single .meet)
-  | miss hne _ _ ihf ihv => exact (app_reds ihf ihv).trans (.single (.miss hne))
-  | mapOnMap _ _ ihf ihv => exact (app_reds ihf ihv).trans (.single .mapOnMap)
-  | distributeLeft _ _ ihf ihv =>
-      exact (app_reds ihf ihv).trans (.single .distributeLeft)
-  | distributeRight _ _ ihf ihv =>
-      exact (app_reds ihf ihv).trans (.single .distributeRight)
-  | nothingLeft _ ihf => exact (app_reds ihf (.refl _)).trans (.single .nothingLeft)
-  | nothingRight _ _ ihf ihv => exact (app_reds ihf ihv).trans (.single .nothingRight)
+  | meet _ _ ihl ihr => exact meet_reds ihl ihr
+  | fill _ _ ihl ihr => exact (meet_reds ihl ihr).trans (.single .fill)
+  | miss hne _ _ ihl ihr => exact (meet_reds ihl ihr).trans (.single (.miss hne))
+  | mapOnMap _ _ ihl ihr => exact (meet_reds ihl ihr).trans (.single .mapOnMap)
+  | filledLeft _ ihl => exact (meet_reds ihl (.refl _)).trans (.single .filledLeft)
+  | distributeLeft _ _ ihl ihr =>
+      exact (meet_reds ihl ihr).trans (.single .distributeLeft)
+  | distributeRight _ _ ihl ihr =>
+      exact (meet_reds ihl ihr).trans (.single .distributeRight)
+  | nothingLeft _ ihl => exact (meet_reds ihl (.refl _)).trans (.single .nothingLeft)
+  | nothingRight _ ihr => exact (meet_reds (.refl _) ihr).trans (.single .nothingRight)
   | unitLeft _ _ ihl ihr => exact (merge_reds ihl ihr).trans (.single .unitLeft)
   | unitRight _ _ ihl ihr => exact (merge_reds ihl ihr).trans (.single .unitRight)
-  | unfold _ _ ihv ihb =>
-      exact ((Reds.map (Raw.define · _) Red.inDefineValue ihv).trans
-        (Reds.map (Raw.define _) Red.inDefineBody ihb)).trans
-        (.single .unfold)
   | _ => exact .refl _
 
 theorem red_par {t t' : Raw} (h : Red t t') : Par t t' := by
   induction h with
-  | meet => exact .meet (par_refl _) (par_refl _)
+  | fill => exact .fill (par_refl _) (par_refl _)
   | miss hne => exact .miss hne (par_refl _) (par_refl _)
   | mapOnMap => exact .mapOnMap (par_refl _) (par_refl _)
+  | filledLeft => exact .filledLeft (par_refl _)
   | distributeLeft => exact .distributeLeft (par_refl _) (par_refl _)
   | distributeRight => exact .distributeRight (par_refl _) (par_refl _)
   | nothingLeft => exact .nothingLeft .empty
-  | nothingRight => exact .nothingRight (par_refl _) .empty
+  | nothingRight => exact .nothingRight .empty
   | unitLeft => exact .unitLeft .empty (par_refl _)
   | unitRight => exact .unitRight (par_refl _) .empty
-  | unfold => exact .unfold (par_refl _) (par_refl _)
   | inFilled _ ih => exact .filled ih
   | inOpened _ ih => exact .opened ih
   | inMergeLeft _ ih => exact .merge ih (par_refl _)
   | inMergeRight _ ih => exact .merge (par_refl _) ih
-  | inAppFunction _ ih => exact .app ih (par_refl _)
-  | inAppArgument _ ih => exact .app (par_refl _) ih
-  | inDefineValue _ ih => exact .define ih (par_refl _)
-  | inDefineBody _ ih => exact .define (par_refl _) ih
+  | inMeetLeft _ ih => exact .meet ih (par_refl _)
+  | inMeetRight _ ih => exact .meet (par_refl _) ih
 
 theorem strip {t a b : Raw} (ha : Par t a) (hb : Reds t b) : ∃ c, Reds a c ∧ Par b c := by
   induction hb generalizing a with
@@ -310,7 +319,7 @@ theorem confluence {t a b : Raw} (ha : Reds t a) (hb : Reds t b) :
   induction ha generalizing b with
   | refl => exact ⟨b, hb, .refl _⟩
   | step r _ ih =>
-      obtain ⟨d, h1, h2⟩ := strip (red_par r) hb
+      obtain ⟨c, h1, h2⟩ := strip (red_par r) hb
       obtain ⟨c, h3, h4⟩ := ih h1
       exact ⟨c, h3, (par_reds h2).trans h4⟩
 

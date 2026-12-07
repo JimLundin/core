@@ -2,41 +2,43 @@ import Reference.Calculus
 
 namespace Core
 
-def Raw.waits : Raw → Bool
-  | .filled _ _ => true
-  | .app function _ => function.waits
-  | _ => false
+def Raw.mentions (c : Nat) : Raw → Bool
+  | .name n => n == c
+  | .filled _ content => content.mentions (c + 1)
+  | .opened _ body => body.mentions (c + 1)
+  | .merge left right => left.mentions c || right.mentions c
+  | .meet left right => left.mentions c || right.mentions c
+  | .empty => false
+
+def Raw.refersToItself (content : Raw) : Bool := content.mentions 0
 
 def Raw.isValue : Raw → Bool
   | .filled _ content => content.isValue
   | .merge left right => left.isValue && right.isValue
-  | .app function argument => function.waits && function.isValue && argument.isValue
-  | .define value body => value.isValue && body.isValue
+  | .meet (.opened label _) (.filled other content) =>
+      other == label && content.refersToItself && content.isValue
+  | .meet _ _ => false
   | _ => true
 
 def Raw.apply : Raw → Raw → Option Raw
+  | _, .empty => some .empty
   | .opened label body, .filled other content =>
-      if other = label then some (body.subst 0 content) else some .empty
+      if other = label then some (body.subst 0 (Raw.unrolled label content)) else some .empty
   | .opened _ _, .opened _ _ => some .empty
   | .opened label body, .merge first second =>
-      some (.merge (.app (.opened label body) first) (.app (.opened label body) second))
-  | .opened _ _, .empty => some .empty
+      some (.merge (.meet (.opened label body) first) (.meet (.opened label body) second))
   | .merge first second, argument =>
-      some (.merge (.app first argument) (.app second argument))
+      some (.merge (.meet first argument) (.meet second argument))
+  | .filled _ _, _ => some .empty
   | .empty, _ => some .empty
   | _, _ => none
 
-def Raw.mentions (c : Nat) : Raw → Bool
-  | .name n => n == c
-  | .filled _ content => content.mentions c
-  | .opened _ body => body.mentions (c + 1)
-  | .merge left right => left.mentions c || right.mentions c
-  | .app f v => f.mentions c || v.mentions c
-  | .define v b => v.mentions (c + 1) || b.mentions (c + 1)
-  | .empty => false
-
 def Raw.isArms : Raw → Bool
   | .opened _ _ => true
+  | .merge left right => left.isArms && right.isArms
+  | _ => false
+
+def Raw.isChoice : Raw → Bool
   | .merge left right => left.isArms && right.isArms
   | _ => false
 
@@ -45,44 +47,31 @@ def Raw.isEntries : Raw → Bool
   | .merge left right => left.isEntries && right.isEntries
   | _ => false
 
-def Raw.choosesOn (value argument : Raw) : Bool := value.isArms && argument.isEntries
+def Raw.choosesOn (content argument : Raw) : Bool := content.isChoice && argument.isEntries
 
-def Raw.unfolds (inFunction : Bool) (v : Raw) : Bool := !inFunction || !v.mentions 0
+def Raw.unrolls (inFunction : Bool) (content : Raw) : Bool :=
+  !inFunction || !content.refersToItself
 
-def Raw.unfoldsOn (inFunction : Bool) (v u : Raw) : Bool :=
-  v.isValue && u.isValue && (v.unfolds inFunction || v.choosesOn u)
+def Raw.fire (inFunction : Bool) (left right : Raw) : Option Raw :=
+  if left.isValue && right.isValue then
+    match left, right with
+    | .meet (.opened label body) (.filled other content), argument =>
+        if other == label && content.choosesOn argument then
+          some (.meet (body.subst 0 (Raw.unrolled label content)) argument)
+        else Raw.apply left right
+    | .opened label _, .filled other content =>
+        if other == label && !content.unrolls inFunction then none else Raw.apply left right
+    | _, _ => Raw.apply left right
+  else none
 
 def Raw.stepIn (inFunction : Bool) : Raw → Option Raw
-  | .define v b =>
-      if v.isValue then
-        if v.unfolds inFunction then some (b.subst 0 (.define v v)) else none
-      else
-        match v.stepIn inFunction with
-        | some v' => some (.define v' b)
-        | none => (b.stepIn inFunction).map (.define v)
-  | .app (.define v w) u =>
-      if v.unfoldsOn inFunction u then
-        some (.app (w.subst 0 (.define v v)) u)
-      else
-        match u.stepIn inFunction with
-        | some u' => some (.app (.define v w) u')
-        | none =>
-          if v.isValue then none
-          else (v.stepIn inFunction).map fun v' ↦ .app (.define v' w) u
-  | .app (.opened label body) argument =>
-      match (if argument.isValue then Raw.apply (.opened label body) argument else none) with
-      | some r => some r
+  | .meet left right =>
+      match Raw.fire inFunction left right with
+      | some result => some result
       | none =>
-        match argument.stepIn inFunction with
-        | some argument' => some (.app (.opened label body) argument')
-        | none => (body.stepIn true).map fun body' ↦ .app (.opened label body') argument
-  | .app f v =>
-      match (if f.isValue && v.isValue then Raw.apply f v else none) with
-      | some r => some r
-      | none =>
-        match v.stepIn inFunction with
-        | some v' => some (.app f v')
-        | none => (f.stepIn inFunction).map (.app · v)
+        match right.stepIn inFunction with
+        | some right' => some (.meet left right')
+        | none => (left.stepIn inFunction).map (.meet · right)
   | .opened label body => (body.stepIn true).map (.opened label)
   | .filled label content => (content.stepIn inFunction).map (.filled label)
   | .merge left .empty => some left

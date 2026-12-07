@@ -28,17 +28,6 @@ theorem reds_subst (t : Raw) {s s' : Raw} (h : Reds s s') (j : Nat) :
   | refl => exact .refl _
   | step r _ ih => exact (par_reds (par_subst (par_refl t) j _ _ (red_par r))).trans ih
 
-theorem define_unused (value body : Raw) :
-    Reds (.define (value.lift 0) body) (body.subst 0 value) := by
-  refine .step .unfold (reds_subst body (.single ?_) 0)
-  have h := Red.unfold (value := value.lift 0) (body := value.lift 0)
-  rwa [lift_subst_self] at h
-
-theorem meeting_as_definition (label : String) (value body : Raw) :
-    ∃ c, Reds (.define (value.lift 0) body) c ∧
-      Reds (.app (.opened label body) (.filled label value)) c :=
-  ⟨_, define_unused value body, .single .meet⟩
-
 def Raw.Normal (t : Raw) : Prop := ∀ t', Red t t' → False
 
 theorem reds_normal {a b : Raw} (h : Reds a b) (ha : a.Normal) : b = a := by

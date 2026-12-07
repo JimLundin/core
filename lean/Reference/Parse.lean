@@ -4,6 +4,8 @@ namespace Core
 
 namespace Parse
 
+def meetingMark : String := "·"
+
 inductive Tok where
   | ident : String → Tok
   | sym : String → Tok
@@ -19,9 +21,11 @@ partial def lexFrom : List Char → Array Tok → Except String (Array Tok)
   | [], acc => .ok acc
   | c :: cs, acc =>
     if c.isWhitespace then lexFrom cs acc
+    else if meetingMark.toList.isPrefixOf (c :: cs) then
+      lexFrom ((c :: cs).drop meetingMark.length) (acc.push (.sym meetingMark))
     else if c == '|' && cs.head? == some '>' then lexFrom cs.tail (acc.push (.sym "|>"))
     else if c == '<' && cs.head? == some '|' then lexFrom cs.tail (acc.push (.sym "<|"))
-    else if c == '(' || c == ')' || c == '{' || c == '}' || c == ',' || c == '=' || c == '⇒' then
+    else if c == '(' || c == ')' || c == '{' || c == '}' || c == ',' || c == '⇒' then
       lexFrom cs (acc.push (.sym (chars [c])))
     else if isIdentStart c then
       lexFrom ((c :: cs).dropWhile isIdentChar)
@@ -34,8 +38,10 @@ def opensBracket (t : Tok) : Bool := t == .sym "(" || t == .sym "{"
 
 def closesBracket (t : Tok) : Bool := t == .sym ")" || t == .sym "}"
 
+def isArrow (t : Tok) : Bool := t == .sym "|>" || t == .sym "<|"
+
 def needsRightSide (t : Tok) : Bool :=
-  t == .sym "|>" || t == .sym "<|" || t == .sym "=" || t == .sym "⇒"
+  isArrow t || t == .sym meetingMark || t == .sym "⇒"
 
 def openBrackets (toks : Array Tok) : Int :=
   toks.foldl
@@ -85,83 +91,64 @@ def entriesFrom : List (List Char) → Option (String × Array Tok) → List Ent
 
 def entries (lines : List (List Char)) : List Entry := entriesFrom lines none []
 
-def lookup {α : Type} (x : String) : List (String × α) → Option α
-  | [] => none
-  | (y, t) :: rest => if y == x then some t else lookup x rest
-
 def indexOf (x : String) : List String → Option Nat
   | [] => none
   | y :: ys => if y == x then some 0 else (indexOf x ys).map (· + 1)
-
-structure Ctx where
-  toks : Array Tok
-  globals : List (String × Raw)
-
-def isBound (cx : Ctx) (env : List String) (x : String) : Bool :=
-  (indexOf x env).isSome || (lookup x cx.globals).isSome
-
-def resolve (cx : Ctx) (env : List String) (x : String) : Raw :=
-  match indexOf x env with
-  | some i => .name i
-  | none => (lookup x cx.globals).getD (.filled x .empty)
 
 def comma : List Raw → Raw
   | [] => .empty
   | [item] => item
   | item :: rest => .merge item (comma rest)
 
+def startsArrow (toks : Array Tok) (i : Nat) : Bool :=
+  match toks[i]?, toks[i + 1]? with
+  | some (.ident _), some t => isArrow t
+  | _, _ => false
+
 mutual
 
-partial def expr (cx : Ctx) (env : List String) (i : Nat) : Except String (Raw × Nat) := do
-  match cx.toks[i]?, cx.toks[i + 1]? with
-  | some (.ident x), some (.sym "|>") =>
-    let (b, j) ← expr cx (x :: env) (i + 2)
-    return (.opened x b, j)
-  | some (.ident x), some (.sym "=") =>
-    let (v, j) ← app cx (x :: env) (i + 2)
-    match cx.toks[j]? with
-    | some (.sym "|>") =>
-      let (b, k) ← expr cx (x :: env) (j + 1)
-      if v.mentions 0 then return (.define v b, k)
-      else return (.app (.opened x b) (.filled x (v.subst 0 .empty)), k)
-    | _ => throw s!"expected |> after the value of {x}"
-  | _, _ => app cx env i
-
-partial def app (cx : Ctx) (env : List String) (i : Nat) : Except String (Raw × Nat) := do
-  match cx.toks[i]?, cx.toks[i + 1]? with
-  | some (.ident x), some (.sym "<|") =>
-    if isBound cx env x then
-      let (f, j) ← atom cx env i
-      appRest cx env f j
-    else
-      let (content, j) ← atom cx env (i + 2)
-      appRest cx env (.filled x content) j
-  | _, _ =>
-    let (f, j) ← atom cx env i
-    appRest cx env f j
-
-partial def appRest (cx : Ctx) (env : List String) (f : Raw) (i : Nat) :
+partial def expr (toks : Array Tok) (env : List String) (i : Nat) :
     Except String (Raw × Nat) := do
-  match cx.toks[i]? with
-  | some (.sym "<|") =>
-    let (v, j) ← atom cx env (i + 1)
-    appRest cx env (.app f v) j
-  | _ => return (f, i)
+  match toks[i]?, toks[i + 1]? with
+  | some (.ident x), some (.sym "|>") =>
+    let (body, j) ← expr toks (x :: env) (i + 2)
+    return (.opened x body, j)
+  | some (.ident x), some (.sym "<|") =>
+    let (content, j) ← expr toks (x :: env) (i + 2)
+    return (.filled x content, j)
+  | _, _ =>
+    let (left, j) ← atom toks env i
+    meetRest toks env left j
 
-partial def atom (cx : Ctx) (env : List String) (i : Nat) : Except String (Raw × Nat) := do
-  match cx.toks[i]? with
-  | some (.ident x) => return (resolve cx env x, i + 1)
-  | some (.sym "(") => items cx env ")" (i + 1) []
-  | some (.sym "{") => items cx env "}" (i + 1) []
+partial def meetRest (toks : Array Tok) (env : List String) (left : Raw) (i : Nat) :
+    Except String (Raw × Nat) := do
+  if toks[i]? == some (.sym meetingMark) then
+    if startsArrow toks (i + 1) then
+      let (right, j) ← expr toks env (i + 1)
+      return (.meet left right, j)
+    else
+      let (right, j) ← atom toks env (i + 1)
+      meetRest toks env (.meet left right) j
+  else return (left, i)
+
+partial def atom (toks : Array Tok) (env : List String) (i : Nat) :
+    Except String (Raw × Nat) := do
+  match toks[i]? with
+  | some (.ident x) =>
+    match indexOf x env with
+    | some n => return (.name n, i + 1)
+    | none => throw s!"{x} is not bound"
+  | some (.sym "(") => items toks env ")" (i + 1) []
+  | some (.sym "{") => items toks env "}" (i + 1) []
   | some t => throw s!"unexpected {repr t}"
   | none => throw "unexpected end of a term"
 
-partial def items (cx : Ctx) (env : List String) (closing : String) (i : Nat)
+partial def items (toks : Array Tok) (env : List String) (closing : String) (i : Nat)
     (done : List Raw) : Except String (Raw × Nat) := do
-  if cx.toks[i]? == some (.sym closing) then return (comma done.reverse, i + 1)
-  let (item, j) ← expr cx env i
-  match cx.toks[j]? with
-  | some (.sym ",") => items cx env closing (j + 1) (item :: done)
+  if toks[i]? == some (.sym closing) then return (comma done.reverse, i + 1)
+  let (item, j) ← expr toks env i
+  match toks[j]? with
+  | some (.sym ",") => items toks env closing (j + 1) (item :: done)
   | some (.sym c) =>
     if c == closing then return (comma (item :: done).reverse, j + 1)
     else throw s!"expected , or {closing}"
@@ -169,19 +156,18 @@ partial def items (cx : Ctx) (env : List String) (closing : String) (i : Nat)
 
 end
 
-def term (globals : List (String × Raw)) (env : List String) (toks : Array Tok) :
-    Except String Raw := do
-  let (t, j) ← expr ⟨toks, globals⟩ env 0
+def term (env : List String) (toks : Array Tok) : Except String Raw := do
+  let (t, j) ← expr toks env 0
   if j == toks.size then return t else throw "unexpected text after a term"
 
-def definition (globals : List (String × Raw)) (toks : Array Tok) :
-    Except String (String × Raw) := do
-  match toks[0]?, toks[1]? with
-  | some (Tok.ident x), some (Tok.sym "=") =>
-    let body ← term globals [x] (toks.extract 2 toks.size)
-    let t := if body.mentions 0 then Raw.define body body else body.subst 0 .empty
-    return (x, t)
-  | _, _ => throw "expected a definition, Name = term"
+def namedThing (env : List String) (toks : Array Tok) : Except String (String × Raw) := do
+  let thing ← term env toks
+  match toks[1]?, thing with
+  | some (Tok.sym "<|"), .filled label content => return (label, content)
+  | _, _ => throw "expected a filled name, Name <| term"
+
+def openedOver (named : List (String × Raw)) (t : Raw) : Raw :=
+  named.foldl (fun inner (label, content) ↦ inner.subst 0 (Raw.held label content)) t
 
 end Parse
 

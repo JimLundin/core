@@ -3,90 +3,146 @@ import Reference.Subst
 
 namespace Core
 
-theorem step_meet (label : String) (body content : Raw) (hv : content.isValue = true) :
-    (Raw.app (.opened label body) (.filled label content)).step =
-      some (body.subst 0 content) := by
-  simp [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply, hv]
+theorem step_fill (label : String) (body content : Raw) (hv : content.isValue = true) :
+    (Raw.meet (.opened label body) (.filled label content)).step =
+      some (body.subst 0 (Raw.unrolled label content)) := by
+  simp [Raw.step, Raw.stepIn, Raw.fire, Raw.isValue, Raw.apply, Raw.unrolls, hv]
 
 theorem step_miss {label other : String} (body content : Raw) (h : other ≠ label)
     (hv : content.isValue = true) :
-    (Raw.app (.opened label body) (.filled other content)).step = some .empty := by
-  simp [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply, hv, h]
+    (Raw.meet (.opened label body) (.filled other content)).step = some .empty := by
+  simp [Raw.step, Raw.stepIn, Raw.fire, Raw.isValue, Raw.apply, Raw.unrolls, hv, h]
 
 theorem step_distributeLeft (first second argument : Raw) (hf : first.isValue = true)
-    (hs : second.isValue = true) (ha : argument.isValue = true) :
-    (Raw.app (.merge first second) argument).step =
-      some (.merge (.app first argument) (.app second argument)) := by
-  simp [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply, hf, hs, ha]
+    (hs : second.isValue = true) (ha : argument.isValue = true) (hn : argument ≠ .empty) :
+    (Raw.meet (.merge first second) argument).step =
+      some (.merge (.meet first argument) (.meet second argument)) := by
+  cases argument <;> simp_all [Raw.step, Raw.stepIn, Raw.fire, Raw.isValue, Raw.apply]
 
 theorem step_distributeRight (label : String) (body first second : Raw)
     (hf : first.isValue = true) (hs : second.isValue = true) :
-    (Raw.app (.opened label body) (.merge first second)).step =
-      some (.merge (.app (.opened label body) first) (.app (.opened label body) second)) := by
-  simp [Raw.step, Raw.stepIn, Raw.isValue, Raw.apply, hf, hs]
+    (Raw.meet (.opened label body) (.merge first second)).step =
+      some (.merge (.meet (.opened label body) first) (.meet (.opened label body) second)) := by
+  simp [Raw.step, Raw.stepIn, Raw.fire, Raw.isValue, Raw.apply, hf, hs]
+
+theorem step_held (label : String) (content : Raw) (hv : content.isValue = true) :
+    (Raw.held label content).step = some (Raw.unrolled label content) := by
+  simpa [Raw.held, Raw.subst] using step_fill label (.name 0) content hv
+
+theorem stepIn_held_chooses (label : String) {content argument : Raw}
+    (hs : content.refersToItself = true) (hv : content.isValue = true)
+    (ha : argument.isValue = true) (hc : content.choosesOn argument = true) :
+    (Raw.meet (Raw.held label content) argument).stepIn true =
+      some (.meet (Raw.unrolled label content) argument) := by
+  simp [Raw.held, Raw.stepIn, Raw.fire, Raw.isValue, Raw.subst, hs, hv, ha, hc]
+
+theorem stepIn_held_name (label : String) {content : Raw} (n : Nat)
+    (hs : content.refersToItself = true) (hv : content.isValue = true)
+    (hn : content.stepIn true = none) :
+    (Raw.meet (Raw.held label content) (.name n)).stepIn true = none := by
+  simp [Raw.held, Raw.stepIn, Raw.fire, Raw.isValue, Raw.apply, Raw.choosesOn, Raw.isEntries,
+    Raw.unrolls, hs, hv, hn]
 
 theorem meeting (label : String) (body content : Raw) :
-    Reds (.app (.opened label body) (.filled label content)) (body.subst 0 content) :=
-  .single .meet
+    Reds (.meet (.opened label body) (.filled label content))
+      (body.subst 0 (Raw.unrolled label content)) :=
+  .single .fill
+
+theorem meeting_without_itself (label : String) (body value : Raw) :
+    Reds (.meet (.opened label body) (.filled label (value.lift 0))) (body.subst 0 value) := by
+  have h := meeting label body (value.lift 0)
+  rwa [Raw.unrolled, lift_subst_self] at h
 
 theorem missing {label other : String} (body content : Raw) (h : other ≠ label) :
-    Reds (.app (.opened label body) (.filled other content)) .empty :=
+    Reds (.meet (.opened label body) (.filled other content)) .empty :=
   .single (.miss h)
 
+theorem map_on_map (label other : String) (body body' : Raw) :
+    Reds (.meet (.opened label body) (.opened other body')) .empty :=
+  .single .mapOnMap
+
+theorem filled_left (label : String) (content argument : Raw) :
+    Reds (.meet (.filled label content) argument) .empty :=
+  .single .filledLeft
+
+theorem nothing_left (argument : Raw) : Reds (.meet .empty argument) .empty :=
+  .single .nothingLeft
+
+theorem nothing_right (left : Raw) : Reds (.meet left .empty) .empty :=
+  .single .nothingRight
+
 theorem choosing {label other : String} (body body' content : Raw) (h : other ≠ label) :
-    Reds (.app (.merge (.opened label body) (.opened other body')) (.filled label content))
-      (body.subst 0 content) :=
+    Reds (.meet (.merge (.opened label body) (.opened other body')) (.filled label content))
+      (body.subst 0 (Raw.unrolled label content)) :=
   .step .distributeLeft
-    (.step (.inMergeLeft .meet) (.step (.inMergeRight (.miss (Ne.symm h))) (.single .unitRight)))
+    (.step (.inMergeLeft .fill) (.step (.inMergeRight (.miss (Ne.symm h))) (.single .unitRight)))
 
 theorem projecting {label other : String} (content content' : Raw) (h : other ≠ label) :
-    Reds (.app (.opened label (.name 0)) (.merge (.filled label content) (.filled other content')))
-      content := by
-  refine .step .distributeRight (.step (.inMergeLeft .meet) ?_)
+    Reds (.meet (.opened label (.name 0))
+        (.merge (.filled label content) (.filled other content')))
+      (Raw.unrolled label content) := by
+  refine .step .distributeRight (.step (.inMergeLeft .fill) ?_)
   simp only [Raw.subst, ite_true]
   exact .step (.inMergeRight (.miss h)) (.single .unitRight)
 
 theorem every_arm_every_entry {label other : String} (body body' content content' : Raw)
     (h : other ≠ label) :
-    Reds (.app (.merge (.opened label body) (.opened other body'))
+    Reds (.meet (.merge (.opened label body) (.opened other body'))
         (.merge (.filled label content) (.filled other content')))
-      (.merge (body.subst 0 content) (body'.subst 0 content')) := by
+      (.merge (body.subst 0 (Raw.unrolled label content))
+        (body'.subst 0 (Raw.unrolled other content'))) := by
   refine .step .distributeLeft (.step (.inMergeLeft .distributeRight) ?_)
-  refine .step (.inMergeLeft (.inMergeLeft .meet)) ?_
+  refine .step (.inMergeLeft (.inMergeLeft .fill)) ?_
   refine .step (.inMergeLeft (.inMergeRight (.miss h))) ?_
   refine .step (.inMergeLeft .unitRight) ?_
   refine .step (.inMergeRight .distributeRight) ?_
   refine .step (.inMergeRight (.inMergeLeft (.miss (Ne.symm h)))) ?_
-  refine .step (.inMergeRight (.inMergeRight .meet)) ?_
+  refine .step (.inMergeRight (.inMergeRight .fill)) ?_
   exact .single (.inMergeRight .unitLeft)
 
-theorem nothing_left (argument : Raw) : Reds (.app .empty argument) .empty :=
-  .single .nothingLeft
+theorem unrolling (label : String) (content : Raw) :
+    Reds (Raw.held label content) (Raw.unrolled label content) := by
+  simpa [Raw.held, Raw.subst] using meeting label (.name 0) content
 
-theorem nothing_right (label : String) (body : Raw) :
-    Reds (.app (.opened label body) .empty) .empty :=
-  .single .nothingRight
+theorem tail_of_ones (head : Raw) :
+    Reds (.meet (.opened "Ones" (.meet (.opened "Tail" (.name 0)) (.name 0)))
+        (.filled "Ones" (.merge (.filled "Head" ((head.lift 0).lift 0))
+          (.filled "Tail" (.name 1)))))
+      (Raw.unrolled "Ones" (.merge (.filled "Head" ((head.lift 0).lift 0))
+        (.filled "Tail" (.name 1)))) := by
+  refine .step .fill ?_
+  simp only [Raw.subst, Raw.unrolled, ite_true]
+  refine .step .distributeRight (.step (.inMergeLeft (.miss (by decide))) ?_)
+  refine .step (.inMergeRight .fill) (.step .unitLeft ?_)
+  simp only [Raw.unrolled, lift_subst_self]
+  exact unrolling _ _
 
-theorem map_on_map (label other : String) (body body' : Raw) :
-    Reds (.app (.opened label body) (.opened other body')) .empty :=
-  .single .mapOnMap
+theorem red_lift {a b : Raw} (h : Red a b) : ∀ c, Red (a.lift c) (b.lift c) := by
+  induction h with
+  | fill =>
+      intro c
+      rw [lift_subst_hi _ 0 c _ (Nat.zero_le _), unrolled_lift]
+      exact .fill
+  | miss hne => intro c; exact .miss hne
+  | mapOnMap => intro c; exact .mapOnMap
+  | filledLeft => intro c; exact .filledLeft
+  | distributeLeft => intro c; exact .distributeLeft
+  | distributeRight => intro c; exact .distributeRight
+  | nothingLeft => intro c; exact .nothingLeft
+  | nothingRight => intro c; exact .nothingRight
+  | unitLeft => intro c; exact .unitLeft
+  | unitRight => intro c; exact .unitRight
+  | inFilled _ ih => intro c; exact .inFilled (ih _)
+  | inOpened _ ih => intro c; exact .inOpened (ih _)
+  | inMergeLeft _ ih => intro c; exact .inMergeLeft (ih c)
+  | inMergeRight _ ih => intro c; exact .inMergeRight (ih c)
+  | inMeetLeft _ ih => intro c; exact .inMeetLeft (ih c)
+  | inMeetRight _ ih => intro c; exact .inMeetRight (ih c)
 
-theorem step_define (v b : Raw) (hv : v.isValue = true) :
-    (Raw.define v b).step = some (b.subst 0 (.define v v)) := by
-  simp [Raw.step, Raw.stepIn, Raw.unfolds, hv]
-
-theorem step_app_define (v w u : Raw) (hv : v.isValue = true) (hu : u.isValue = true) :
-    (Raw.app (.define v w) u).step = some (.app (w.subst 0 (.define v v)) u) := by
-  simp [Raw.step, Raw.stepIn, Raw.unfoldsOn, Raw.unfolds, hv, hu]
-
-theorem stepIn_app_define_chooses {v : Raw} (w u : Raw) (hv : v.isValue = true)
-    (hu : u.isValue = true) (hc : v.choosesOn u = true) :
-    (Raw.app (.define v w) u).stepIn true = some (.app (w.subst 0 (.define v v)) u) := by
-  simp [Raw.stepIn, Raw.unfoldsOn, hv, hu, hc]
-
-theorem stepIn_app_define_name {v : Raw} (w : Raw) (n : Nat) (hv : v.isValue = true)
-    (h : v.mentions 0 = true) : (Raw.app (.define v w) (.name n)).stepIn true = none := by
-  simp [Raw.stepIn, Raw.unfoldsOn, Raw.unfolds, Raw.choosesOn, Raw.isEntries, hv, h]
+theorem reds_lift {a b : Raw} (h : Reds a b) (c : Nat) : Reds (a.lift c) (b.lift c) := by
+  induction h with
+  | refl => exact .refl _
+  | step r _ ih => exact .step (red_lift r c) ih
 
 theorem runFinished_run (n : Nat) : ∀ (t r : Raw), t.runFinished n = some r →
     t.run n = r ∧ r.step = none := by

@@ -19,10 +19,8 @@ inductive CommaStep : Raw → Raw → Prop where
       CommaStep (.merge left right) (.merge left' right)
   | inMergeRight {left right right' : Raw} : CommaStep right right' →
       CommaStep (.merge left right) (.merge left right')
-  | inAppFunction {f f' v : Raw} : CommaStep f f' → CommaStep (.app f v) (.app f' v)
-  | inAppArgument {f v v' : Raw} : CommaStep v v' → CommaStep (.app f v) (.app f v')
-  | inDefineValue {v v' b : Raw} : CommaStep v v' → CommaStep (.define v b) (.define v' b)
-  | inDefineBody {v b b' : Raw} : CommaStep b b' → CommaStep (.define v b) (.define v b')
+  | inMeetLeft {f f' v : Raw} : CommaStep f f' → CommaStep (.meet f v) (.meet f' v)
+  | inMeetRight {f v v' : Raw} : CommaStep v v' → CommaStep (.meet f v) (.meet f v')
 
 inductive Same : Raw → Raw → Prop where
   | refl (t : Raw) : Same t t
@@ -46,10 +44,8 @@ theorem CommaStep.symm {a b : Raw} (h : CommaStep a b) : CommaStep b a := by
   | inOpened _ ih => exact .inOpened ih
   | inMergeLeft _ ih => exact .inMergeLeft ih
   | inMergeRight _ ih => exact .inMergeRight ih
-  | inAppFunction _ ih => exact .inAppFunction ih
-  | inAppArgument _ ih => exact .inAppArgument ih
-  | inDefineValue _ ih => exact .inDefineValue ih
-  | inDefineBody _ ih => exact .inDefineBody ih
+  | inMeetLeft _ ih => exact .inMeetLeft ih
+  | inMeetRight _ ih => exact .inMeetRight ih
 
 theorem Same.symm {a b : Raw} (h : Same a b) : Same b a := by
   induction h with
@@ -75,15 +71,10 @@ theorem Same.merge {a a' b b' : Raw} (ha : Same a a') (hb : Same b b') :
   (Same.map (Raw.merge · b) CommaStep.inMergeLeft ha).trans
     (Same.map (Raw.merge a') CommaStep.inMergeRight hb)
 
-theorem Same.app {a a' b b' : Raw} (ha : Same a a') (hb : Same b b') :
-    Same (.app a b) (.app a' b') :=
-  (Same.map (Raw.app · b) CommaStep.inAppFunction ha).trans
-    (Same.map (Raw.app a') CommaStep.inAppArgument hb)
-
-theorem Same.define {a a' b b' : Raw} (ha : Same a a') (hb : Same b b') :
-    Same (.define a b) (.define a' b') :=
-  (Same.map (Raw.define · b) CommaStep.inDefineValue ha).trans
-    (Same.map (Raw.define a') CommaStep.inDefineBody hb)
+theorem Same.meet {a a' b b' : Raw} (ha : Same a a') (hb : Same b b') :
+    Same (.meet a b) (.meet a' b') :=
+  (Same.map (Raw.meet · b) CommaStep.inMeetLeft ha).trans
+    (Same.map (Raw.meet a') CommaStep.inMeetRight hb)
 
 theorem Same.swap (left right : Raw) : Same (.merge left right) (.merge right left) :=
   .single .swap
@@ -101,14 +92,12 @@ theorem commaStep_lift {t u : Raw} (h : CommaStep t u) : ∀ c, CommaStep (t.lif
   | ungroup => intro c; exact .ungroup
   | dropUnit => intro c; exact .dropUnit
   | addUnit => intro c; exact .addUnit
-  | inFilled _ ih => intro c; exact .inFilled (ih c)
+  | inFilled _ ih => intro c; exact .inFilled (ih _)
   | inOpened _ ih => intro c; exact .inOpened (ih _)
   | inMergeLeft _ ih => intro c; exact .inMergeLeft (ih c)
   | inMergeRight _ ih => intro c; exact .inMergeRight (ih c)
-  | inAppFunction _ ih => intro c; exact .inAppFunction (ih c)
-  | inAppArgument _ ih => intro c; exact .inAppArgument (ih c)
-  | inDefineValue _ ih => intro c; exact .inDefineValue (ih _)
-  | inDefineBody _ ih => intro c; exact .inDefineBody (ih _)
+  | inMeetLeft _ ih => intro c; exact .inMeetLeft (ih c)
+  | inMeetRight _ ih => intro c; exact .inMeetRight (ih c)
 
 theorem commaStep_subst {t u : Raw} (h : CommaStep t u) :
     ∀ j s, CommaStep (t.subst j s) (u.subst j s) := by
@@ -118,14 +107,12 @@ theorem commaStep_subst {t u : Raw} (h : CommaStep t u) :
   | ungroup => intro j s; exact .ungroup
   | dropUnit => intro j s; exact .dropUnit
   | addUnit => intro j s; exact .addUnit
-  | inFilled _ ih => intro j s; exact .inFilled (ih j s)
+  | inFilled _ ih => intro j s; exact .inFilled (ih _ _)
   | inOpened _ ih => intro j s; exact .inOpened (ih _ _)
   | inMergeLeft _ ih => intro j s; exact .inMergeLeft (ih j s)
   | inMergeRight _ ih => intro j s; exact .inMergeRight (ih j s)
-  | inAppFunction _ ih => intro j s; exact .inAppFunction (ih j s)
-  | inAppArgument _ ih => intro j s; exact .inAppArgument (ih j s)
-  | inDefineValue _ ih => intro j s; exact .inDefineValue (ih _ _)
-  | inDefineBody _ ih => intro j s; exact .inDefineBody (ih _ _)
+  | inMeetLeft _ ih => intro j s; exact .inMeetLeft (ih j s)
+  | inMeetRight _ ih => intro j s; exact .inMeetRight (ih j s)
 
 theorem same_lift {s s' : Raw} (h : Same s s') (c : Nat) : Same (s.lift c) (s'.lift c) := by
   induction h with
@@ -141,20 +128,28 @@ theorem same_subst (t : Raw) : ∀ (j : Nat) {s s' : Raw}, Same s s' →
       split
       · exact h
       · exact .refl _
-  | filled label content ih => intro j s s' h; exact (ih j h).filled
+  | filled label content ih => intro j s s' h; exact (ih _ (same_lift h 0)).filled
   | opened label body ih => intro j s s' h; exact (ih _ (same_lift h 0)).opened
   | empty => intro j s s' h; exact .refl _
   | merge left right ihl ihr => intro j s s' h; exact (ihl j h).merge (ihr j h)
-  | app f v ihf ihv => intro j s s' h; exact (ihf j h).app (ihv j h)
-  | define v b ihv ihb =>
-      intro j s s' h
-      exact (ihv _ (same_lift h 0)).define (ihb _ (same_lift h 0))
+  | meet left right ihl ihr => intro j s s' h; exact (ihl j h).meet (ihr j h)
 
-theorem reds_drop_unit_function (f v : Raw) : Reds (.app (.merge f .empty) v) (.app f v) :=
+theorem same_subst_left {t t' : Raw} (h : Same t t') (j : Nat) (s : Raw) :
+    Same (t.subst j s) (t'.subst j s) := by
+  induction h with
+  | refl => exact .refl _
+  | step r _ ih => exact .step (commaStep_subst r j s) ih
+
+theorem same_unrolled (label : String) {content content' : Raw} (h : Same content content') :
+    Same (Raw.unrolled label content) (Raw.unrolled label content') :=
+  (same_subst_left h 0 _).trans
+    (same_subst content' 0 (Same.meet (.refl _) (Same.filled h)))
+
+theorem reds_drop_unit_function (f v : Raw) : Reds (.meet (.merge f .empty) v) (.meet f v) :=
   .step .distributeLeft (.step (.inMergeRight .nothingLeft) (.single .unitRight))
 
 theorem reds_drop_unit_argument (label : String) (body v : Raw) :
-    Reds (.app (.opened label body) (.merge v .empty)) (.app (.opened label body) v) :=
+    Reds (.meet (.opened label body) (.merge v .empty)) (.meet (.opened label body) v) :=
   .step .distributeRight (.step (.inMergeRight .nothingRight) (.single .unitRight))
 
 def Joinable (a b : Raw) : Prop := ∃ v w, Reds a v ∧ Reds b w ∧ Same v w
@@ -241,13 +236,14 @@ theorem commaStep_joinable {t u : Raw} (h : CommaStep t u) :
           | addUnit => exact .of_reds (.step (.inMergeRight .unitLeft) (.single .unitRight))
       | inMergeLeft r => exact .of_red_same (.inMergeLeft r) (.single (.inMergeRight h))
       | inMergeRight r => exact (ih _ r).map (Raw.merge left) .inMergeRight .inMergeRight
-  | @inAppFunction f g v h ih =>
+  | @inMeetLeft f g v h ih =>
       intro t' r
       cases r with
-      | meet =>
+      | fill =>
           cases h with
-          | inOpened hb => exact .of_red_same .meet (.single (commaStep_subst hb 0 _))
-          | addUnit => exact .of_reds ((reds_drop_unit_function _ _).trans (.single .meet))
+          | inOpened hb =>
+              exact .of_red_same .fill (.single (commaStep_subst hb 0 _))
+          | addUnit => exact .of_reds ((reds_drop_unit_function _ _).trans (.single .fill))
       | miss hne =>
           cases h with
           | inOpened => exact .of_reds (.single (.miss hne))
@@ -257,17 +253,18 @@ theorem commaStep_joinable {t u : Raw} (h : CommaStep t u) :
           cases h with
           | inOpened => exact .of_reds (.single .mapOnMap)
           | addUnit => exact .of_reds ((reds_drop_unit_function _ _).trans (.single .mapOnMap))
-      | nothingRight =>
+      | filledLeft =>
           cases h with
-          | inOpened => exact .of_reds (.single .nothingRight)
+          | inFilled => exact .of_reds (.single .filledLeft)
           | addUnit =>
-              exact .of_reds ((reds_drop_unit_function _ _).trans (.single .nothingRight))
+              exact .of_reds ((reds_drop_unit_function _ _).trans (.single .filledLeft))
+      | nothingRight => exact .of_reds (.single .nothingRight)
       | distributeRight =>
           cases h with
           | inOpened hb =>
               exact .of_red_same .distributeRight
-                (Same.merge (.single (.inAppFunction (.inOpened hb)))
-                  (.single (.inAppFunction (.inOpened hb))))
+                (Same.merge (.single (.inMeetLeft (.inOpened hb)))
+                  (.single (.inMeetLeft (.inOpened hb))))
           | addUnit =>
               exact .of_reds ((reds_drop_unit_function _ _).trans (.single .distributeRight))
       | distributeLeft =>
@@ -285,23 +282,24 @@ theorem commaStep_joinable {t u : Raw} (h : CommaStep t u) :
           | addUnit =>
               exact .of_reds ((reds_drop_unit_function _ _).trans (.single .distributeLeft))
           | inMergeLeft hm =>
-              exact .of_red_same .distributeLeft (.single (.inMergeLeft (.inAppFunction hm)))
+              exact .of_red_same .distributeLeft (.single (.inMergeLeft (.inMeetLeft hm)))
           | inMergeRight hm =>
-              exact .of_red_same .distributeLeft (.single (.inMergeRight (.inAppFunction hm)))
+              exact .of_red_same .distributeLeft (.single (.inMergeRight (.inMeetLeft hm)))
       | nothingLeft =>
           cases h with
           | addUnit =>
               exact .of_reds ((reds_drop_unit_function _ _).trans (.single .nothingLeft))
-      | inAppFunction r => exact (ih _ r).map (Raw.app · v) .inAppFunction .inAppFunction
-      | inAppArgument r => exact .of_red_same (.inAppArgument r) (.single (.inAppFunction h))
-  | @inAppArgument f v d h ih =>
+      | inMeetLeft r => exact (ih _ r).map (Raw.meet · v) .inMeetLeft .inMeetLeft
+      | inMeetRight r => exact .of_red_same (.inMeetRight r) (.single (.inMeetLeft h))
+  | @inMeetRight f v d h ih =>
       intro t' r
       cases r with
-      | @meet label body content =>
+      | @fill label body content =>
           cases h with
-          | inFilled hc => exact .of_red_same .meet (same_subst body 0 (.single hc))
+          | inFilled hc =>
+              exact .of_red_same .fill (same_subst body 0 (same_unrolled label (.single hc)))
           | addUnit =>
-              exact .of_reds ((reds_drop_unit_argument _ _ _).trans (.single .meet))
+              exact .of_reds ((reds_drop_unit_argument _ _ _).trans (.single .fill))
       | miss hne =>
           cases h with
           | inFilled => exact .of_reds (.single (.miss hne))
@@ -312,10 +310,11 @@ theorem commaStep_joinable {t u : Raw} (h : CommaStep t u) :
           | inOpened => exact .of_reds (.single .mapOnMap)
           | addUnit =>
               exact .of_reds ((reds_drop_unit_argument _ _ _).trans (.single .mapOnMap))
+      | filledLeft => exact .of_reds (.single .filledLeft)
       | nothingRight =>
           cases h with
           | addUnit =>
-              exact .of_reds ((reds_drop_unit_argument _ _ _).trans (.single .nothingRight))
+              exact .of_reds (.step (.inMeetRight .unitLeft) (.single .nothingRight))
       | distributeRight =>
           cases h with
           | swap => exact .of_red_same .distributeRight (.single .swap)
@@ -334,65 +333,46 @@ theorem commaStep_joinable {t u : Raw} (h : CommaStep t u) :
               exact .of_reds ((reds_drop_unit_argument _ _ _).trans (.single .distributeRight))
           | inMergeLeft hm =>
               exact .of_red_same .distributeRight
-                (.single (.inMergeLeft (.inAppArgument hm)))
+                (.single (.inMergeLeft (.inMeetRight hm)))
           | inMergeRight hm =>
               exact .of_red_same .distributeRight
-                (.single (.inMergeRight (.inAppArgument hm)))
+                (.single (.inMergeRight (.inMeetRight hm)))
       | distributeLeft =>
           exact .of_red_same .distributeLeft
-            (Same.merge (.single (.inAppArgument h)) (.single (.inAppArgument h)))
+            (Same.merge (.single (.inMeetRight h)) (.single (.inMeetRight h)))
       | nothingLeft => exact .of_reds (.single .nothingLeft)
-      | inAppFunction r => exact .of_red_same (.inAppFunction r) (.single (.inAppArgument h))
-      | inAppArgument r => exact (ih _ r).map (Raw.app f) .inAppArgument .inAppArgument
-  | @inDefineValue v v' b h ih =>
-      intro t' r
-      cases r with
-      | unfold =>
-          exact .of_red_same .unfold (same_subst b 0 (Same.define (.single h) (.single h)))
-      | inDefineValue r => exact (ih _ r).map (Raw.define · b) .inDefineValue .inDefineValue
-      | inDefineBody r => exact .of_red_same (.inDefineBody r) (.single (.inDefineValue h))
-  | @inDefineBody v b b' h ih =>
-      intro t' r
-      cases r with
-      | unfold => exact .of_red_same .unfold (.single (commaStep_subst h 0 _))
-      | inDefineValue r => exact .of_red_same (.inDefineValue r) (.single (.inDefineBody h))
-      | inDefineBody r => exact (ih _ r).map (Raw.define v) .inDefineBody .inDefineBody
+      | inMeetLeft r => exact .of_red_same (.inMeetLeft r) (.single (.inMeetRight h))
+      | inMeetRight r => exact (ih _ r).map (Raw.meet f) .inMeetRight .inMeetRight
 
-def Raw.applications : Raw → Nat
-  | .filled _ content => content.applications
-  | .opened _ body => body.applications
-  | .merge left right => left.applications + right.applications
-  | .app f v => f.applications + v.applications + 1
-  | .define v b => v.applications + b.applications
+def Raw.meetings : Raw → Nat
+  | .filled _ content => content.meetings
+  | .opened _ body => body.meetings
+  | .merge left right => left.meetings + right.meetings
+  | .meet left right => left.meetings + right.meetings + 1
   | _ => 0
 
-theorem commaStep_applications {t u : Raw} (h : CommaStep t u) :
-    t.applications = u.applications := by
-  induction h <;> simp only [Raw.applications] at * <;> omega
+theorem commaStep_meetings {t u : Raw} (h : CommaStep t u) : t.meetings = u.meetings := by
+  induction h <;> simp only [Raw.meetings] at * <;> omega
 
-theorem same_applications {t u : Raw} (h : Same t u) : t.applications = u.applications := by
+theorem same_meetings {t u : Raw} (h : Same t u) : t.meetings = u.meetings := by
   induction h with
   | refl => rfl
-  | step s _ ih => exact (commaStep_applications s).trans ih
+  | step s _ ih => exact (commaStep_meetings s).trans ih
 
 theorem not_same_simulation :
     ¬ ∀ t u t', Same t u → Red t t' → ∃ u', Reds u u' ∧ Same t' u' := by
   intro hall
   obtain ⟨u', hr, hs⟩ := hall
-    (.app (.merge (.filled "x" .empty) .empty) (.filled "x" .empty))
-    (.app (.filled "x" .empty) (.filled "x" .empty)) _
-    (.single (.inAppFunction .dropUnit)) .distributeLeft
+    (.meet (.merge (.name 0) .empty) (.name 0))
+    (.meet (.name 0) (.name 0)) _
+    (.single (.inMeetLeft .dropUnit)) .distributeLeft
   cases hr with
   | refl =>
-      have h := same_applications hs
-      simp [Raw.applications] at h
+      have h := same_meetings hs
+      simp [Raw.meetings] at h
   | step r _ =>
       cases r with
-      | inAppFunction r =>
-          cases r with
-          | inFilled r => cases r
-      | inAppArgument r =>
-          cases r with
-          | inFilled r => cases r
+      | inMeetLeft r => cases r
+      | inMeetRight r => cases r
 
 end Core

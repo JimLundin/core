@@ -11,11 +11,9 @@ theorem lift_lift (t : Raw) : ∀ (c d : Nat), c ≤ d →
       repeat' split
       all_goals first | omega | (simp only [Raw.lift]; repeat' split) <;> first | omega | rfl
   | opened label b ih => intro c d h; simp [Raw.lift, ih (c + 1) (d + 1) (by omega)]
-  | app f v ihf ihv => intro c d h; simp [Raw.lift, ihf c d h, ihv c d h]
+  | meet f v ihf ihv => intro c d h; simp [Raw.lift, ihf c d h, ihv c d h]
   | merge u v ihu ihv => intro c d h; simp [Raw.lift, ihu c d h, ihv c d h]
-  | filled label u ihu => intro c d h; simp [Raw.lift, ihu c d h]
-  | define v b ihv ihb =>
-      intro c d h; simp [Raw.lift, ihv (c + 1) (d + 1) (by omega), ihb (c + 1) (d + 1) (by omega)]
+  | filled label b ih => intro c d h; simp [Raw.lift, ih (c + 1) (d + 1) (by omega)]
   | _ => intro c d h; simp [Raw.lift]
 
 theorem lift_subst_self (t : Raw) : ∀ (c : Nat) (s : Raw), (t.lift c).subst c s = t := by
@@ -26,10 +24,9 @@ theorem lift_subst_self (t : Raw) : ∀ (c : Nat) (s : Raw), (t.lift c).subst c 
       split <;> simp only [Raw.subst] <;> repeat' split
       all_goals first | omega | rfl
   | opened label b ih => intro c s; simp [Raw.lift, Raw.subst, ih]
-  | app f v ihf ihv => intro c s; simp [Raw.lift, Raw.subst, ihf, ihv]
+  | meet f v ihf ihv => intro c s; simp [Raw.lift, Raw.subst, ihf, ihv]
   | merge u v ihu ihv => intro c s; simp [Raw.lift, Raw.subst, ihu, ihv]
-  | filled label u ihu => intro c s; simp [Raw.lift, Raw.subst, ihu]
-  | define v b ihv ihb => intro c s; simp [Raw.lift, Raw.subst, ihv, ihb]
+  | filled label b ih => intro c s; simp [Raw.lift, Raw.subst, ih]
   | _ => intro c s; simp [Raw.lift, Raw.subst]
 
 theorem lift_subst_lo (t : Raw) : ∀ (c j : Nat) (s : Raw), c ≤ j →
@@ -48,13 +45,12 @@ theorem lift_subst_lo (t : Raw) : ∀ (c j : Nat) (s : Raw), c ≤ j →
       intro c j s h
       simp [Raw.lift, Raw.subst, ← ih (c + 1) (j + 1) (s.lift 0) (by omega),
         lift_lift s 0 c (by omega)]
-  | app f v ihf ihv => intro c j s h; simp [Raw.lift, Raw.subst, ihf c j s h, ihv c j s h]
+  | meet f v ihf ihv => intro c j s h; simp [Raw.lift, Raw.subst, ihf c j s h, ihv c j s h]
   | merge u v ihu ihv => intro c j s h; simp [Raw.lift, Raw.subst, ihu c j s h, ihv c j s h]
-  | filled label u ihu => intro c j s h; simp [Raw.lift, Raw.subst, ihu c j s h]
-  | define v b ihv ihb =>
+  | filled label b ih =>
       intro c j s h
-      simp [Raw.lift, Raw.subst, ← ihv (c + 1) (j + 1) (s.lift 0) (by omega),
-        ← ihb (c + 1) (j + 1) (s.lift 0) (by omega), lift_lift s 0 c (by omega)]
+      simp [Raw.lift, Raw.subst, ← ih (c + 1) (j + 1) (s.lift 0) (by omega),
+        lift_lift s 0 c (by omega)]
   | _ => intro c j s h; simp [Raw.lift, Raw.subst]
 
 theorem lift_subst_hi (t : Raw) : ∀ (j c : Nat) (s : Raw), j ≤ c →
@@ -73,13 +69,12 @@ theorem lift_subst_hi (t : Raw) : ∀ (j c : Nat) (s : Raw), j ≤ c →
       intro j c s h
       simp [Raw.lift, Raw.subst, ih (j + 1) (c + 1) (s.lift 0) (by omega),
         lift_lift s 0 c (by omega)]
-  | app f v ihf ihv => intro j c s h; simp [Raw.lift, Raw.subst, ihf j c s h, ihv j c s h]
+  | meet f v ihf ihv => intro j c s h; simp [Raw.lift, Raw.subst, ihf j c s h, ihv j c s h]
   | merge u v ihu ihv => intro j c s h; simp [Raw.lift, Raw.subst, ihu j c s h, ihv j c s h]
-  | filled label u ihu => intro j c s h; simp [Raw.lift, Raw.subst, ihu j c s h]
-  | define v b ihv ihb =>
+  | filled label b ih =>
       intro j c s h
-      simp [Raw.lift, Raw.subst, ihv (j + 1) (c + 1) (s.lift 0) (by omega),
-        ihb (j + 1) (c + 1) (s.lift 0) (by omega), lift_lift s 0 c (by omega)]
+      simp [Raw.lift, Raw.subst, ih (j + 1) (c + 1) (s.lift 0) (by omega),
+        lift_lift s 0 c (by omega)]
   | _ => intro j c s h; simp [Raw.lift, Raw.subst]
 
 theorem subst_subst (t : Raw) : ∀ (k j : Nat) (v s : Raw), k ≤ j →
@@ -97,14 +92,29 @@ theorem subst_subst (t : Raw) : ∀ (k j : Nat) (v s : Raw), k ≤ j →
       intro k j v s h
       simp [Raw.subst, ih (k + 1) (j + 1) (v.lift 0) (s.lift 0) (by omega),
         lift_lift s 0 k (by omega), lift_subst_lo v 0 j s (by omega)]
-  | app f u ihf ihu => intro k j v s h; simp [Raw.subst, ihf k j v s h, ihu k j v s h]
+  | meet f u ihf ihu => intro k j v s h; simp [Raw.subst, ihf k j v s h, ihu k j v s h]
   | merge u w ihu ihw => intro k j v s h; simp [Raw.subst, ihu k j v s h, ihw k j v s h]
-  | filled label u ihu => intro k j v s h; simp [Raw.subst, ihu k j v s h]
-  | define u b ihu ihb =>
+  | filled label b ih =>
       intro k j v s h
-      simp [Raw.subst, ihu (k + 1) (j + 1) (v.lift 0) (s.lift 0) (by omega),
-        ihb (k + 1) (j + 1) (v.lift 0) (s.lift 0) (by omega),
+      simp [Raw.subst, ih (k + 1) (j + 1) (v.lift 0) (s.lift 0) (by omega),
         lift_lift s 0 k (by omega), lift_subst_lo v 0 j s (by omega)]
   | _ => intro k j v s h; simp [Raw.subst]
+
+theorem held_lift (label : String) (content : Raw) (c : Nat) :
+    (Raw.held label content).lift c = Raw.held label (content.lift (c + 1)) := by
+  simp [Raw.held, Raw.lift]
+
+theorem held_subst (label : String) (content : Raw) (j : Nat) (s : Raw) :
+    (Raw.held label content).subst j s = Raw.held label (content.subst (j + 1) (s.lift 0)) := by
+  simp [Raw.held, Raw.subst]
+
+theorem unrolled_lift (label : String) (content : Raw) (c : Nat) :
+    (Raw.unrolled label content).lift c = Raw.unrolled label (content.lift (c + 1)) := by
+  simp [Raw.unrolled, lift_subst_hi content 0 c _ (Nat.zero_le c), held_lift]
+
+theorem unrolled_subst (label : String) (content : Raw) (j : Nat) (s : Raw) :
+    (Raw.unrolled label content).subst j s =
+      Raw.unrolled label (content.subst (j + 1) (s.lift 0)) := by
+  simp [Raw.unrolled, subst_subst content 0 j _ s (Nat.zero_le j), held_subst]
 
 end Core
