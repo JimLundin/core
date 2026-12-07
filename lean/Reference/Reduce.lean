@@ -2,33 +2,13 @@ import Reference.Interp
 
 namespace Core
 
-def Raw.hasFailingPart : Raw → Bool
-  | .app .fail _ => true
-  | .app _ .fail => true
-  | .pair .fail _ => true
-  | .pair _ .fail => true
-  | _ => false
-
-theorem hasFailingPart_app_fail (f : Raw) : (Raw.app f .fail).hasFailingPart = true := by
-  cases f <;> rfl
-
-theorem hasFailingPart_pair_fail (u : Raw) : (Raw.pair u .fail).hasFailingPart = true := by
-  cases u <;> rfl
-
-theorem hasFailingPart_app {f v : Raw} (h : (Raw.app f v).hasFailingPart = true) :
-    f = .fail ∨ v = .fail := by
-  unfold Raw.hasFailingPart at h
-  split at h <;> simp_all
-
-theorem hasFailingPart_pair {u v : Raw} (h : (Raw.pair u v).hasFailingPart = true) :
-    u = .fail ∨ v = .fail := by
-  unfold Raw.hasFailingPart at h
-  split at h <;> simp_all
-
 inductive Red : Context → Raw → Raw → Prop where
   | apply {context : Context} {f v r : Raw} : f.isValue = true → v.isValue = true →
       Raw.apply f v = some r → Red context (.app f v) r
-  | fail {context : Context} {t : Raw} : t.hasFailingPart = true → Red context t .fail
+  | failFn {context : Context} {v : Raw} : Red context (.app .fail v) .fail
+  | failArg {context : Context} {f : Raw} : Red context (.app f .fail) .fail
+  | failLeft {context : Context} {v : Raw} : Red context (.pair .fail v) .fail
+  | failRight {context : Context} {u : Raw} : Red context (.pair u .fail) .fail
   | unfold {context : Context} {v b : Raw} : v.isValue = true →
       Red context (.define v b) (b.subst 0 (.define v v))
   | known {context : Context} {check v : Raw} : v.hasPassed context check = true →
@@ -101,9 +81,10 @@ theorem stepIn_sound (context : Context) (inFunction : Bool) (t : Raw) :
   all_goals
     subst h
     first
-      | exact Red.fail rfl
-      | exact Red.fail (hasFailingPart_app_fail _)
-      | exact Red.fail (hasFailingPart_pair_fail _)
+      | exact Red.failFn
+      | exact Red.failArg
+      | exact Red.failLeft
+      | exact Red.failRight
 
 theorem step_sound (t : Raw) : ∀ t', t.step = some t' → Red [] t t' := stepIn_sound [] false t
 

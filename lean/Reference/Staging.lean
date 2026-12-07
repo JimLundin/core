@@ -52,7 +52,8 @@ theorem data_normal (context : Context) (t : Raw) (h : t.isData = true) :
       intro t' r
       simp only [Raw.isData, Bool.and_eq_true] at h
       cases r with
-      | fail hf => rcases hasFailingPart_pair hf with rfl | rfl <;> simp [Raw.isData] at h
+      | failLeft => simp [Raw.isData] at h
+      | failRight => simp [Raw.isData] at h
       | inPairLeft r => exact ihu h.1 _ r
       | inPairRight r => exact ihv h.2 _ r
   | app f v ihf ihv =>
@@ -60,16 +61,15 @@ theorem data_normal (context : Context) (t : Raw) (h : t.isData = true) :
       cases f <;> simp [Raw.isData] at h
       all_goals cases r with
         | apply _ _ ha => simp [Raw.apply] at ha
-        | fail hf => rcases hasFailingPart_app hf with hf | rfl <;> simp_all [Raw.isData]
+        | failArg => simp [Raw.isData] at h
         | known hk => cases v <;> simp [Raw.hasPassed, Raw.isCheck] at hk
-        | inAppFn r => cases r with
-          | fail hf => cases hf
+        | inAppFn r => cases r
         | inAppArg r => exact ihv h _ r
   | _ =>
       intro t' r
       first
-        | (cases r with
-            | fail hf => cases hf)
+        | cases r
+          done
         | simp [Raw.isData] at h
 
 theorem staging_data (C : Raw → Raw) (hC : ∀ {a b : Raw}, Red [] a b → Red [] (C a) (C b))

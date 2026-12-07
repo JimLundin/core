@@ -1087,31 +1087,24 @@ theorem par_reds {context : Context} {t t' : Raw} (h : Par context t t') :
   | known hk pv =>
       cases par_hasPassed hk pv
       exact .single (.known hk)
-  | failFn => exact .single (.fail rfl)
-  | failArg => exact .single (.fail (hasFailingPart_app_fail _))
-  | failLeft => exact .single (.fail rfl)
-  | failRight => exact .single (.fail (hasFailingPart_pair_fail _))
+  | failFn => exact .single .failFn
+  | failArg => exact .single .failArg
+  | failLeft => exact .single .failLeft
+  | failRight => exact .single .failRight
   | unfold hv pv _ ihv ihb =>
       exact ((Reds.map (Raw.define · _) Red.inDefineValue ihv).trans
         (Reds.map (Raw.define _) Red.inDefineBody ihb)).trans
         (.single (.unfold (par_value pv hv)))
   | _ => exact .refl _
 
-theorem par_of_hasFailingPart {context : Context} {t : Raw} (h : t.hasFailingPart = true) :
-    Par context t .fail := by
-  unfold Raw.hasFailingPart at h
-  split at h
-  · exact .failFn
-  · exact .failArg
-  · exact .failLeft
-  · exact .failRight
-  · cases h
-
 theorem red_par {context : Context} {t t' : Raw} (h : Red context t t') :
     Par context t t' := by
   induction h with
   | apply hf hv ha => exact par_app_apply hf hv (par_refl _ _) (par_refl _ _) ha
-  | fail h => exact par_of_hasFailingPart h
+  | failFn => exact .failFn
+  | failArg => exact .failArg
+  | failLeft => exact .failLeft
+  | failRight => exact .failRight
   | unfold hv => exact .unfold hv (par_refl _ _) (par_refl _ _)
   | known hk => exact .known hk (par_refl _ _)
   | inFn _ ih => exact .fn ih
