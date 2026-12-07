@@ -48,15 +48,11 @@ def splitArrow (toks : Array Tok) : Option (Array Tok × Array Tok) :=
 
 def expected (globals : List (String × Raw)) (toks : Array Tok) : Except String Raw :=
   if toks == #[Tok.ident "fails"] then .ok .fail
-  else term globals [] toks >>= checked >>= runTerm
+  else term globals [] toks >>= runTerm
 
 def checkLine (globals : List (String × Raw)) (prev : Option Raw) (toks : Array Tok) :
     Except String (Option Raw) := do
   let some (lhs, rhs) := splitArrow toks | throw "a check is written: term ⇒ result"
-  if rhs == #[Tok.ident "refused"] then
-    match checked (← term globals [] lhs) with
-    | .ok _ => throw "accepted, expected refused"
-    | .error _ => return none
   let want ← expected globals rhs
   match lhs[0]?, lhs[1]?, lhs[2]? with
   | some (Tok.ident "then"), some (Tok.ident "input"), some (Tok.sym "=") =>
@@ -67,7 +63,7 @@ def checkLine (globals : List (String × Raw)) (prev : Option Raw) (toks : Array
     if actual == want then return prev
     else throw s!"runs to {repr actual}, expected {repr want}"
   | _, _, _ =>
-    let actual ← runTerm (← checked (← term globals [] lhs))
+    let actual ← runTerm (← term globals [] lhs)
     if actual == want then return some actual
     else throw s!"runs to {repr actual}, expected {repr want}"
 
@@ -123,7 +119,7 @@ def checkHost (globals : List (String × Raw)) (toks : Array Tok) (clauses : Lis
     | throw "a host run is written: host term ⇒ result"
   let want ← expected globals rhs
   let g ← clauses.foldlM (given globals) ⟨⟨[], [], []⟩, [], []⟩
-  let some (r, w) := (← checked (← term globals [] lhs)).serve fuel fuel g.world
+  let some (r, w) := (← term globals [] lhs).serve fuel fuel g.world
     | throw s!"did not finish in {fuel} steps"
   if finished r != want then throw s!"runs to {repr (finished r)}, expected {repr want}"
   if w.printed != g.prints.map utf8 then

@@ -52,7 +52,7 @@ theorem stepIn_sound (context : Context) (inFunction : Bool) (t : Raw) :
   case case8 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inDefineBody (ih _ hy)
   case case9 =>
     rename_i hv; subst h; simp only [Raw.unfoldsOn, Bool.and_eq_true] at hv
-    exact Red.inAppFn (Red.unfold hv.1.1.1)
+    exact Red.inAppFn (Red.unfold hv.1.1)
   case case10 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact Red.inAppArg (ih _ hy)
   case case11 => rename_i hv; subst h; exact Red.apply rfl hv rfl
   case case12 => rename_i hs ih; subst h; exact Red.inAppArg (ih _ hs)

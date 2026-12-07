@@ -36,7 +36,7 @@ There are two slots and each arrow fills its own. `|>` leaves a value open and `
 
 K1 keeps the shape of a request fixed, an operation and then `k`, so that the sum in E3 is well-founded: it is the form of an inductive type.
 
-The sum in E3 is read with R2: between two requests a run is finite, and the chain of requests may be endless. A run is a tree of requests whose depth is not bounded, with a finite piece of core program at every node.
+The chain of requests in E3 may be endless: a run is a tree of requests whose depth is not bounded.
 
 E1: performing is the request with nothing left to do. E2: a step after a request moves into its `k`. Together they give `x = Op[u] |> rest ≡ (Op[u], x |> rest)`. E3 is what a row means: T(B) = B + F(T(B)), finished or a request. E4 is E3 with an empty sum, since `{x} ≡ x`. `(n: Nat) |Ask> Nat`, the type of `Ask` used as a function, follows from E1 and E3.
 
@@ -82,7 +82,7 @@ AskThenSay = Sequence <| (
 )
 ```
 
-A run gives its first request; what comes after waits in `k`, and is run as far as it can be without the reply. A definition that needs R2 is the exception: inside `k` it is left as it is. `AddTen` answers each request with ten more than it asked about. `AskThenSay` asks in a row of two effects; `HandleFirst` answers the first and leaves the second, and `AddTenIn` is `AddTen` for when a row is left.
+A run gives its first request; what comes after waits in `k`, and is run as far as it can be without the reply. A definition that uses its own name is left as it is inside `k` unless it can choose at once. `AddTen` answers each request with ten more than it asked about. `AskThenSay` asks in a row of two effects; `HandleFirst` answers the first and leaves the second, and `AddTenIn` is `AddTen` for when a row is left.
 
 ```core-runs
 Perform <| 1                                                   ⇒  Second <| (1, v |> First <| v)
@@ -96,7 +96,7 @@ HandleFirst <| (AddTenIn, AskThenSay)                          ⇒  Second <| (1
 Handle <| (Quiet, HandleFirst <| (AddTenIn, AskThenSay))       ⇒  11
 ```
 
-`Chat` is R2 written in the core, with a row of two effects: `First <| ()` reads a line and `Second <| line` prints it. Print's reply is not used. The run stops at the first read, and inside it at the print; the `Chat` after the print is left as it is. `ReadOnce` answers a read with 5 and stops at the first print, giving what was printed. `Later` answers a request with a function that waits for the reply. That function is the rest of the run as much as `k` is, so after the read and the print the next `Chat` is left as it is inside it. `Ticks` names itself in `k` without an argument, and is left there in the same way. A `Chat` written inside a function is left as it is as well, though `ReadOnce` would end it, and runs when the function is applied. Without a request between, the same loop is refused, and so is a definition with no request and no smaller argument, even when its use sits beside a request.
+`Chat` is a run without end, with a row of two effects: `First <| ()` reads a line and `Second <| line` prints it. Print's reply is not used. The run stops at the first read, and inside it at the print; the `Chat` after the print is left as it is. `ReadOnce` answers a read with 5 and stops at the first print, giving what was printed. `Later` answers a request with a function that waits for the reply. That function is the rest of the run as much as `k` is, so after the read and the print the next `Chat` is left as it is inside it. `Ticks` names itself in `k` without an argument, and is left there in the same way. A `Chat` written inside a function is left as it is as well, though `ReadOnce` would end it, and runs when the function is applied.
 
 ```core-defs
 Chat = u |> Sequence <| (
@@ -117,10 +117,8 @@ Handle <| (Later, Chat <| ()) <| "hi" <| ()  ⇒  line |> z |> Handle <| (Later,
 Ticks <| 1                        ⇒  Second <| (1, w |> Ticks)
 x |> Handle <| (ReadOnce, Chat <| ())          ⇒  x |> Handle <| (ReadOnce, Chat <| ())
 (x |> Handle <| (ReadOnce, Chat <| ())) <| ()  ⇒  5
-Silent = (u |> Sequence <| (Finish <| (), z |> Silent <| ())) |> Silent <| ()  ⇒  refused
 Loop = (n |> Second <| (n, w |> Loop <| (w, 1))) |>
   Handle <| ({ v |> v, (o, k) |> o }, Loop <| 5)  ⇒  5
-Beside = (n |> (Second <| (n, Finish), Beside <| n)) |> Beside <| 5  ⇒  refused
 ```
 
 `Positive` asks until the answer is above 0, and `Rounds` adds such answers up until the total is above 10. The request that stands between the uses of `Rounds` is the one `Positive` gives. It is given in an arm of a case that is not decided before `total` is known, and it is reached by running `Rounds` as it runs once its functions are applied. Inside a function `Rounds` is left as it is, as `Chat` is.

@@ -1,5 +1,4 @@
 import Reference.Host
-import Reference.Check
 
 namespace Core
 
@@ -214,17 +213,13 @@ def term (globals : List (String × Raw)) (env : List String) (toks : Array Tok)
   let (t, j) ← expr ⟨toks, globals⟩ env 0
   if j == toks.size then return t else throw "unexpected text after a term"
 
-def checked (t : Raw) : Except String Raw :=
-  if t.wellFounded then .ok t
-  else .error "refused: a definition uses its own name on something not smaller"
-
 def definition (globals : List (String × Raw)) (toks : Array Tok) :
     Except String (String × Raw) := do
   match toks[0]?, toks[1]? with
   | some (Tok.ident x), some (Tok.sym "=") =>
     let body ← term globals [x] (toks.extract 2 toks.size)
     let t := if body.mentions 0 then Raw.define body body else body.subst 0 .unit
-    return (x, ← checked t)
+    return (x, t)
   | _, _ => throw "expected a definition, Name = term"
 
 end Parse

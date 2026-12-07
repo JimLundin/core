@@ -63,8 +63,6 @@ List[Eq]
 (f: ((A: Type) |> (x: A) |> A)) |> (f[1], f["a"])   an argument that must stay generic inside
 ```
 
-This is what keeps "every step finishes" true: with `Type` a member of itself, programs that never finish can be written.
-
 **Stages are not a product**
 
 ```

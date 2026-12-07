@@ -1,4 +1,4 @@
-import Reference.Recursion
+import Reference.Calculus
 
 namespace Core
 
@@ -81,10 +81,32 @@ def Raw.passes (context : Context) : Raw → Raw → Bool
 def Raw.checksPassed (context : Context) (argument : Raw) : List Raw :=
   [Raw.int, Raw.unitMap].filter (argument.passes context)
 
-def Raw.unfolds (inFunction : Bool) (v : Raw) : Bool := !inFunction || v.onSmallerParts
+def Raw.mentions (c : Nat) : Raw → Bool
+  | .name n => n == c
+  | .fn b => b.mentions (c + 1)
+  | .fnPair b => b.mentions (c + 2)
+  | .block f g => f.mentions c || g.mentions c
+  | .app f v => f.mentions c || v.mentions c
+  | .pair u v => u.mentions c || v.mentions c
+  | .define v b => v.mentions (c + 1) || b.mentions (c + 1)
+  | _ => false
+
+def Raw.isChosen : Raw → Bool
+  | .app .first _ => true
+  | .app .second _ => true
+  | _ => false
+
+def Raw.choosesOn : Raw → Raw → Bool
+  | .block _ _, argument => argument.isChosen
+  | .fn (.app (.block _ _) (.name 0)), argument => argument.isChosen
+  | .fnPair (.app (.block _ _) (.name 1)), .pair left _ => left.isChosen
+  | .fnPair (.app (.block _ _) (.name 0)), .pair _ right => right.isChosen
+  | _, _ => false
+
+def Raw.unfolds (inFunction : Bool) (v : Raw) : Bool := !inFunction || !v.mentions 0
 
 def Raw.unfoldsOn (inFunction : Bool) (v u : Raw) : Bool :=
-  v.isValue && u.isValue && (v.descentPlaces.all fun p ↦ u.knownAt p) && v.unfolds inFunction
+  v.isValue && u.isValue && (v.unfolds inFunction || v.choosesOn u)
 
 def Raw.stepIn (context : Context) (inFunction : Bool) : Raw → Option Raw
   | .app .fail _ => some .fail
