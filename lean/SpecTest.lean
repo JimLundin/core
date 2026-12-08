@@ -94,7 +94,7 @@ def proved : List (String × Raw) :=
   [("Again", Raw.again), ("D", Raw.countDown)]
 
 def sources : List String :=
-  ["spec/core.md", "spec/effects.md"]
+  ["spec/core.md", "spec/effects.md", "spec/host.md", "lib/prelude.md"]
 
 def readSources (args : List String) : IO String := do
   let root := if ← System.FilePath.pathExists "../spec" then "../" else ""
