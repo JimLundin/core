@@ -10,7 +10,7 @@ x |> f          a name, opened
 ( a, b )        side by side; () is nothing
 { a, b }        side by side, written with braces; {} is nothing
 m <|> e         a meeting
-x               what x holds
+x               what x is opened with
 ```
 
 A name is a word. It is public, and an opened name meets the filled name of the same spelling, on either side, and nothing else.
@@ -26,28 +26,26 @@ Brackets of either kind hold items separated by commas or by lines. Two or more 
 ## Scope
 
 ```
-x |> f          inside f, x is what x holds
-x <| a          inside a, x is what x holds, which is a itself
+x |> f          inside f, x means what x is opened with
+x <| a          inside a, x means what it meant just outside
 ```
 
-A word used alone must be bound by an enclosing `|>` or `<|` of that name. A word that nothing binds is refused, so a tag with nothing in it is written `Red <| ()`.
+A word used alone must be bound by an enclosing `|>` of that name. A word that nothing binds is refused, so `x <| x` with nothing around it is refused, and a tag with nothing in it is written `Red <| ()`.
 
-So a filled name may refer to itself, and this is the only way anything refers to itself. What `x` holds inside its own filling is what `(x |> x) <|> (x <| a)` gives.
+So a filled name binds nothing, and nothing refers to itself.
 
 ## Laws
 
 `a ≡ b` means the two sides are the same program, `y` is a name other than `x`, and `z` is any name, `x` or another.
 
 ```
-(x |> f) <|> (x <| a)  ≡  f, where x holds a
-(x <| a) <|> (x |> f)  ≡  f, where x holds a
+(x |> f) <|> (x <| a)  ≡  f, with a for x
+(x <| a) <|> (x |> f)  ≡  f, with a for x
 (x |> f) <|> (y <| a)  ≡  ()
 (y <| a) <|> (x |> f)  ≡  ()
 (x |> f) <|> (z |> g)  ≡  ()
 (x <| a) <|> (z <| b)  ≡  ()
 ```
-
-In the first two laws, what `x <| a` holds is `a`, where `x` holds what `x <| a` holds. When `a` does not use `x`, that is `a` itself.
 
 ```
 { m, n } <|> e         ≡  ( m <|> e, n <|> e )
@@ -76,13 +74,11 @@ So a meeting is the same in either order: where each side runs to opened names, 
 
 A term is run by using the laws from left to right wherever one applies, until none does. The laws of order and grouping are not used, and results are compared up to them. Whichever order the laws are used in, the result is the same. Two terms that are the same up to the laws of the comma run on to results that are the same up to them, however far each has been run. The body of an opened name is run before the name is filled, so everything that can be decided before the value arrives is decided. What a map meets is run before the map.
 
-Outside every opened name, a filled name that refers to itself is unrolled whenever it is met. Inside an opened name it is unrolled only where it can choose at once, where what it holds is two or more opened names side by side, and what it is met with is a filled name or filled names side by side. Anywhere else inside an opened name it is left as it is written, and runs when the name is filled.
-
 ## Examples
 
 `t ⇒ r` means `t` runs to what `r` runs to. Results are compared up to the order, the grouping and the units of the comma.
 
-Each entry of a `core-defs` block is a filled name, `Name <| term`, and may refer to itself and to the entries before it. Every later `core-runs` line is read as if opened over all the entries so far, so a bare `Name` there is what it holds.
+Each entry of a `core-defs` block is a filled name, `Name <| term`, and may refer to the entries before it, never to itself. Every later `core-runs` line is read as met from outside with each entry so far, `(Name |> line) <|> (Name <| term)`, so a bare `Name` there is what that entry holds.
 
 ```core-defs
 Ada <| Ada <| ()
@@ -119,14 +115,16 @@ A filled name meets the opened name of its spelling in the same way.
 (f <| x |> x) <|> (f |> f <|> (x <| Ada))              ⇒  Ada
 (f <| x |> x) <|> (f |> (x <| Ada) <|> f)              ⇒  Ada
 { x <| { Ada, Bob } } <|> { x |> x }                   ⇒  (Bob, Ada)
-(x <| (y <| Bob, z <| x)) <|> (x |> x <|> (y |> y))    ⇒  Bob
+(x <| (y <| Bob, z <| Cy)) <|> (x |> x <|> (y |> y))   ⇒  Bob
 ```
 
-Inside its own filling a name holds the filling itself.
+Inside a filled name a word means what it meant just outside, so a name may be filled with what it is opened with.
 
 ```core-runs
-(x |> (y |> y) <|> x) <|> (x <| (y <| Bob, z <| x))  ⇒  Bob
-(x |> (z |> (y |> y) <|> z) <|> x) <|> (x <| (y <| Bob, z <| x))  ⇒  Bob
+( Succ |> ( Succ <| Succ ) ) <|> ( Succ <| ( a <| () ) )  ⇒  Succ <| ( a <| () )
+( x |> ( y <| x ) ) <|> ( x <| Ada )                       ⇒  y <| Ada
+a |> ( x |> ( y <| x ) ) <|> ( x <| a )                    ⇒  a |> y <| a
+(x |> x <| x) <|> (x <| Ada)                               ⇒  x <| Ada
 ```
 
 It misses another name in either order, a map met with a map gives nothing, and so does a filled name met with a filled name.
@@ -209,56 +207,91 @@ Nothing beside a term is that term, and the order and the grouping of things sid
 { Ada }               ⇒  Ada
 ```
 
-A number is `Zero <| ()`, or `Succ` holding a number. A filled name that refers to itself counts down.
+## Recursion
+
+Nothing refers to itself. A map goes on with itself by being met with itself: it is opened on `self`, and where it goes on it meets `self` filled with `self`. A number is `Zero <| ()`, or `Succ` holding a number, and `D` counts one down.
 
 ```core-defs
-Count <| { Zero |> Done <| (), Succ |> Count <|> Succ }
+D <| self |> { Zero |> Zero <| (), Succ |> (self <|> (self <| self)) <|> Succ }
 ```
 
 ```core-runs
-Count <|> (Succ <| Succ <| Zero <| ())  ⇒  Done <| ()
-Count <|> (Zero <| ())                  ⇒  Done <| ()
+D <|> (self <| D) <|> (Succ <| Zero <| ())  ⇒  Zero <| ()
+D <|> (self <| D) <|> (Succ <| Succ <| Zero <| ())  ⇒  Zero <| ()
 ```
+
+`Again` does this once for every map. It takes the map as `step`, and hands `step`, as `self`, what `Again` gives.
+
+```core-defs
+Again <| step |> (self |> step <|> (self <| self <|> (self <| self))) <|> (
+  self <| self |> step <|> (self <| self <|> (self <| self))
+)
+```
+
+```
+Again <|> (step <| f)  ≡  f <|> (self <| Again <|> (step <| f))
+```
+
+Both sides run to the same term. So the map is written as it reads, with `self` where it goes on.
+
+```core-defs
+Down <| Again <|> (step <| self |> { Zero |> Zero <| (), Succ |> self <|> Succ })
+```
+
+`Again` met with the map is a map met with itself under `self`. Met with a number, it gives the map met with `self <| Down`, so the map chooses with `Down` for `self`, and the arm for `Succ` meets `Down` again. Each line runs to what the next runs to.
+
+```core-runs
+Down <|> (Succ <| Zero <| ())  ⇒
+  (self |> { Zero |> Zero <| (), Succ |> self <|> Succ }) <|> (self <| Down) <|>
+    (Succ <| Zero <| ())
+(self |> { Zero |> Zero <| (), Succ |> self <|> Succ }) <|> (self <| Down) <|>
+  (Succ <| Zero <| ())  ⇒  { Zero |> Zero <| (), Succ |> Down <|> Succ } <|> (Succ <| Zero <| ())
+{ Zero |> Zero <| (), Succ |> Down <|> Succ } <|> (Succ <| Zero <| ())  ⇒  Down <|> (Zero <| ())
+Down <|> (Zero <| ())  ⇒  Zero <| ()
+```
+
+A map met with itself is `(x |> f) <|> (x <| x |> f)`, the same opened name on both sides. It is left as it is until it is met. Outside every opened name it is unfolded whenever it is met, on either side. Inside an opened name it is unfolded only where it can choose at once: what it unfolds to is two or more opened names side by side, or an opened name whose body is, met with something; and what it is met with is a finished filled name or finished filled names side by side. Anywhere else inside an opened name it is left as it is written, and runs when the name is filled.
 
 ```core-defs
 Two <| Succ <| Succ <| Zero <| ()
-Nought <| Zero <| ()
-Next <| number |> Succ <| number
-Double <| {
-  Zero |> Nought
-  Succ |> Next <|> (number <| Next <|> (number <| Double <|> Succ))
-}
+Double <| Again <|> (step <| self |> {
+  Zero |> Zero <| ()
+  Succ |> Succ <| Succ <| self <|> Succ
+})
 ```
 
-Inside the arm for `Succ`, `Succ` is the number it holds, so the arm builds with `Next` and `Nought`.
+Inside the arm for `Succ`, `Succ` is the number it holds, and inside `Succ <| ...` it still is.
 
 ```core-runs
 Double <|> (Zero <| ())  ⇒  Zero <| ()
 Double <|> Two           ⇒  Succ <| Succ <| Two
 Double <|> Ada           ⇒  ()
+(Succ <| Zero <| ()) <|> Down  ⇒  Zero <| ()
 ```
 
-A filled name that refers to itself may hold what has no end. It is unrolled only as far as it is met.
+A map met with itself may give what has no end. It is unfolded only as far as it is met.
 
 ```core-defs
-Ones <| (Head <| One <| (), Tail <| Ones)
+Ones <| Again <|> (step <| self |> (Head <| One <| (), Tail <| self))
 ```
 
 ```core-runs
 (Head |> Head) <|> Ones                       ⇒  One <| ()
 (Head |> Head) <|> ((Tail |> Tail) <|> Ones)  ⇒  One <| ()
 (Head |> Head) <|> ((Tail |> Tail) <|> ((Tail |> Tail) <|> Ones))  ⇒  One <| ()
+(Tail |> Tail) <|> Ones                       ⇒  Ones
 ```
 
-Inside an opened name a filled name that refers to itself is unrolled only where it chooses at once.
+Inside an opened name a map met with itself is unfolded only where it chooses at once.
 
 ```core-runs
 n |> Double <|> n                          ⇒  n |> Double <|> n
-n |> Double <|> (Succ <| n)                ⇒
-  n |> Next <|> (number <| Next <|> (number <| Double <|> n))
+n |> Double <|> (Succ <| n)                ⇒  n |> Succ <| Succ <| Double <|> n
 (n |> Double <|> (Succ <| n)) <|> (n <| Zero <| ())  ⇒  Two
 n |> Double                                ⇒  n |> Double
 n |> Ones                                  ⇒  n |> Ones
+n |> (Head |> Head) <|> Ones               ⇒  n |> (Head |> Head) <|> Ones
+(n |> (Head |> Head) <|> Ones) <|> (n <| ())  ⇒  One <| ()
 n |> (x |> x) <|> n                        ⇒  n |> (x |> x) <|> n
 (n |> (x |> x) <|> n) <|> (n <| x <| Ada)  ⇒  Ada
 ```

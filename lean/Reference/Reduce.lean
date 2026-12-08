@@ -2,11 +2,6 @@ import Reference.Interp
 
 namespace Core
 
-def Raw.isNamed : Raw → Bool
-  | .opened _ _ => true
-  | .filled _ _ => true
-  | _ => false
-
 theorem isNamed_lift {t : Raw} (h : t.isNamed = true) (c : Nat) : (t.lift c).isNamed = true := by
   cases t <;> simp_all [Raw.isNamed, Raw.lift]
 
@@ -17,10 +12,10 @@ theorem isNamed_subst {t : Raw} (h : t.isNamed = true) (j : Nat) (s : Raw) :
 inductive Red : Raw → Raw → Prop where
   | fill {label : String} {body content : Raw} :
       Red (.meet (.opened label body) (.filled label content))
-        (body.subst 0 (Raw.unrolled label content))
+        (body.subst 0 content)
   | fillExchanged {label : String} {body content : Raw} :
       Red (.meet (.filled label content) (.opened label body))
-        (body.subst 0 (Raw.unrolled label content))
+        (body.subst 0 content)
   | miss {label other : String} {body content : Raw} : other ≠ label →
       Red (.meet (.opened label body) (.filled other content)) .empty
   | missExchanged {label other : String} {body content : Raw} : other ≠ label →
@@ -84,32 +79,33 @@ theorem apply_sound {left right result : Raw} (h : Raw.apply left right = some r
         | exact .nothingLeft
     | cases h
 
+theorem unfolded_sound {t : Raw} (h : t.isSelfMeeting = true) : Red t t.unfolded := by
+  unfold Raw.isSelfMeeting at h
+  split at h
+  · simp only [Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨rfl, -⟩ := h
+    exact .fill
+  · cases h
+
 theorem fire_sound {inFunction : Bool} {left right result : Raw}
     (h : Raw.fire inFunction left right = some result) : Red (.meet left right) result := by
   unfold Raw.fire at h
   split at h
   · split at h
-    · split at h
-      · rename_i hc
-        cases h
-        simp only [Bool.and_eq_true, beq_iff_eq] at hc
-        rw [hc.1]
-        exact .inMeetLeft .fill
-      · exact apply_sound h
-    · split at h
-      · rename_i hc
-        cases h
-        simp only [Bool.and_eq_true, beq_iff_eq] at hc
-        rw [hc.1]
-        exact .inMeetLeft .fillExchanged
-      · exact apply_sound h
-    · split at h
+    · rename_i hs
+      split at h
       · cases h
-      · exact apply_sound h
-    · split at h
+        simp only [Bool.and_eq_true] at hs
+        exact .inMeetLeft (unfolded_sound hs.1)
       · cases h
+    · split at h
+      · rename_i hs
+        split at h
+        · cases h
+          simp only [Bool.and_eq_true] at hs
+          exact .inMeetRight (unfolded_sound hs.1)
+        · cases h
       · exact apply_sound h
-    · exact apply_sound h
   · cases h
 
 theorem stepIn_sound (inFunction : Bool) (t : Raw) :
@@ -117,16 +113,17 @@ theorem stepIn_sound (inFunction : Bool) (t : Raw) :
   fun_induction Raw.stepIn inFunction t <;> intro t' h
   all_goals (try simp only [Option.some.injEq] at h)
   all_goals (try simp only [Option.map_eq_some_iff] at h)
-  case case1 => rename_i hf; subst h; exact fire_sound hf
-  case case2 => rename_i hs ih; subst h; exact .inMeetRight (ih _ hs)
-  case case3 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact .inMeetLeft (ih _ hy)
-  case case4 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact .inOpened (ih _ hy)
-  case case5 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact .inFilled (ih _ hy)
-  case case6 => subst h; exact .unitRight
-  case case7 => subst h; exact .unitLeft
-  case case8 => rename_i hs ih; subst h; exact .inMergeLeft (ih _ hs)
-  case case9 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact .inMergeRight (ih _ hy)
-  case case10 => cases h
+  case case1 => cases h
+  case case2 => rename_i hf; subst h; exact fire_sound hf
+  case case3 => rename_i hs ih; subst h; exact .inMeetRight (ih _ hs)
+  case case4 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact .inMeetLeft (ih _ hy)
+  case case5 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact .inOpened (ih _ hy)
+  case case6 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact .inFilled (ih _ hy)
+  case case7 => subst h; exact .unitRight
+  case case8 => subst h; exact .unitLeft
+  case case9 => rename_i hs ih; subst h; exact .inMergeLeft (ih _ hs)
+  case case10 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact .inMergeRight (ih _ hy)
+  case case11 => cases h
 
 theorem step_sound (t : Raw) : ∀ t', t.step = some t' → Red t t' := stepIn_sound false t
 

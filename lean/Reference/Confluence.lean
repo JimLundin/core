@@ -10,9 +10,9 @@ def Raw.isUnits : Raw → Bool
 
 def Raw.contracted : Raw → Raw → Raw
   | .opened label body, .filled other content =>
-      if other = label then body.subst 0 (Raw.unrolled label content) else .empty
+      if other = label then body.subst 0 content else .empty
   | .filled other content, .opened label body =>
-      if other = label then body.subst 0 (Raw.unrolled label content) else .empty
+      if other = label then body.subst 0 content else .empty
   | .opened _ _, .opened _ _ => .empty
   | .filled _ _, .filled _ _ => .empty
   | left, right => .meet left right
@@ -70,10 +70,6 @@ theorem par_refl (t : Raw) : Par t t := by
   | merge left right ihl ihr => exact .merge ihl ihr
   | meet left right ihl ihr => exact .meet ihl ihr .keep
 
-theorem par_held {content content' : Raw} (label : String) (h : Par content content') :
-    Par (Raw.held label content) (Raw.held label content') :=
-  .meet (.opened (.name 0)) (.filled h) .keep
-
 theorem isUnits_lift {t : Raw} (h : t.isUnits = true) (c : Nat) : t.lift c = t := by
   induction t with
   | empty => rfl
@@ -96,7 +92,7 @@ theorem contracted_lift {left right : Raw} (hl : left.isNamed = true)
     (Raw.contracted left right).lift c = Raw.contracted (left.lift c) (right.lift c) := by
   cases left <;> simp [Raw.isNamed] at hl <;> cases right <;> simp [Raw.isNamed] at hr <;>
     simp only [Raw.contracted, Raw.lift] <;> (try split) <;>
-    simp_all [Raw.lift, lift_subst_hi _ 0 c _ (Nat.zero_le _), unrolled_lift]
+    simp_all [Raw.lift, lift_subst_hi _ 0 c _ (Nat.zero_le _)]
 
 theorem contracted_subst {left right : Raw} (hl : left.isNamed = true)
     (hr : right.isNamed = true) (j : Nat) (s : Raw) :
@@ -104,7 +100,7 @@ theorem contracted_subst {left right : Raw} (hl : left.isNamed = true)
       Raw.contracted (left.subst j s) (right.subst j s) := by
   cases left <;> simp [Raw.isNamed] at hl <;> cases right <;> simp [Raw.isNamed] at hr <;>
     simp only [Raw.contracted, Raw.subst] <;> (try split) <;>
-    simp_all [Raw.subst, subst_subst _ 0 j _ _ (Nat.zero_le _), unrolled_subst]
+    simp_all [Raw.subst, subst_subst _ 0 j _ _ (Nat.zero_le _)]
 
 theorem spread_lift {left right result : Raw} (h : Spread left right result) (c : Nat) :
     Spread (left.lift c) (right.lift c) (result.lift c) := by
@@ -150,7 +146,7 @@ theorem par_subst {t t' : Raw} (h : Par t t') :
       split
       · exact hp
       · split <;> exact .name _
-  | filled _ ih => intro j s s' hp; exact .filled (ih _ _ _ (par_lift hp 0))
+  | filled _ ih => intro j s s' hp; exact .filled (ih j s s' hp)
   | opened _ ih => intro j s s' hp; exact .opened (ih _ _ _ (par_lift hp 0))
   | empty => intro j s s' hp; exact .empty
   | merge _ _ ihl ihr => intro j s s' hp; exact .merge (ihl j s s' hp) (ihr j s s' hp)
@@ -159,10 +155,6 @@ theorem par_subst {t t' : Raw} (h : Par t t') :
   | meet _ _ hs ihl ihr =>
       intro j s s' hp
       exact .meet (ihl j s s' hp) (ihr j s s' hp) (spread_subst hs j s')
-
-theorem par_unrolled {content content' : Raw} (label : String) (h : Par content content') :
-    Par (Raw.unrolled label content) (Raw.unrolled label content') :=
-  par_subst h 0 _ _ (par_held label h)
 
 theorem par_opened_inversion {label : String} {body t : Raw} (h : Par (.opened label body) t) :
     ∃ body', t = .opened label body' ∧ Par body body' := by
@@ -210,7 +202,7 @@ theorem par_contracted {left left' right right' : Raw} (hl : left.isNamed = true
     Par (Raw.contracted left right) (Raw.contracted left' right') := by
   cases pl <;> simp [Raw.isNamed] at hl <;> cases pr <;> simp [Raw.isNamed] at hr <;>
     simp only [Raw.contracted] <;> (try split) <;> (try exact .empty)
-  all_goals exact par_subst (by assumption) 0 _ _ (par_unrolled _ (by assumption))
+  all_goals exact par_subst (by assumption) 0 _ _ (by assumption)
 
 def Raw.joined (left right : Raw) : Raw :=
   if right = .empty then left else if left = .empty then right else .merge left right

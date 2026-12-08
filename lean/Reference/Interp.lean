@@ -2,32 +2,32 @@ import Reference.Calculus
 
 namespace Core
 
-def Raw.mentions (c : Nat) : Raw → Bool
-  | .name n => n == c
-  | .filled _ content => content.mentions (c + 1)
-  | .opened _ body => body.mentions (c + 1)
-  | .merge left right => left.mentions c || right.mentions c
-  | .meet left right => left.mentions c || right.mentions c
-  | .empty => false
+def Raw.isNamed : Raw → Bool
+  | .opened _ _ => true
+  | .filled _ _ => true
+  | _ => false
 
-def Raw.refersToItself (content : Raw) : Bool := content.mentions 0
+def Raw.isSelfMeeting : Raw → Bool
+  | .meet (.opened label body) (.filled other content) =>
+      other == label && content == .opened label body
+  | _ => false
 
 def Raw.isValue : Raw → Bool
   | .filled _ content => content.isValue
   | .merge left right => left.isValue && right.isValue
-  | .meet (.opened label _) (.filled other content) =>
-      other == label && content.refersToItself && content.isValue
-  | .meet (.filled other content) (.opened label _) =>
-      other == label && content.refersToItself && content.isValue
-  | .meet _ _ => false
+  | .meet left right => (Raw.meet left right).isSelfMeeting
   | _ => true
+
+def Raw.unfolded : Raw → Raw
+  | .meet (.opened _ body) (.filled _ content) => body.subst 0 content
+  | t => t
 
 def Raw.apply : Raw → Raw → Option Raw
   | _, .empty => some .empty
   | .opened label body, .filled other content =>
-      if other = label then some (body.subst 0 (Raw.unrolled label content)) else some .empty
+      if other = label then some (body.subst 0 content) else some .empty
   | .filled other content, .opened label body =>
-      if other = label then some (body.subst 0 (Raw.unrolled label content)) else some .empty
+      if other = label then some (body.subst 0 content) else some .empty
   | .opened _ _, .opened _ _ => some .empty
   | .filled _ _, .filled _ _ => some .empty
   | .opened label body, .merge first second =>
@@ -53,37 +53,32 @@ def Raw.isEntries : Raw → Bool
   | .merge left right => left.isEntries && right.isEntries
   | _ => false
 
-def Raw.choosesOn (content argument : Raw) : Bool := content.isChoice && argument.isEntries
+def Raw.choosesAtOnce : Raw → Bool
+  | .meet (.opened _ body) _ => body.choosesAtOnce
+  | t => t.isChoice
 
-def Raw.unrolls (inFunction : Bool) (content : Raw) : Bool :=
-  !inFunction || !content.refersToItself
+def Raw.unfoldsOn (inFunction : Bool) (selfMeeting other : Raw) : Bool :=
+  !inFunction || (selfMeeting.choosesAtOnce && other.isEntries)
 
 def Raw.fire (inFunction : Bool) (left right : Raw) : Option Raw :=
   if left.isValue && right.isValue then
-    match left, right with
-    | .meet (.opened label body) (.filled other content), argument =>
-        if other == label && content.choosesOn argument then
-          some (.meet (body.subst 0 (Raw.unrolled label content)) argument)
-        else Raw.apply left right
-    | .meet (.filled other content) (.opened label body), argument =>
-        if other == label && content.choosesOn argument then
-          some (.meet (body.subst 0 (Raw.unrolled label content)) argument)
-        else Raw.apply left right
-    | .opened label _, .filled other content =>
-        if other == label && !content.unrolls inFunction then none else Raw.apply left right
-    | .filled other content, .opened label _ =>
-        if other == label && !content.unrolls inFunction then none else Raw.apply left right
-    | _, _ => Raw.apply left right
+    if left.isSelfMeeting && right != .empty then
+      if Raw.unfoldsOn inFunction left right then some (.meet left.unfolded right) else none
+    else if right.isSelfMeeting && left.isNamed then
+      if Raw.unfoldsOn inFunction right left then some (.meet left right.unfolded) else none
+    else Raw.apply left right
   else none
 
 def Raw.stepIn (inFunction : Bool) : Raw → Option Raw
   | .meet left right =>
-      match Raw.fire inFunction left right with
-      | some result => some result
-      | none =>
-        match right.stepIn inFunction with
-        | some right' => some (.meet left right')
-        | none => (left.stepIn inFunction).map (.meet · right)
+      if (Raw.meet left right).isSelfMeeting then none
+      else
+        match Raw.fire inFunction left right with
+        | some result => some result
+        | none =>
+          match right.stepIn inFunction with
+          | some right' => some (.meet left right')
+          | none => (left.stepIn inFunction).map (.meet · right)
   | .opened label body => (body.stepIn true).map (.opened label)
   | .filled label content => (content.stepIn inFunction).map (.filled label)
   | .merge left .empty => some left

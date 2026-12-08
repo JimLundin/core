@@ -114,7 +114,7 @@ partial def expr (toks : Array Tok) (env : List String) (i : Nat) :
     let (body, j) ← expr toks (x :: env) (i + 2)
     return (.opened x body, j)
   | some (.ident x), some (.sym "<|") =>
-    let (content, j) ← expr toks (x :: env) (i + 2)
+    let (content, j) ← expr toks env (i + 2)
     return (.filled x content, j)
   | _, _ =>
     let (left, j) ← atom toks env i
@@ -163,11 +163,12 @@ def term (env : List String) (toks : Array Tok) : Except String Raw := do
 def namedThing (env : List String) (toks : Array Tok) : Except String (String × Raw) := do
   let thing ← term env toks
   match toks[1]?, thing with
-  | some (Tok.sym "<|"), .filled label content => return (label, content)
+  | some (Tok.sym "<|"), .filled label content =>
+    if env.contains label then throw s!"{label} is defined twice" else return (label, content)
   | _, _ => throw "expected a filled name, Name <| term"
 
 def openedOver (named : List (String × Raw)) (t : Raw) : Raw :=
-  named.foldl (fun inner (label, content) ↦ inner.subst 0 (Raw.held label content)) t
+  named.foldl (fun inner (label, content) ↦ .meet (.opened label inner) (.filled label content)) t
 
 end Parse
 

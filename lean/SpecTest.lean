@@ -1,4 +1,5 @@
 import Reference.Parse
+import Reference.Rules
 
 open Core Core.Parse
 
@@ -74,12 +75,23 @@ def checkLine (named : List (String × Raw)) (toks : Array Tok) : Except String 
   if canonical actual != canonical want then throw s!"runs to {repr actual}, expected {repr want}"
 
 def refused : List String :=
-  ["Ada", "x |> y", "x <| y", "(x |> x) <|> Ada", "x = Ada <| () |> x"]
+  ["Ada", "x |> y", "x <| y", "x <| x", "(x |> x) <|> Ada", "x = Ada <| () |> x"]
+
+def refusedDefinitions : List String :=
+  ["Loop <| Loop", "Down <| { Zero |> Zero <| (), Succ |> Down <|> Succ }"]
+
+def definitionRefusedCorrectly (text : String) : Bool :=
+  match lex text.toList >>= namedThing [] with
+  | .ok _ => false
+  | .error _ => true
 
 def refusedCorrectly (text : String) : Bool :=
   match lex text.toList >>= term [] with
   | .ok _ => false
   | .error _ => true
+
+def proved : List (String × Raw) :=
+  [("Again", Raw.again), ("D", Raw.countDown)]
 
 def sources : List String :=
   ["spec/core.md", "spec/effects.md"]
@@ -99,6 +111,11 @@ def main (args : List String) : IO UInt32 := do
     else
       IO.eprintln s!"FAIL {text}\n  is read, but should be refused"
       failed := failed + 1
+  for text in refusedDefinitions do
+    if definitionRefusedCorrectly text then passed := passed + 1
+    else
+      IO.eprintln s!"FAIL {text}\n  is defined, but should be refused"
+      failed := failed + 1
   for (tag, b) in blocks lines do
     for entry in entries b do
       if tag == "core-defs".toList then
@@ -111,5 +128,10 @@ def main (args : List String) : IO UInt32 := do
         | .error e =>
           IO.eprintln s!"FAIL {entry.text}\n  {e}"
           failed := failed + 1
+  for (label, term) in proved do
+    if named.lookup label == some term then passed := passed + 1
+    else
+      IO.eprintln s!"FAIL {label}\n  is not the term the theorems are about"
+      failed := failed + 1
   IO.println s!"{named.length} named things, {passed} checks passed, {failed} failed"
   return if failed == 0 && passed > 0 then 0 else 1

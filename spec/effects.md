@@ -51,32 +51,32 @@ A computation is a case: finished, or a request carrying the rest. So a handler 
 
 In the core, a run is a filled name. `Done <| v` is a finished run that gives `v`, and `Ask <| (operation <| o, rest <| k)` is a request: the operation `o`, and `k`, the rest of the run, which is met with the reply as `reply <| w`. Every map takes what it is given under a name: `Perform` takes `asked`, `Sequence` takes `run` and then `next`, and `Handle` takes `run` and then `handler`.
 
-Inside `reply <| a` the word `reply` is what that filling holds, so a map that has a reply in hand cannot write `reply <| reply`. `Answer` fills `reply` from outside, and `Request` fills `Ask` from outside. A map that goes on step by step through a run holds itself in a filled name, `loop`, which chooses on the run: it is unrolled each time it meets a finished run or a request.
+A map that goes on step by step through a run is written with `Again`, and goes on with `self`. It chooses on the run, so it is unfolded each time it meets a finished run or a request.
 
 ```core-defs
 Finish <| reply |> Done <| reply
 Perform <| asked |> Ask <| (operation <| asked, rest <| Finish)
-Request <| asked |> then |> Ask <| (operation <| asked, rest <| then)
-Answer <| value |> reply <| value
-Sequence <| run |> next |> (loop |> loop) <|> (loop <| {
+Sequence <| run |> next |> Again <|> (step <| self |> {
   Done |> next <|> (reply <| Done)
-  Ask |> Request <|> (asked <| (operation |> operation) <|> Ask) <|> (then <| (
-    reply |> loop <|> ((rest |> rest) <|> Ask <|> (Answer <|> (value <| reply)))
+  Ask |> Ask <| (
+    operation <| (operation |> operation) <|> Ask
+    rest <| (reply |> self <|> ((rest |> rest) <|> Ask <|> (reply <| reply)))
+  )
+}) <|> run
+Handle <| run |> handler |> Again <|> (step <| self |> {
+  Done |> handler <|> (Done <| Done)
+  Ask |> handler <|> (Ask <| (
+    operation <| (operation |> operation) <|> Ask
+    rest <| (reply |> self <|> ((rest |> rest) <|> Ask <|> (reply <| reply)))
   ))
 }) <|> run
-Handle <| run |> handler |> (loop |> loop) <|> (loop <| {
-  Done |> handler <|> (Finish <|> (reply <| Done))
-  Ask |> handler <|> (Request <|> (asked <| (operation |> operation) <|> Ask) <|> (then <| (
-    reply |> loop <|> ((rest |> rest) <|> Ask <|> (Answer <|> (value <| reply)))
-  )))
-}) <|> run
-HandleFirst <| run |> handler |> (loop |> loop) <|> (loop <| {
-  Done |> handler <|> (Finish <|> (reply <| Done))
+HandleFirst <| run |> handler |> Again <|> (step <| self |> {
+  Done |> handler <|> (Done <| Done)
   Ask |> (resume |> {
-    Here |> handler <|> (Request <|> (asked <| Here) <|> (then <| resume))
-    There |> Request <|> (asked <| There) <|> (then <| resume)
+    Here |> handler <|> (Ask <| (operation <| Here, rest <| resume))
+    There |> Ask <| (operation <| There, rest <| resume)
   } <|> ((operation |> operation) <|> Ask)) <|> (resume <| (
-    reply |> loop <|> ((rest |> rest) <|> Ask <|> (Answer <|> (value <| reply)))
+    reply |> self <|> ((rest |> rest) <|> Ask <|> (reply <| reply))
   ))
 }) <|> run
 ```
@@ -93,7 +93,7 @@ Echo <| {
 }
 Quiet <| { Done |> Done, Ask |> (rest |> rest) <|> Ask <|> (reply <| ()) }
 EchoIn <| {
-  Done |> Finish <|> (reply <| Done)
+  Done |> Done <| Done
   Ask |> (rest |> rest) <|> Ask <|> (reply <| Heard <| (operation |> operation) <|> Ask)
 }
 AskTwice <| Sequence <|> (run <| Perform <|> (asked <| Ping)) <|> (next <| (
@@ -108,7 +108,7 @@ AskThenSay <| Sequence <|> (run <| Perform <|> (asked <| Here <| Ping)) <|> (nex
 ))
 ```
 
-A run gives its first request; what comes after waits in `rest`, and is run as far as it can be without the reply. `Echo` answers each request with what it asked about, held by `Heard`. `AskThenSay` asks in a row of two effects; `HandleFirst` answers the first and leaves the second, and `EchoIn` is `Echo` for when a row is left.
+A run gives its first request; what comes after waits in `rest`, and is run as far as it can be without the reply. Inside `reply <| a`, `reply` is still the reply in hand, so a map gives it on as `reply <| reply`. `Echo` answers each request with what it asked about, held by `Heard`. `AskThenSay` asks in a row of two effects; `HandleFirst` answers the first and leaves the second, and `EchoIn` is `Echo` for when a row is left.
 
 ```core-runs
 Perform <|> (asked <| Ping)  ⇒  Ask <| (operation <| Ping, rest <| Finish)
@@ -141,17 +141,19 @@ A meeting is the same in either order, so a map may as well be met from the righ
   Pair <| (one <| Heard <| Ping, two <| Heard <| Pong)
 ```
 
-A run may be endless. `Chat` is a run without end, with a row of two effects: `Here <| Read` reads a line and `There <| line` prints it. The reply to a print is not used. The run stops at the first read, and inside it at the print; the `Chat` after the print is left as it is written, since `Chat` holds one opened name and cannot choose at once. `ReadOnce` answers a read with `Hi` and stops at the first print, giving what was printed. `Later` answers a request with a map that waits for the reply; that map is the rest of the run as much as `rest` is, so after the read and the print the next `Chat` is left as it is inside it. `Ticks` names itself in `rest` without meeting anything, and is left there in the same way. A `Chat` written inside an opened name is left as it is as well, though `ReadOnce` would end it, and runs when the name is filled.
+A run may be endless. `Chat` is a run without end, with a row of two effects: `Here <| Read` reads a line and `There <| line` prints it. The reply to a print is not used. The run stops at the first read, and inside it at the print; the `Chat` after the print is left as it is written, since its map is one opened name, `u`, and cannot choose at once. `ReadOnce` answers a read with `Hi` and stops at the first print, giving what was printed. `Later` answers a request with a map that waits for the reply; that map is the rest of the run as much as `rest` is, so after the read and the print the next `Chat` is left as it is inside it. `Ticks` goes on with itself in `rest` without meeting anything, and is left there in the same way. A `Chat` written inside an opened name is left as it is as well, though `ReadOnce` would end it, and runs when the name is filled.
 
 ```core-defs
 Read <| Read <| ()
 Hi <| Hi <| ()
 Once <| Once <| ()
-Chat <| u |> Sequence <|> (run <| Perform <|> (asked <| Here <| Read)) <|> (next <| (
+Chat <| Again <|> (step <| self |> u |> Sequence <|> (
+  run <| Perform <|> (asked <| Here <| Read)
+) <|> (next <| (
   reply |> Sequence <|> (run <| Perform <|> (asked <| There <| reply)) <|> (next <| (
-    reply |> Chat <|> (u <| ())
+    reply |> self <|> (u <| ())
   ))
-))
+)))
 ReadOnce <| {
   Done |> Done
   Ask |> {
@@ -159,9 +161,12 @@ ReadOnce <| {
     There |> There
   } <|> ((operation |> operation) <|> Ask)
 }
-Later <| { Done |> Done, Ask |> reply |> (rest |> rest) <|> Ask <|> (Answer <|> (value <| reply)) }
-Ticks <| count |> Ask <| (operation <| count, rest <| (reply |> Ticks))
-Loop <| n |> Ask <| (operation <| n, rest <| (reply |> Loop <|> (n <| reply)))
+Later <| { Done |> Done, Ask |> reply |> (rest |> rest) <|> Ask <|> (reply <| reply) }
+Ticks <| Again <|> (step <| self |> count |> Ask <| (operation <| count, rest <| (reply |> self)))
+Loop <| Again <|> (step <| self |> n |> Ask <| (
+  operation <| n
+  rest <| (reply |> self <|> (n <| reply))
+))
 ```
 
 ```core-runs

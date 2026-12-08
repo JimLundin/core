@@ -14,56 +14,28 @@ namespace Core
 
 namespace Effects
 
-def holding (label : String) (value : Raw) : Raw := .filled label (value.lift 0)
-
-@[simp] theorem holding_lift (label : String) (value : Raw) (c : Nat) :
-    (holding label value).lift c = holding label (value.lift c) := by
-  simp [holding, Raw.lift]
-
-@[simp] theorem holding_subst (label : String) (value : Raw) (j : Nat) (s : Raw) :
-    (holding label value).subst j s = holding label (value.subst j s) := by
-  simp [holding, Raw.subst]
-
-theorem red_holding (label : String) (body value : Raw) :
-    Red (.meet (.opened label body) (holding label value)) (body.subst 0 value) := by
-  have h := Red.fill (label := label) (body := body) (content := value.lift 0)
-  rwa [Raw.unrolled, lift_zero_subst_zero] at h
-
-theorem red_holding_exchanged (label : String) (body value : Raw) :
-    Red (.meet (holding label value) (.opened label body)) (body.subst 0 value) := by
-  have h := Red.fillExchanged (label := label) (body := body) (content := value.lift 0)
-  rwa [Raw.unrolled, lift_zero_subst_zero] at h
-
-theorem red_holding_miss_exchanged {label other : String} (body value : Raw) (h : other ≠ label) :
-    Red (.meet (holding other value) (.opened label body)) .empty :=
-  .missExchanged h
-
-theorem red_holding_miss {label other : String} (body value : Raw) (h : other ≠ label) :
-    Red (.meet (.opened label body) (holding other value)) .empty :=
-  .miss h
-
-def done (value : Raw) : Raw := holding "Done" value
+def done (value : Raw) : Raw := .filled "Done" value
 
 def requestOf (operation rest : Raw) : Raw :=
-  .merge (holding "operation" operation) (holding "rest" rest)
+  .merge (.filled "operation" operation) (.filled "rest" rest)
 
-def request (operation rest : Raw) : Raw := holding "Ask" (requestOf operation rest)
+def request (operation rest : Raw) : Raw := .filled "Ask" (requestOf operation rest)
 
 def operationOf (record : Raw) : Raw := .meet (.opened "operation" (.name 0)) record
 
 def restOf (record : Raw) : Raw := .meet (.opened "rest" (.name 0)) record
 
-def answer (continuation reply : Raw) : Raw := .meet continuation (holding "reply" reply)
+def answer (continuation reply : Raw) : Raw := .meet continuation (.filled "reply" reply)
 
 def runMap (whenDone whenAsked : Raw) : Raw :=
   .merge (.opened "Done" whenDone) (.opened "Ask" whenAsked)
 
 @[simp] theorem done_lift (value : Raw) (c : Nat) : (done value).lift c = done (value.lift c) := by
-  simp [done]
+  simp [done, Raw.lift]
 
 @[simp] theorem done_subst (value : Raw) (j : Nat) (s : Raw) :
     (done value).subst j s = done (value.subst j s) := by
-  simp [done]
+  simp [done, Raw.subst]
 
 @[simp] theorem requestOf_lift (operation rest : Raw) (c : Nat) :
     (requestOf operation rest).lift c = requestOf (operation.lift c) (rest.lift c) := by
@@ -75,11 +47,11 @@ def runMap (whenDone whenAsked : Raw) : Raw :=
 
 @[simp] theorem request_lift (operation rest : Raw) (c : Nat) :
     (request operation rest).lift c = request (operation.lift c) (rest.lift c) := by
-  simp [request]
+  simp [request, Raw.lift]
 
 @[simp] theorem request_subst (operation rest : Raw) (j : Nat) (s : Raw) :
     (request operation rest).subst j s = request (operation.subst j s) (rest.subst j s) := by
-  simp [request]
+  simp [request, Raw.subst]
 
 @[simp] theorem operationOf_lift (record : Raw) (c : Nat) :
     (operationOf record).lift c = operationOf (record.lift c) := by
@@ -116,42 +88,42 @@ def runMap (whenDone whenAsked : Raw) : Raw :=
 
 theorem operationOf_requestOf (operation rest : Raw) :
     Reds (operationOf (requestOf operation rest)) operation := by
-  refine .step .distributeRight (.step (.inMergeLeft (red_holding _ _ _)) ?_)
-  refine .step (.inMergeRight (red_holding_miss _ _ (by decide))) ?_
+  refine .step .distributeRight (.step (.inMergeLeft (.fill)) ?_)
+  refine .step (.inMergeRight (.miss (by decide))) ?_
   simp only [Raw.subst, ite_true]
   exact .single .unitRight
 
 theorem restOf_requestOf (operation rest : Raw) :
     Reds (restOf (requestOf operation rest)) rest := by
-  refine .step .distributeRight (.step (.inMergeLeft (red_holding_miss _ _ (by decide))) ?_)
-  refine .step (.inMergeRight (red_holding _ _ _)) ?_
+  refine .step .distributeRight (.step (.inMergeLeft (.miss (by decide))) ?_)
+  refine .step (.inMergeRight (.fill)) ?_
   simp only [Raw.subst, ite_true]
   exact .single .unitLeft
 
 theorem runMap_done (whenDone whenAsked value : Raw) :
     Reds (.meet (runMap whenDone whenAsked) (done value)) (whenDone.subst 0 value) := by
-  refine .step .distributeLeft (.step (.inMergeLeft (red_holding _ _ _)) ?_)
-  refine .step (.inMergeRight (red_holding_miss _ _ (by decide))) ?_
+  refine .step .distributeLeft (.step (.inMergeLeft (.fill)) ?_)
+  refine .step (.inMergeRight (.miss (by decide))) ?_
   exact .single .unitRight
 
 theorem runMap_request (whenDone whenAsked operation rest : Raw) :
     Reds (.meet (runMap whenDone whenAsked) (request operation rest))
       (whenAsked.subst 0 (requestOf operation rest)) := by
-  refine .step .distributeLeft (.step (.inMergeLeft (red_holding_miss _ _ (by decide))) ?_)
-  exact .step (.inMergeRight (red_holding _ _ _)) (.single .unitLeft)
+  refine .step .distributeLeft (.step (.inMergeLeft (.miss (by decide))) ?_)
+  exact .step (.inMergeRight (.fill)) (.single .unitLeft)
 
 theorem done_runMap (whenDone whenAsked value : Raw) :
     Reds (.meet (done value) (runMap whenDone whenAsked)) (whenDone.subst 0 value) := by
-  refine .step .distributeRight (.step (.inMergeLeft (red_holding_exchanged _ _ _)) ?_)
-  refine .step (.inMergeRight (red_holding_miss_exchanged _ _ (by decide))) ?_
+  refine .step .distributeRight (.step (.inMergeLeft (.fillExchanged)) ?_)
+  refine .step (.inMergeRight (.missExchanged (by decide))) ?_
   exact .single .unitRight
 
 theorem request_runMap (whenDone whenAsked operation rest : Raw) :
     Reds (.meet (request operation rest) (runMap whenDone whenAsked))
       (whenAsked.subst 0 (requestOf operation rest)) := by
   refine .step .distributeRight
-    (.step (.inMergeLeft (red_holding_miss_exchanged _ _ (by decide))) ?_)
-  exact .step (.inMergeRight (red_holding_exchanged _ _ _)) (.single .unitLeft)
+    (.step (.inMergeLeft (.missExchanged (by decide))) ?_)
+  exact .step (.inMergeRight (.fillExchanged)) (.single .unitLeft)
 
 def finish : Raw := .opened "reply" (done (.name 0))
 
@@ -226,8 +198,24 @@ def handleFirstArms (handler : Raw) : Raw :=
   have h : ¬ j + 1 + 2 < 2 := by omega
   simp [handleFirstArms, Raw.subst, h]
 
+@[simp] theorem sequenceArms_opened_lift (next : Raw) (c : Nat) :
+    (Raw.opened "self" (sequenceArms next)).lift c = .opened "self" (sequenceArms (next.lift c)) :=
+  congrArg (Raw.opened "self") (sequenceArms_lift next c)
+
+@[simp] theorem handleArms_opened_lift (handler : Raw) (c : Nat) :
+    (Raw.opened "self" (handleArms handler)).lift c =
+      .opened "self" (handleArms (handler.lift c)) :=
+  congrArg (Raw.opened "self") (handleArms_lift handler c)
+
+@[simp] theorem handleFirstArms_opened_lift (handler : Raw) (c : Nat) :
+    (Raw.opened "self" (handleFirstArms handler)).lift c =
+      .opened "self" (handleFirstArms (handler.lift c)) :=
+  congrArg (Raw.opened "self") (handleFirstArms_lift handler c)
+
 def stepper (arms : Raw → Raw) (first second : String) : Raw :=
-  .opened first (.opened second (.meet (Raw.held "loop" (arms (.name 0))) (.name 1)))
+  .opened first
+    (.opened second (.meet (.meet Raw.again (.filled "step" (.opened "self" (arms (.name 0)))))
+      (.name 1)))
 
 def sequence : Raw := stepper sequenceArms "run" "next"
 
@@ -236,60 +224,75 @@ def handle : Raw := stepper handleArms "run" "handler"
 def handleFirst : Raw := stepper handleFirstArms "run" "handler"
 
 def sequenceOn (run next : Raw) : Raw :=
-  .meet (.meet sequence (holding "run" run)) (holding "next" next)
+  .meet (.meet sequence (.filled "run" run)) (.filled "next" next)
 
 def handleOn (run handler : Raw) : Raw :=
-  .meet (.meet handle (holding "run" run)) (holding "handler" handler)
+  .meet (.meet handle (.filled "run" run)) (.filled "handler" handler)
 
 def handleFirstOn (run handler : Raw) : Raw :=
-  .meet (.meet handleFirst (holding "run" run)) (holding "handler" handler)
+  .meet (.meet handleFirst (.filled "run" run)) (.filled "handler" handler)
 
-def sequenceLoopOn (run next : Raw) : Raw := .meet (Raw.held "loop" (sequenceArms next)) run
+def sequenceLoopOn (run next : Raw) : Raw :=
+  .meet (Raw.fixed (.opened "self" (sequenceArms next))) run
 
-def handleLoopOn (run handler : Raw) : Raw := .meet (Raw.held "loop" (handleArms handler)) run
+def handleLoopOn (run handler : Raw) : Raw :=
+  .meet (Raw.fixed (.opened "self" (handleArms handler))) run
 
 def handleFirstLoopOn (run handler : Raw) : Raw :=
-  .meet (Raw.held "loop" (handleFirstArms handler)) run
+  .meet (Raw.fixed (.opened "self" (handleFirstArms handler))) run
 
 @[simp] theorem sequenceLoopOn_lift (run next : Raw) (c : Nat) :
     (sequenceLoopOn run next).lift c = sequenceLoopOn (run.lift c) (next.lift c) := by
-  simp [sequenceLoopOn, Raw.lift, held_lift]
+  simp [sequenceLoopOn, Raw.lift, fixed_lift]
 
 @[simp] theorem sequenceLoopOn_subst (run next : Raw) (j : Nat) (s : Raw) :
     (sequenceLoopOn run next).subst j s = sequenceLoopOn (run.subst j s) (next.subst j s) := by
-  simp [sequenceLoopOn, Raw.subst, held_subst]
+  simp [sequenceLoopOn, Raw.subst, fixed_subst]
 
 @[simp] theorem handleLoopOn_lift (run handler : Raw) (c : Nat) :
     (handleLoopOn run handler).lift c = handleLoopOn (run.lift c) (handler.lift c) := by
-  simp [handleLoopOn, Raw.lift, held_lift]
+  simp [handleLoopOn, Raw.lift, fixed_lift]
 
 @[simp] theorem handleLoopOn_subst (run handler : Raw) (j : Nat) (s : Raw) :
     (handleLoopOn run handler).subst j s = handleLoopOn (run.subst j s) (handler.subst j s) := by
-  simp [handleLoopOn, Raw.subst, held_subst]
+  simp [handleLoopOn, Raw.subst, fixed_subst]
 
 @[simp] theorem handleFirstLoopOn_lift (run handler : Raw) (c : Nat) :
     (handleFirstLoopOn run handler).lift c =
       handleFirstLoopOn (run.lift c) (handler.lift c) := by
-  simp [handleFirstLoopOn, Raw.lift, held_lift]
+  simp [handleFirstLoopOn, Raw.lift, fixed_lift]
 
 @[simp] theorem handleFirstLoopOn_subst (run handler : Raw) (j : Nat) (s : Raw) :
     (handleFirstLoopOn run handler).subst j s =
       handleFirstLoopOn (run.subst j s) (handler.subst j s) := by
-  simp [handleFirstLoopOn, Raw.subst, held_subst]
+  simp [handleFirstLoopOn, Raw.subst, fixed_subst]
 
 theorem stepper_reds (arms : Raw → Raw) (first second : String)
     (arms_subst : ∀ t j s, (arms t).subst (j + 1) (s.lift 0) = arms (t.subst j s))
     (run other : Raw) :
-    Reds (.meet (.meet (stepper arms first second) (holding first run)) (holding second other))
-      (.meet (Raw.held "loop" (arms other)) run) := by
-  refine .step (.inMeetLeft (red_holding _ _ _)) ?_
-  refine .step ?_ (.refl _)
-  have e : (Raw.opened second (.meet (Raw.held "loop" (arms (.name 0))) (.name 1))).subst 0 run =
-      .opened second (.meet (Raw.held "loop" (arms (.name 0))) (run.lift 0)) := by
-    simp [Raw.subst, held_subst, arms_subst]
-  rw [e]
-  have h := red_holding second (.meet (Raw.held "loop" (arms (.name 0))) (run.lift 0)) other
-  simpa [Raw.subst, held_subst, arms_subst] using h
+    Reds (.meet (.meet (stepper arms first second) (.filled first run)) (.filled second other))
+      (.meet (Raw.fixed (.opened "self" (arms other))) run) := by
+  have filledFirst : Red (.meet (stepper arms first second) (.filled first run))
+      (.opened second
+        (.meet (.meet Raw.again (.filled "step" (.opened "self" (arms (.name 0)))))
+          (run.lift 0))) := by
+    have h := Red.fill (label := first)
+      (body := .opened second
+        (.meet (.meet Raw.again (.filled "step" (.opened "self" (arms (.name 0))))) (.name 1)))
+      (content := run)
+    simpa [stepper, Raw.subst, again_subst, arms_subst] using h
+  have filledSecond : Red
+      (.meet
+        (.opened second
+          (.meet (.meet Raw.again (.filled "step" (.opened "self" (arms (.name 0))))) (run.lift 0)))
+        (.filled second other))
+      (.meet (.meet Raw.again (.filled "step" (.opened "self" (arms other)))) run) := by
+    have h := Red.fill (label := second)
+      (body := .meet (.meet Raw.again (.filled "step" (.opened "self" (arms (.name 0)))))
+        (run.lift 0))
+      (content := other)
+    simpa [Raw.subst, again_subst, arms_subst] using h
+  exact .step (.inMeetLeft filledFirst) (.step filledSecond (.single (.inMeetLeft (again_meet _))))
 
 theorem sequenceOn_reds (run next : Raw) : Reds (sequenceOn run next) (sequenceLoopOn run next) :=
   stepper_reds sequenceArms "run" "next" sequenceArms_subst run next
@@ -304,28 +307,27 @@ theorem handleFirstOn_reds (run handler : Raw) :
 
 theorem sequence_closed : sequence.Closed := by
   constructor <;> intro c <;> (try intro x) <;>
-    simp [sequence, stepper, Raw.lift, Raw.subst, held_lift, held_subst]
+    simp [sequence, stepper, Raw.lift, Raw.subst, again_lift, again_subst]
 
 theorem handle_closed : handle.Closed := by
   constructor <;> intro c <;> (try intro x) <;>
-    simp [handle, stepper, Raw.lift, Raw.subst, held_lift, held_subst]
+    simp [handle, stepper, Raw.lift, Raw.subst, again_lift, again_subst]
 
 theorem handleFirst_closed : handleFirst.Closed := by
   constructor <;> intro c <;> (try intro x) <;>
-    simp [handleFirst, stepper, Raw.lift, Raw.subst, held_lift, held_subst]
+    simp [handleFirst, stepper, Raw.lift, Raw.subst, again_lift, again_subst]
 
-theorem loop_unrolls (content run : Raw) :
-    Red (.meet (Raw.held "loop" content) run) (.meet (Raw.unrolled "loop" content) run) := by
-  have h := Red.fill (label := "loop") (body := .name 0) (content := content)
-  simp only [Raw.subst, ite_true] at h
-  exact .inMeetLeft h
+theorem loop_unrolls (arms run : Raw) :
+    Reds (.meet (Raw.fixed (.opened "self" arms)) run)
+      (.meet (arms.subst 0 (Raw.fixed (.opened "self" arms))) run) :=
+  .step (.inMeetLeft (fixed_unfolds _)) (.single (.inMeetLeft .fill))
 
 @[simp] theorem lift_lift_subst_one (t s : Raw) : ((t.lift 0).lift 0).subst 1 s = t.lift 0 := by
   rw [← lift_lift t 0 0 (Nat.le_refl 0), lift_subst_self]
 
 theorem red_request_operation {operation operation' : Raw} (rest : Raw)
     (h : Red operation operation') : Red (request operation rest) (request operation' rest) :=
-  .inFilled (red_lift (.inMergeLeft (.inFilled (red_lift h 0))) 0)
+  .inFilled (.inMergeLeft (.inFilled h))
 
 theorem reds_request_operation {operation operation' : Raw} (rest : Raw)
     (h : Reds operation operation') : Reds (request operation rest) (request operation' rest) :=
@@ -333,7 +335,7 @@ theorem reds_request_operation {operation operation' : Raw} (rest : Raw)
 
 theorem red_request_rest (operation : Raw) {rest rest' : Raw} (h : Red rest rest') :
     Red (request operation rest) (request operation rest') :=
-  .inFilled (red_lift (.inMergeRight (.inFilled (red_lift h 0))) 0)
+  .inFilled (.inMergeRight (.inFilled h))
 
 theorem reds_request_rest (operation : Raw) {rest rest' : Raw} (h : Reds rest rest') :
     Reds (request operation rest) (request operation rest') :=
@@ -363,46 +365,35 @@ theorem lift_zero_lift_zero (t : Raw) : (t.lift 0).lift 0 = (t.lift 0).lift 1 :=
   have e : ((handler.lift 0).lift 0).lift 2 = ((handler.lift 0).lift 0).lift 0 := by simp
   rw [← e, ← handleFirstArms_lift, lift_subst_self]
 
-theorem unrolled_sequenceArms (next : Raw) :
-    Raw.unrolled "loop" (sequenceArms next) =
+theorem sequenceArms_unfolded (next loop : Raw) :
+    (sequenceArms next).subst 0 loop =
       runMap (answer (next.lift 0) (.name 0))
-        (request (operationOf (.name 0))
-          (resumeIn (((Raw.held "loop" (sequenceArms next)).lift 0).lift 0))) := by
-  rw [Raw.unrolled]
-  generalize Raw.held "loop" (sequenceArms next) = held
+        (request (operationOf (.name 0)) (resumeIn ((loop.lift 0).lift 0))) := by
   simp [sequenceArms, Raw.subst, resumeIn]
 
-theorem unrolled_handleArms (handler : Raw) :
-    Raw.unrolled "loop" (handleArms handler) =
+theorem handleArms_unfolded (handler loop : Raw) :
+    (handleArms handler).subst 0 loop =
       runMap (.meet (handler.lift 0) (done (.name 0)))
-        (.meet (handler.lift 0) (request (operationOf (.name 0))
-          (resumeIn (((Raw.held "loop" (handleArms handler)).lift 0).lift 0)))) := by
-  rw [Raw.unrolled]
-  generalize Raw.held "loop" (handleArms handler) = held
+        (.meet (handler.lift 0)
+          (request (operationOf (.name 0)) (resumeIn ((loop.lift 0).lift 0)))) := by
   simp [handleArms, Raw.subst, resumeIn]
 
-theorem unrolled_handleFirstArms (handler : Raw) :
-    Raw.unrolled "loop" (handleFirstArms handler) =
+theorem handleFirstArms_unfolded (handler loop : Raw) :
+    (handleFirstArms handler).subst 0 loop =
       runMap (.meet (handler.lift 0) (done (.name 0)))
         (.meet
           (.merge
             (.opened "Here"
               (.meet ((handler.lift 0).lift 0)
-                (request (.name 0)
-                  ((resumeIn
-                    (((Raw.held "loop" (handleFirstArms handler)).lift 0).lift 0)).lift 0))))
-            (.opened "There"
-              (request (.name 0)
-                ((resumeIn (((Raw.held "loop" (handleFirstArms handler)).lift 0).lift 0)).lift 0))))
+                (request (.name 0) ((resumeIn ((loop.lift 0).lift 0)).lift 0))))
+            (.opened "There" (request (.name 0) ((resumeIn ((loop.lift 0).lift 0)).lift 0))))
           (operationOf (.name 0))) := by
-  rw [Raw.unrolled]
-  generalize Raw.held "loop" (handleFirstArms handler) = held
   simp [handleFirstArms, Raw.subst, resumeIn, Raw.lift]
 
 theorem sequence_finished_loop (value next : Raw) :
     Reds (sequenceLoopOn (done value) next) (answer next value) := by
-  refine .step (loop_unrolls _ _) ?_
-  rw [unrolled_sequenceArms]
+  refine (loop_unrolls _ _).trans ?_
+  rw [sequenceArms_unfolded]
   refine (runMap_done _ _ value).trans ?_
   simp
   exact .refl _
@@ -411,17 +402,17 @@ theorem sequence_request_loop (operation rest next : Raw) :
     Reds (sequenceLoopOn (request operation rest) next)
       (request operation (.opened "reply"
         (sequenceLoopOn (answer (rest.lift 0) (.name 0)) (next.lift 0)))) := by
-  refine .step (loop_unrolls _ _) ?_
-  rw [unrolled_sequenceArms]
+  refine (loop_unrolls _ _).trans ?_
+  rw [sequenceArms_unfolded]
   refine (runMap_request _ _ operation rest).trans ?_
-  simp [resumeIn, Raw.subst, held_lift, held_subst]
+  simp [resumeIn, Raw.subst, fixed_lift, fixed_subst]
   refine (reds_request_operation _ (operationOf_requestOf operation rest)).trans ?_
   exact reds_request_rest operation (reds_resume _ (restOf_requestOf _ _))
 
 theorem handle_finished_loop (value handler : Raw) :
     Reds (handleLoopOn (done value) handler) (.meet handler (done value)) := by
-  refine .step (loop_unrolls _ _) ?_
-  rw [unrolled_handleArms]
+  refine (loop_unrolls _ _).trans ?_
+  rw [handleArms_unfolded]
   refine (runMap_done _ _ value).trans ?_
   simp [Raw.subst]
   exact .refl _
@@ -430,49 +421,49 @@ theorem handle_request_loop (operation rest handler : Raw) :
     Reds (handleLoopOn (request operation rest) handler)
       (.meet handler (request operation (.opened "reply"
         (handleLoopOn (answer (rest.lift 0) (.name 0)) (handler.lift 0))))) := by
-  refine .step (loop_unrolls _ _) ?_
-  rw [unrolled_handleArms]
+  refine (loop_unrolls _ _).trans ?_
+  rw [handleArms_unfolded]
   refine (runMap_request _ _ operation rest).trans ?_
-  simp [resumeIn, Raw.subst, held_lift, held_subst]
+  simp [resumeIn, Raw.subst, fixed_lift, fixed_subst]
   refine Reds.map (Raw.meet handler) .inMeetRight ?_
   refine (reds_request_operation _ (operationOf_requestOf operation rest)).trans ?_
   exact reds_request_rest operation (reds_resume _ (restOf_requestOf _ _))
 
 theorem handleFirst_finished_loop (value handler : Raw) :
     Reds (handleFirstLoopOn (done value) handler) (.meet handler (done value)) := by
-  refine .step (loop_unrolls _ _) ?_
-  rw [unrolled_handleFirstArms]
+  refine (loop_unrolls _ _).trans ?_
+  rw [handleFirstArms_unfolded]
   refine (runMap_done _ _ value).trans ?_
   simp [Raw.subst]
   exact .refl _
 
 theorem handleFirst_request_here_loop (operation rest handler : Raw) :
-    Reds (handleFirstLoopOn (request (holding "Here" operation) rest) handler)
+    Reds (handleFirstLoopOn (request (.filled "Here" operation) rest) handler)
       (.meet handler (request operation (.opened "reply"
         (handleFirstLoopOn (answer (rest.lift 0) (.name 0)) (handler.lift 0))))) := by
-  refine .step (loop_unrolls _ _) ?_
-  rw [unrolled_handleFirstArms]
+  refine (loop_unrolls _ _).trans ?_
+  rw [handleFirstArms_unfolded]
   refine (runMap_request _ _ _ rest).trans ?_
-  simp [resumeIn, Raw.subst, Raw.lift, held_lift, held_subst]
+  simp [resumeIn, Raw.subst, Raw.lift, fixed_lift, fixed_subst]
   refine (Reds.map (Raw.meet _) .inMeetRight (operationOf_requestOf _ rest)).trans ?_
-  refine .step .distributeLeft (.step (.inMergeLeft (red_holding _ _ _)) ?_)
-  refine .step (.inMergeRight (red_holding_miss _ _ (by decide))) (.step .unitRight ?_)
-  simp [Raw.subst, held_subst]
+  refine .step .distributeLeft (.step (.inMergeLeft (.fill)) ?_)
+  refine .step (.inMergeRight (.miss (by decide))) (.step .unitRight ?_)
+  simp [Raw.subst, fixed_subst]
   exact Reds.map (Raw.meet handler) .inMeetRight
     (reds_request_rest operation (reds_resume _ (restOf_requestOf _ _)))
 
 theorem handleFirst_request_there_loop (operation rest handler : Raw) :
-    Reds (handleFirstLoopOn (request (holding "There" operation) rest) handler)
+    Reds (handleFirstLoopOn (request (.filled "There" operation) rest) handler)
       (request operation (.opened "reply"
         (handleFirstLoopOn (answer (rest.lift 0) (.name 0)) (handler.lift 0)))) := by
-  refine .step (loop_unrolls _ _) ?_
-  rw [unrolled_handleFirstArms]
+  refine (loop_unrolls _ _).trans ?_
+  rw [handleFirstArms_unfolded]
   refine (runMap_request _ _ _ rest).trans ?_
-  simp [resumeIn, Raw.subst, Raw.lift, held_lift, held_subst]
+  simp [resumeIn, Raw.subst, Raw.lift, fixed_lift, fixed_subst]
   refine (Reds.map (Raw.meet _) .inMeetRight (operationOf_requestOf _ rest)).trans ?_
-  refine .step .distributeLeft (.step (.inMergeLeft (red_holding_miss _ _ (by decide))) ?_)
-  refine .step (.inMergeRight (red_holding _ _ _)) (.step .unitLeft ?_)
-  simp [Raw.subst, held_subst]
+  refine .step .distributeLeft (.step (.inMergeLeft (.miss (by decide))) ?_)
+  refine .step (.inMergeRight (.fill)) (.step .unitLeft ?_)
+  simp [Raw.subst, fixed_subst]
   exact reds_request_rest operation (reds_resume _ (restOf_requestOf _ _))
 
 theorem sequence_finished (value next : Raw) :
@@ -500,20 +491,21 @@ theorem handleFirst_finished (value handler : Raw) :
   (handleFirstOn_reds _ _).trans (handleFirst_finished_loop value handler)
 
 theorem handleFirst_request_here (operation rest handler : Raw) :
-    Reds (handleFirstOn (request (holding "Here" operation) rest) handler)
+    Reds (handleFirstOn (request (.filled "Here" operation) rest) handler)
       (.meet handler (request operation (.opened "reply"
         (handleFirstLoopOn (answer (rest.lift 0) (.name 0)) (handler.lift 0))))) :=
   (handleFirstOn_reds _ _).trans (handleFirst_request_here_loop operation rest handler)
 
 theorem handleFirst_request_there (operation rest handler : Raw) :
-    Reds (handleFirstOn (request (holding "There" operation) rest) handler)
+    Reds (handleFirstOn (request (.filled "There" operation) rest) handler)
       (request operation (.opened "reply"
         (handleFirstLoopOn (answer (rest.lift 0) (.name 0)) (handler.lift 0)))) :=
   (handleFirstOn_reds _ _).trans (handleFirst_request_there_loop operation rest handler)
 
 theorem red_perform (operation : Raw) :
-    Red (.meet perform (holding "asked" operation)) (request operation finish) := by
-  have h := red_holding "asked" (request (.name 0) finish) operation
+    Red (.meet perform (.filled "asked" operation)) (request operation finish) := by
+  have h := Red.fill (label := "asked") (body := request (.name 0) finish)
+    (content := operation)
   simp [Raw.subst] at h
   exact h
 
@@ -521,21 +513,21 @@ def out : Raw := .opened "Done" (.name 0)
 
 theorem handle_out_finished (value : Raw) : Reds (handleOn (done value) out) value := by
   refine (handle_finished value out).trans (.single ?_)
-  have h := red_holding "Done" (.name 0) value
+  have h := Red.fill (label := "Done") (body := .name 0) (content := value)
   simp [Raw.subst] at h
   exact h
 
 theorem finish_handle_out (value : Raw) :
     Reds (answer finish (handleOn (done value) out)) (done value) := by
-  refine (Reds.map (answer finish) (fun r ↦ .inMeetRight (.inFilled (red_lift r 0)))
+  refine (Reds.map (answer finish) (fun r ↦ .inMeetRight (.inFilled r))
     (handle_out_finished value)).trans (.single ?_)
-  have h := red_holding "reply" (done (.name 0)) value
+  have h := Red.fill (label := "reply") (body := done (.name 0)) (content := value)
   simp [Raw.subst] at h
   exact h
 
 theorem handle_out_request (operation rest : Raw) :
     Reds (handleOn (request operation rest) out) .empty :=
-  (handle_request operation rest out).trans (.single (red_holding_miss _ _ (by decide)))
+  (handle_request operation rest out).trans (.single (.miss (by decide)))
 
 inductive IsRun : Raw → Prop where
   | finished (value : Raw) : IsRun (done value)
@@ -555,7 +547,7 @@ theorem lift_subst_name (t : Raw) : ∀ c, (t.lift (c + 1)).subst c (.name c) = 
       · have h1 : ¬ n + 1 = c := by omega
         have h2 : n + 1 > c := by omega
         simp [Raw.lift, Raw.subst, h, h1, h2]
-  | filled label u ih => intro c; simp [Raw.lift, Raw.subst, ih (c + 1)]
+  | filled label u ih => intro c; simp [Raw.lift, Raw.subst, ih c]
   | opened label b ih => intro c; simp [Raw.lift, Raw.subst, ih (c + 1)]
   | merge u v ihu ihv => intro c; simp [Raw.lift, Raw.subst, ihu, ihv]
   | meet u v ihu ihv => intro c; simp [Raw.lift, Raw.subst, ihu, ihv]
@@ -563,7 +555,7 @@ theorem lift_subst_name (t : Raw) : ∀ c, (t.lift (c + 1)).subst c (.name c) = 
 
 theorem resume (body : Raw) :
     Red (answer ((Raw.opened "reply" body).lift 0) (.name 0)) body := by
-  have h := red_holding "reply" (body.lift 1) (.name 0)
+  have h := Red.fill (label := "reply") (body := body.lift 1) (content := .name 0)
   rwa [lift_subst_name body 0] at h
 
 theorem sequence_resume_loop (operation body next : Raw) :
@@ -577,7 +569,7 @@ theorem sequence_finish_loop {run : Raw} (h : IsRun run) :
   induction h with
   | finished value =>
       refine (sequence_finished_loop value finish).trans (.single ?_)
-      have h := red_holding "reply" (done (.name 0)) value
+      have h := Red.fill (label := "reply") (body := done (.name 0)) (content := value)
       simp [Raw.subst] at h
       exact h
   | asks operation _ ih =>
@@ -590,7 +582,7 @@ theorem sequence_finish {run : Raw} (h : IsRun run) : Reds (sequenceOn run finis
 
 theorem sequenceOn_run {run run' : Raw} (next : Raw) (h : Reds run run') :
     Reds (sequenceOn run next) (sequenceOn run' next) :=
-  Reds.map (sequenceOn · next) (fun r ↦ .inMeetLeft (.inMeetRight (.inFilled (red_lift r 0)))) h
+  Reds.map (sequenceOn · next) (fun r ↦ .inMeetLeft (.inMeetRight (.inFilled r))) h
 
 theorem sequenceLoopOn_run {run run' : Raw} (next : Raw) (h : Reds run run') :
     Reds (sequenceLoopOn run next) (sequenceLoopOn run' next) :=
@@ -615,8 +607,9 @@ theorem sequence_assoc_loop {run : Raw} (h : IsRun run) :
       refine ⟨sequenceLoopOn (answer first value) second,
         sequenceLoopOn_run second (sequence_finished_loop value first), ?_⟩
       refine (sequence_finished_loop value _).trans (.single ?_)
-      have h := red_holding "reply"
-        (sequenceLoopOn (answer (first.lift 0) (.name 0)) (second.lift 0)) value
+      have h := Red.fill (label := "reply")
+        (body := sequenceLoopOn (answer (first.lift 0) (.name 0)) (second.lift 0))
+        (content := value)
       simp [Raw.subst] at h
       exact h
   | asks operation _ ih =>
@@ -641,39 +634,39 @@ theorem sequence_assoc {run : Raw} (h : IsRun run) (first second : Raw) :
   · refine (sequenceOn_reds _ _).trans ((sequenceLoopOn_next run ?_).trans h2)
     exact Reds.map (Raw.opened _) .inOpened (sequenceOn_reds _ _)
 
-def fail : Raw := holding "Fail" .empty
+def fail : Raw := .filled "Fail" .empty
 
 def test : Raw :=
-  .merge (.opened "No" (.meet perform (holding "asked" fail))) (.opened "Yes" (done (.name 0)))
+  .merge (.opened "No" (.meet perform (.filled "asked" fail))) (.opened "Yes" (done (.name 0)))
 
 theorem handle_run {run run' : Raw} (handler : Raw) (h : Reds run run') :
     Reds (handleOn run handler) (handleOn run' handler) :=
-  Reds.map (handleOn · handler) (fun r ↦ .inMeetLeft (.inMeetRight (.inFilled (red_lift r 0)))) h
+  Reds.map (handleOn · handler) (fun r ↦ .inMeetLeft (.inMeetRight (.inFilled r))) h
 
-theorem test_holds (value : Raw) : Reds (.meet test (holding "Yes" value)) (done value) := by
-  refine .step .distributeLeft (.step (.inMergeLeft (red_holding_miss _ _ (by decide))) ?_)
-  refine .step (.inMergeRight (red_holding _ _ _)) (.step .unitLeft ?_)
+theorem test_holds (value : Raw) : Reds (.meet test (.filled "Yes" value)) (done value) := by
+  refine .step .distributeLeft (.step (.inMergeLeft (.miss (by decide))) ?_)
+  refine .step (.inMergeRight (.fill)) (.step .unitLeft ?_)
   simp [Raw.subst]
   exact .refl _
 
 theorem test_fails (value : Raw) :
-    Reds (.meet test (holding "No" value)) (request fail finish) := by
-  refine .step .distributeLeft (.step (.inMergeLeft (red_holding _ _ _)) ?_)
-  refine .step (.inMergeRight (red_holding_miss _ _ (by decide))) (.step .unitRight ?_)
+    Reds (.meet test (.filled "No" value)) (request fail finish) := by
+  refine .step .distributeLeft (.step (.inMergeLeft (.fill)) ?_)
+  refine .step (.inMergeRight (.miss (by decide))) (.step .unitRight ?_)
   simp [Raw.subst, fail]
   exact .single (red_perform _)
 
 def otherwise (fallback : Raw) : Raw := runMap (.name 0) (fallback.lift 0)
 
 theorem otherwise_test_holds (fallback value : Raw) :
-    Reds (handleOn (.meet test (holding "Yes" value)) (otherwise fallback)) value := by
+    Reds (handleOn (.meet test (.filled "Yes" value)) (otherwise fallback)) value := by
   refine (handle_run _ (test_holds value)).trans ((handle_finished value _).trans ?_)
   refine (runMap_done _ _ value).trans ?_
   simp [Raw.subst]
   exact .refl _
 
 theorem otherwise_test_fails (fallback value : Raw) :
-    Reds (handleOn (.meet test (holding "No" value)) (otherwise fallback)) fallback := by
+    Reds (handleOn (.meet test (.filled "No" value)) (otherwise fallback)) fallback := by
   refine (handle_run _ (test_fails value)).trans ((handle_request fail finish _).trans ?_)
   refine (runMap_request _ _ _ _).trans ?_
   simp

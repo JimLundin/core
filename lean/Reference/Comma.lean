@@ -127,7 +127,7 @@ theorem same_subst (t : Raw) : ∀ (j : Nat) {s s' : Raw}, Same s s' →
       split
       · exact h
       · exact .refl _
-  | filled label content ih => intro j s s' h; exact (ih _ (same_lift h 0)).filled
+  | filled label content ih => intro j s s' h; exact (ih j h).filled
   | opened label body ih => intro j s s' h; exact (ih _ (same_lift h 0)).opened
   | empty => intro j s s' h; exact .refl _
   | merge left right ihl ihr => intro j s s' h; exact (ihl j h).merge (ihr j h)
@@ -138,11 +138,6 @@ theorem same_subst_left {t t' : Raw} (h : Same t t') (j : Nat) (s : Raw) :
   induction h with
   | refl => exact .refl _
   | step r _ ih => exact .step (commaStep_subst r j s) ih
-
-theorem same_unrolled (label : String) {content content' : Raw} (h : Same content content') :
-    Same (Raw.unrolled label content) (Raw.unrolled label content') :=
-  (same_subst_left h 0 _).trans
-    (same_subst content' 0 (Same.meet (.refl _) (Same.filled h)))
 
 def Raw.meetings : Raw → Nat
   | .filled _ content => content.meetings
@@ -318,21 +313,32 @@ theorem not_meet_symmetric :
     ¬ ∀ left right : Raw,
       ∃ a b, Reds (.meet left right) a ∧ Reds (.meet right left) b ∧ Same a b := by
   intro hall
-  have looping : ∀ t, Red (.meet (.opened "x" (.name 0)) (.filled "x" (.name 0))) t →
-      t = .meet (.opened "x" (.name 0)) (.filled "x" (.name 0)) := by
+  have inert : ∀ t, Red (.meet (.name 0) (.filled "x" (.name 0))) t → False := by
     intro t r
     cases r with
-    | fill => rfl
-    | miss hne => exact absurd rfl hne
-    | inMeetLeft r =>
-        cases r with
-        | inOpened r => cases r
+    | inMeetLeft r => cases r
     | inMeetRight r =>
         cases r with
         | inFilled r => cases r
+  have looping : ∀ t, Red (Raw.selfMeeting "x" (.meet (.name 0) (.filled "x" (.name 0)))) t →
+      t = Raw.selfMeeting "x" (.meet (.name 0) (.filled "x" (.name 0))) := by
+    intro t r
+    cases r with
+    | fill => simp [Raw.selfMeeting, Raw.subst]
+    | miss hne => exact absurd rfl hne
+    | inMeetLeft r =>
+        cases r with
+        | inOpened r => exact (inert _ r).elim
+    | inMeetRight r =>
+        cases r with
+        | inFilled r =>
+            cases r with
+            | inOpened r => exact (inert _ r).elim
   have stays : ∀ s a, Reds s a →
-      (s = .meet (.meet (.opened "x" (.name 0)) (.filled "x" (.name 0))) (.filled "y" .empty) ∨
-        s = .meet (.filled "y" .empty) (.meet (.opened "x" (.name 0)) (.filled "x" (.name 0)))) →
+      (s = .meet (Raw.selfMeeting "x" (.meet (.name 0) (.filled "x" (.name 0))))
+          (.filled "y" .empty) ∨
+        s = .meet (.filled "y" .empty)
+          (Raw.selfMeeting "x" (.meet (.name 0) (.filled "x" (.name 0))))) →
       a = s := by
     intro s a h
     induction h with
@@ -355,10 +361,10 @@ theorem not_meet_symmetric :
               rw [looping _ r] at ih
               exact ih (.inr rfl)
   obtain ⟨a, b, ha, hb, hs⟩ := hall
-    (.meet (.opened "x" (.name 0)) (.filled "x" (.name 0))) (.filled "y" .empty)
+    (Raw.selfMeeting "x" (.meet (.name 0) (.filled "x" (.name 0)))) (.filled "y" .empty)
   rw [stays _ _ ha (.inl rfl), stays _ _ hb (.inr rfl)] at hs
   have h := same_leftMeetings hs
-  simp [Raw.leftMeetings, Raw.topMeetings] at h
+  simp [Raw.leftMeetings, Raw.topMeetings, Raw.selfMeeting] at h
 
 theorem commaStep_isUnits {t u : Raw} (h : CommaStep t u) : t.isUnits = u.isUnits := by
   induction h <;> simp_all [Raw.isUnits, Bool.and_comm, Bool.and_assoc]
@@ -464,7 +470,7 @@ theorem same_spread_left {left left' : Raw} (h : Same left left') (right : Raw) 
     refine same_spreadRight_left ?_ (.single (.inFilled hc)) right
     intro other hr
     cases other <;> simp [Raw.isNamed] at hr <;> simp only [Raw.contracted] <;> (try split) <;>
-      first | exact .refl _ | exact same_subst _ 0 (same_unrolled _ (.single hc))
+      first | exact .refl _ | exact same_subst _ 0 (.single hc)
   · intro label body body' hb _
     simp only [spread_named (left := .opened label _) rfl]
     refine same_spreadRight_left ?_ (.single (.inOpened hb)) right
@@ -483,7 +489,7 @@ theorem same_spreadRight_right {left : Raw} (hn : left.isNamed = true) {right ri
   · intro label content content' hc _
     rw [spreadRight_named _ rfl, spreadRight_named _ rfl]
     cases left <;> simp [Raw.isNamed] at hn <;> simp only [Raw.contracted] <;> (try split) <;>
-      first | exact .refl _ | exact same_subst _ 0 (same_unrolled _ (.single hc))
+      first | exact .refl _ | exact same_subst _ 0 (.single hc)
   · intro label body body' hb _
     rw [spreadRight_named _ rfl, spreadRight_named _ rfl]
     cases left <;> simp [Raw.isNamed] at hn <;> simp only [Raw.contracted] <;> (try split) <;>
