@@ -4,7 +4,7 @@ open Lean Core Batteries.Linter
 
 def skipped : List Name := [`docBlame]
 
-def ceilings : List (Name × Nat) := [(`Core.Raw, 8)]
+def ceilings : List (Name × Nat) := [(`Core.Raw, 8), (`Core.Red, 30)]
 
 def overCeiling (env : Environment) (type : Name) (most : Nat) : Option String :=
   match env.find? type with

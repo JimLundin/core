@@ -27,26 +27,26 @@ def Raw.contracted (inOpened : Bool) : Raw → Raw → Option Raw
   | .filled _ _, .filled _ _ => some .one
   | _, _ => none
 
+def Raw.spreadOver (inOpened : Bool) (left right : Raw) : Option Raw :=
+  if left.isNames then
+    match right with
+    | .one => some .one
+    | .product first second => some (.product (.meet left first) (.meet left second))
+    | _ => Raw.contracted inOpened left right
+  else none
+
 def Raw.fire (inOpened : Bool) : Raw → Raw → Option Raw
   | .zero, _ => some .zero
   | _, .zero => some .zero
   | .sum first second, right => some (.sum (.meet first right) (.meet second right))
   | left, .sum first second => some (.sum (.meet left first) (.meet left second))
-  | .one, right => if right.isNames then some .one else none
-  | left, .one => if left.isNames then some .one else none
-  | .product first second, right =>
-      if right.isNames then some (.product (.meet first right) (.meet second right))
-      else
-        match right with
-        | .product third fourth =>
-            if (Raw.product first second).isNames then
-              some (.product (.meet (.product first second) third)
-                (.meet (.product first second) fourth))
-            else none
-        | _ => none
-  | left, .product first second =>
-      if left.isNames then some (.product (.meet left first) (.meet left second)) else none
-  | left, right => Raw.contracted inOpened left right
+  | left, right =>
+      if right.isNames then
+        match left with
+        | .one => some .one
+        | .product first second => some (.product (.meet first right) (.meet second right))
+        | _ => Raw.spreadOver inOpened left right
+      else Raw.spreadOver inOpened left right
 
 def Raw.gathered : Raw → Raw → Option Raw
   | .zero, _ => some .zero
