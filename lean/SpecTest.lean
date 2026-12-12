@@ -1,5 +1,4 @@
 import Reference.Parse
-import Reference.Rules
 
 open Core Core.Parse
 
@@ -45,19 +44,29 @@ def runTerm (t : Raw) : Except String Raw :=
   | some r => .ok r
   | none => .error s!"did not finish in {fuel} steps"
 
-def items : Raw → List Raw
-  | .merge left right => items left ++ items right
-  | .empty => []
+def addends : Raw → List Raw
+  | .sum left right => addends left ++ addends right
+  | .zero => []
   | t => [t]
 
+def factors : Raw → List Raw
+  | .product left right => factors left ++ factors right
+  | .one => []
+  | t => [t]
+
+def sorted (ts : List Raw) : List Raw :=
+  (ts.toArray.qsort (fun a b ↦ toString (repr a) < toString (repr b))).toList
+
 partial def canonical : Raw → Raw
-  | .merge left right =>
-    let sorted := (((items (.merge left right)).map canonical).filter (· != .empty)).toArray.qsort
-      (fun a b ↦ toString (repr a) < toString (repr b))
-    comma sorted.toList
+  | .sum left right => joined Raw.sum .zero (sorted ((addends (.sum left right)).map canonical))
+  | .product left right =>
+    joined Raw.product .one (sorted ((factors (.product left right)).map canonical))
   | .filled label content => .filled label (canonical content)
   | .opened label body => .opened label (canonical body)
-  | .meet left right => .meet (canonical left) (canonical right)
+  | .meet left right =>
+    match sorted [canonical left, canonical right] with
+    | [first, second] => .meet first second
+    | _ => .meet left right
   | t => t
 
 def splitArrow (toks : Array Tok) : Option (Array Tok × Array Tok) :=
@@ -75,26 +84,15 @@ def checkLine (named : List (String × Raw)) (toks : Array Tok) : Except String 
   if canonical actual != canonical want then throw s!"runs to {repr actual}, expected {repr want}"
 
 def refused : List String :=
-  ["Ada", "x |> y", "x <| y", "x <| x", "(x |> x) <|> Ada", "x = Ada <| () |> x"]
-
-def refusedDefinitions : List String :=
-  ["Loop <| Loop", "Down <| { Zero |> Zero <| (), Succ |> Down <|> Succ }"]
-
-def definitionRefusedCorrectly (text : String) : Bool :=
-  match lex text.toList >>= namedThing [] with
-  | .ok _ => false
-  | .error _ => true
+  ["Ada", "x |> x", "x <| ()", "x = b |> c", "x = w <| b", "( b, c ) <| c = y <| b = x"]
 
 def refusedCorrectly (text : String) : Bool :=
   match lex text.toList >>= term [] with
   | .ok _ => false
   | .error _ => true
 
-def proved : List (String × Raw) :=
-  [("Again", Raw.again), ("D", Raw.countDown)]
-
 def sources : List String :=
-  ["spec/core.md", "spec/effects.md", "spec/host.md", "lib/prelude.md"]
+  ["spec/core.md"]
 
 def readSources (args : List String) : IO String := do
   let root := if ← System.FilePath.pathExists "../spec" then "../" else ""
@@ -111,11 +109,6 @@ def main (args : List String) : IO UInt32 := do
     else
       IO.eprintln s!"FAIL {text}\n  is read, but should be refused"
       failed := failed + 1
-  for text in refusedDefinitions do
-    if definitionRefusedCorrectly text then passed := passed + 1
-    else
-      IO.eprintln s!"FAIL {text}\n  is defined, but should be refused"
-      failed := failed + 1
   for (tag, b) in blocks lines do
     for entry in entries b do
       if tag == "core-defs".toList then
@@ -128,10 +121,5 @@ def main (args : List String) : IO UInt32 := do
         | .error e =>
           IO.eprintln s!"FAIL {entry.text}\n  {e}"
           failed := failed + 1
-  for (label, term) in proved do
-    if named.lookup label == some term then passed := passed + 1
-    else
-      IO.eprintln s!"FAIL {label}\n  is not the term the theorems are about"
-      failed := failed + 1
   IO.println s!"{named.length} named things, {passed} checks passed, {failed} failed"
   return if failed == 0 && passed > 0 then 0 else 1

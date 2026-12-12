@@ -7,86 +7,84 @@ def Raw.isNamed : Raw → Bool
   | .filled _ _ => true
   | _ => false
 
-def Raw.isSelfMeeting : Raw → Bool
-  | .meet (.opened label body) (.filled other content) =>
-      other == label && content == .opened label body
+def Raw.isNames : Raw → Bool
+  | .opened _ _ => true
+  | .filled _ _ => true
+  | .one => true
+  | .product left right => left.isNames && right.isNames
   | _ => false
 
-def Raw.isValue : Raw → Bool
-  | .filled _ content => content.isValue
-  | .merge left right => left.isValue && right.isValue
-  | .meet left right => (Raw.meet left right).isSelfMeeting
-  | _ => true
-
-def Raw.unfolded : Raw → Raw
-  | .meet (.opened _ body) (.filled _ content) => body.subst 0 content
-  | t => t
-
-def Raw.apply : Raw → Raw → Option Raw
-  | _, .empty => some .empty
+def Raw.contracted (inOpened : Bool) : Raw → Raw → Option Raw
   | .opened label body, .filled other content =>
-      if other = label then some (body.subst 0 content) else some .empty
+      if other = label then
+        if inOpened && content.uses 0 then none else some (body.subst 0 (Raw.held other content))
+      else some .one
   | .filled other content, .opened label body =>
-      if other = label then some (body.subst 0 content) else some .empty
-  | .opened _ _, .opened _ _ => some .empty
-  | .filled _ _, .filled _ _ => some .empty
-  | .opened label body, .merge first second =>
-      some (.merge (.meet (.opened label body) first) (.meet (.opened label body) second))
-  | .filled label content, .merge first second =>
-      some (.merge (.meet (.filled label content) first) (.meet (.filled label content) second))
-  | .merge first second, argument =>
-      some (.merge (.meet first argument) (.meet second argument))
-  | .empty, _ => some .empty
+      if other = label then
+        if inOpened && content.uses 0 then none else some (body.subst 0 (Raw.held other content))
+      else some .one
+  | .opened _ _, .opened _ _ => some .one
+  | .filled _ _, .filled _ _ => some .one
   | _, _ => none
 
-def Raw.isArms : Raw → Bool
-  | .opened _ _ => true
-  | .merge left right => left.isArms && right.isArms
-  | _ => false
-
-def Raw.isChoice : Raw → Bool
-  | .merge left right => left.isArms && right.isArms
-  | _ => false
-
-def Raw.isEntries : Raw → Bool
-  | .filled _ _ => true
-  | .merge left right => left.isEntries && right.isEntries
-  | _ => false
-
-def Raw.choosesAtOnce : Raw → Bool
-  | .meet (.opened _ body) _ => body.choosesAtOnce
-  | t => t.isChoice
-
-def Raw.unfoldsOn (inFunction : Bool) (selfMeeting other : Raw) : Bool :=
-  !inFunction || (selfMeeting.choosesAtOnce && other.isEntries)
-
-def Raw.fire (inFunction : Bool) (left right : Raw) : Option Raw :=
-  if left.isValue && right.isValue then
-    if left.isSelfMeeting && right != .empty then
-      if Raw.unfoldsOn inFunction left right then some (.meet left.unfolded right) else none
-    else if right.isSelfMeeting && left.isNamed then
-      if Raw.unfoldsOn inFunction right left then some (.meet left right.unfolded) else none
-    else Raw.apply left right
-  else none
-
-def Raw.stepIn (inFunction : Bool) : Raw → Option Raw
-  | .meet left right =>
-      if (Raw.meet left right).isSelfMeeting then none
+def Raw.fire (inOpened : Bool) : Raw → Raw → Option Raw
+  | .zero, _ => some .zero
+  | _, .zero => some .zero
+  | .sum first second, right => some (.sum (.meet first right) (.meet second right))
+  | left, .sum first second => some (.sum (.meet left first) (.meet left second))
+  | .one, right => if right.isNames then some .one else none
+  | left, .one => if left.isNames then some .one else none
+  | .product first second, right =>
+      if right.isNames then some (.product (.meet first right) (.meet second right))
       else
-        match Raw.fire inFunction left right with
-        | some result => some result
-        | none =>
-          match right.stepIn inFunction with
-          | some right' => some (.meet left right')
-          | none => (left.stepIn inFunction).map (.meet · right)
+        match right with
+        | .product third fourth =>
+            if (Raw.product first second).isNames then
+              some (.product (.meet (.product first second) third)
+                (.meet (.product first second) fourth))
+            else none
+        | _ => none
+  | left, .product first second =>
+      if left.isNames then some (.product (.meet left first) (.meet left second)) else none
+  | left, right => Raw.contracted inOpened left right
+
+def Raw.gathered : Raw → Raw → Option Raw
+  | .zero, _ => some .zero
+  | _, .zero => some .zero
+  | .one, right => some right
+  | left, .one => some left
+  | .sum first second, right => some (.sum (.product first right) (.product second right))
+  | left, .sum first second => some (.sum (.product left first) (.product left second))
+  | _, _ => none
+
+def Raw.stepIn (inOpened : Bool) : Raw → Option Raw
+  | .meet left right =>
+      match right.stepIn inOpened with
+      | some right' => some (.meet left right')
+      | none =>
+        match left.stepIn inOpened with
+        | some left' => some (.meet left' right)
+        | none => Raw.fire inOpened left right
   | .opened label body => (body.stepIn true).map (.opened label)
-  | .filled label content => (content.stepIn inFunction).map (.filled label)
-  | .merge left .empty => some left
-  | .merge .empty right => some right
-  | .merge left right =>
-      match left.stepIn inFunction with
-      | some left' => some (.merge left' right)
-      | none => (right.stepIn inFunction).map (.merge left)
+  | .filled label content => (content.stepIn inOpened).map (.filled label)
+  | .sum left right =>
+      match left.stepIn inOpened with
+      | some left' => some (.sum left' right)
+      | none =>
+        match right.stepIn inOpened with
+        | some right' => some (.sum left right')
+        | none =>
+          match left, right with
+          | .zero, right => some right
+          | left, .zero => some left
+          | _, _ => none
+  | .product left right =>
+      match left.stepIn inOpened with
+      | some left' => some (.product left' right)
+      | none =>
+        match right.stepIn inOpened with
+        | some right' => some (.product left right')
+        | none => Raw.gathered left right
   | _ => none
 
 def Raw.step (t : Raw) : Option Raw := t.stepIn false

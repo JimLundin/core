@@ -25,7 +25,7 @@ partial def lexFrom : List Char → Array Tok → Except String (Array Tok)
       lexFrom ((c :: cs).drop meetingMark.length) (acc.push (.sym meetingMark))
     else if c == '|' && cs.head? == some '>' then lexFrom cs.tail (acc.push (.sym "|>"))
     else if c == '<' && cs.head? == some '|' then lexFrom cs.tail (acc.push (.sym "<|"))
-    else if c == '(' || c == ')' || c == '{' || c == '}' || c == ',' || c == '⇒' then
+    else if c == '(' || c == ')' || c == '{' || c == '}' || c == ',' || c == '=' || c == '⇒' then
       lexFrom cs (acc.push (.sym (chars [c])))
     else if isIdentStart c then
       lexFrom ((c :: cs).dropWhile isIdentChar)
@@ -95,30 +95,71 @@ def indexOf (x : String) : List String → Option Nat
   | [] => none
   | y :: ys => if y == x then some 0 else (indexOf x ys).map (· + 1)
 
-def comma : List Raw → Raw
-  | [] => .empty
+def joined (join : Raw → Raw → Raw) (unit : Raw) : List Raw → Raw
+  | [] => unit
   | [item] => item
-  | item :: rest => .merge item (comma rest)
+  | item :: rest => join item (joined join unit rest)
+
+def isPair (toks : Array Tok) (i : Nat) : Bool :=
+  match toks[i]?, toks[i + 1]?, toks[i + 2]? with
+  | some (.ident _), some (.sym "="), some (.ident _) => true
+  | _, _, _ => false
 
 def startsArrow (toks : Array Tok) (i : Nat) : Bool :=
-  match toks[i]?, toks[i + 1]? with
-  | some (.ident _), some t => isArrow t
-  | _, _ => false
+  isPair toks i && (toks[i + 3]?).any isArrow
+
+def bracketEnd (toks : Array Tok) : Nat → Nat → Nat → Option Nat
+  | 0, _, _ => none
+  | fuel + 1, depth, i =>
+    match toks[i]? with
+    | none => none
+    | some t =>
+      if opensBracket t then bracketEnd toks fuel (depth + 1) (i + 1)
+      else if closesBracket t then
+        if depth == 1 then some (i + 1) else bracketEnd toks fuel (depth - 1) (i + 1)
+      else bracketEnd toks fuel depth (i + 1)
+
+def atomEnd (toks : Array Tok) (i : Nat) : Option Nat :=
+  match toks[i]? with
+  | some (.ident _) => some (i + 1)
+  | some t => if opensBracket t then bracketEnd toks (toks.size + 1) 0 i else none
+  | none => none
+
+def mirrored (toks : Array Tok) (i : Nat) : Option (Nat × Tok × String × String) :=
+  match atomEnd toks i with
+  | none => none
+  | some j =>
+    match toks[j]?, toks[j + 1]?, toks[j + 3]? with
+    | some arrow, some (.ident word), some (.ident label) =>
+      if isArrow arrow && isPair toks (j + 1) then some (j, arrow, word, label) else none
+    | _, _, _ => none
 
 mutual
 
 partial def expr (toks : Array Tok) (env : List String) (i : Nat) :
     Except String (Raw × Nat) := do
-  match toks[i]?, toks[i + 1]? with
-  | some (.ident x), some (.sym "|>") =>
-    let (body, j) ← expr toks (x :: env) (i + 2)
-    return (.opened x body, j)
-  | some (.ident x), some (.sym "<|") =>
-    let (content, j) ← expr toks env (i + 2)
-    return (.filled x content, j)
-  | _, _ =>
-    let (left, j) ← atom toks env i
+  if startsArrow toks i then
+    match toks[i]?, toks[i + 2]?, toks[i + 3]? with
+    | some (.ident label), some (.ident word), some (.sym "|>") =>
+      let (body, j) ← expr toks (word :: env) (i + 4)
+      return (.opened label body, j)
+    | some (.ident label), some (.ident word), _ =>
+      let (content, j) ← expr toks (word :: env) (i + 4)
+      return (.filled label content, j)
+    | _, _, _ => throw "expected a name, =, a word and an arrow"
+  else
+    let (left, j) ← operand toks env i
     meetRest toks env left j
+
+partial def operand (toks : Array Tok) (env : List String) (i : Nat) :
+    Except String (Raw × Nat) := do
+  match mirrored toks i with
+  | some (j, arrow, word, label) =>
+    let (inner, k) ← atom toks (word :: env) i
+    if k != j then throw "expected an arrow"
+    else if arrow == .sym "<|" then return (.opened label inner, j + 4)
+    else return (.filled label inner, j + 4)
+  | none => atom toks env i
 
 partial def meetRest (toks : Array Tok) (env : List String) (left : Raw) (i : Nat) :
     Except String (Raw × Nat) := do
@@ -127,7 +168,7 @@ partial def meetRest (toks : Array Tok) (env : List String) (left : Raw) (i : Na
       let (right, j) ← expr toks env (i + 1)
       return (.meet left right, j)
     else
-      let (right, j) ← atom toks env (i + 1)
+      let (right, j) ← operand toks env (i + 1)
       meetRest toks env (.meet left right) j
   else return (left, i)
 
@@ -138,19 +179,20 @@ partial def atom (toks : Array Tok) (env : List String) (i : Nat) :
     match indexOf x env with
     | some n => return (.name n, i + 1)
     | none => throw s!"{x} is not bound"
-  | some (.sym "(") => items toks env ")" (i + 1) []
-  | some (.sym "{") => items toks env "}" (i + 1) []
+  | some (.sym "(") => items toks env ")" Raw.product .one (i + 1) []
+  | some (.sym "{") => items toks env "}" Raw.sum .zero (i + 1) []
   | some t => throw s!"unexpected {repr t}"
   | none => throw "unexpected end of a term"
 
-partial def items (toks : Array Tok) (env : List String) (closing : String) (i : Nat)
-    (done : List Raw) : Except String (Raw × Nat) := do
-  if toks[i]? == some (.sym closing) then return (comma done.reverse, i + 1)
+partial def items (toks : Array Tok) (env : List String) (closing : String)
+    (join : Raw → Raw → Raw) (unit : Raw) (i : Nat) (done : List Raw) :
+    Except String (Raw × Nat) := do
+  if toks[i]? == some (.sym closing) then return (joined join unit done.reverse, i + 1)
   let (item, j) ← expr toks env i
   match toks[j]? with
-  | some (.sym ",") => items toks env closing (j + 1) (item :: done)
+  | some (.sym ",") => items toks env closing join unit (j + 1) (item :: done)
   | some (.sym c) =>
-    if c == closing then return (comma (item :: done).reverse, j + 1)
+    if c == closing then return (joined join unit (item :: done).reverse, j + 1)
     else throw s!"expected , or {closing}"
   | _ => throw s!"expected , or {closing}"
 
@@ -162,10 +204,10 @@ def term (env : List String) (toks : Array Tok) : Except String Raw := do
 
 def namedThing (env : List String) (toks : Array Tok) : Except String (String × Raw) := do
   let thing ← term env toks
-  match toks[1]?, thing with
+  match toks[3]?, thing with
   | some (Tok.sym "<|"), .filled label content =>
     if env.contains label then throw s!"{label} is defined twice" else return (label, content)
-  | _, _ => throw "expected a filled name, Name <| term"
+  | _, _ => throw "expected a filled name, Name = word <| term"
 
 def openedOver (named : List (String × Raw)) (t : Raw) : Raw :=
   named.foldl (fun inner (label, content) ↦ .meet (.opened label inner) (.filled label content)) t
