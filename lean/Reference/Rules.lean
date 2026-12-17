@@ -177,9 +177,11 @@ theorem run_reds (n : Nat) : ∀ t, Reds t (t.run n) := by
       | none => simp only [Raw.run, hs]; exact .refl _
       | some t' => simp only [Raw.run, hs]; exact .step (step_sound t t' hs) (ih t')
 
-theorem run_same (n : Nat) (t : Raw) : Same t (t.run n) := by
-  induction run_reds n t with
+theorem Reds.same {a b : Raw} (steps : Reds a b) : Same a b := by
+  induction steps with
   | refl => exact .refl _
   | step h _ ih => exact .trans (.reduce h) ih
+
+theorem run_same (n : Nat) (t : Raw) : Same t (t.run n) := (run_reds n t).same
 
 end Core
