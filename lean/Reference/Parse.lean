@@ -106,7 +106,12 @@ def isPair (toks : Array Tok) (i : Nat) : Bool :=
   | _, _, _ => false
 
 def startsArrow (toks : Array Tok) (i : Nat) : Bool :=
-  isPair toks i && (toks[i + 3]?).any isArrow
+  if isPair toks i then (toks[i + 3]?).any isArrow
+  else
+    match toks[i]? with
+    | some (.ident _) => (toks[i + 1]?).any isArrow &&
+        (!isPair toks (i + 2) || (toks[i + 5]?).any isArrow)
+    | _ => false
 
 def bracketEnd (toks : Array Tok) : Nat → Nat → Nat → Option Nat
   | 0, _, _ => none
@@ -139,14 +144,17 @@ mutual
 partial def expr (toks : Array Tok) (env : List String) (i : Nat) :
     Except String (Raw × Nat) := do
   if startsArrow toks i then
-    match toks[i]?, toks[i + 2]?, toks[i + 3]? with
-    | some (.ident label), some (.ident word), some (.sym "|>") =>
-      let (body, j) ← expr toks (word :: env) (i + 4)
-      return (.opened label body, j)
-    | some (.ident label), some (.ident word), _ =>
-      let (content, j) ← expr toks (word :: env) (i + 4)
-      return (.closed label content, j)
-    | _, _, _ => throw "expected a name, =, a word and an arrow"
+    let some (.ident label) := toks[i]? | throw "expected a name"
+    let (arrow, body, j) ← do
+      if isPair toks i then
+        let some (.ident word) := toks[i + 2]? | throw "expected a private word"
+        let (inner, j) ← expr toks (word :: env) (i + 4)
+        pure (toks[i + 3]?, inner, j)
+      else
+        let (inner, j) ← expr toks env (i + 2)
+        pure (toks[i + 1]?, inner.lift 0, j)
+    if arrow == some (.sym "|>") then return (.opened label body, j)
+    else return (.closed label body, j)
   else
     let (left, j) ← operand toks env i
     meetRest toks env left j
@@ -204,10 +212,11 @@ def term (env : List String) (toks : Array Tok) : Except String Raw := do
 
 def namedThing (env : List String) (toks : Array Tok) : Except String (String × Raw) := do
   let thing ← term env toks
-  match toks[3]?, thing with
+  let arrow := if isPair toks 0 then 3 else 1
+  match toks[arrow]?, thing with
   | some (Tok.sym "<|"), .closed label content =>
     if env.contains label then throw s!"{label} is defined twice" else return (label, content)
-  | _, _ => throw "expected a closed name, Name = word <| term"
+  | _, _ => throw "expected a closed name, Name <| term or Name = word <| term"
 
 def openedOver (named : List (String × Raw)) (t : Raw) : Raw :=
   named.foldl (fun inner (label, content) ↦ .meet (.opened label inner) (.closed label content)) t

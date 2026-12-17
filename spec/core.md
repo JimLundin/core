@@ -7,6 +7,8 @@ The language is defined in layers, and this is the first, the core. The others a
 ```
 { a, b }        a sum; {} is the sum of nothing
 ( a, b )        a product; () is the product of nothing
+x |> f          a name, opened without a private word
+x <| a          a name, closed without a private word
 x = b |> f      a name, opened
 x = w <| a      a name, closed
 f <| b = x      a name, opened, written the other way round
@@ -19,7 +21,7 @@ A name is a word, and so is what stands on the other side of `=`. The name is pu
 
 ## Reading
 
-An arrow has a pair on one side of it, a name and a word joined by `=`, with the word next to the arrow and the name away from it. On the other side is a term.
+An arrow may have a single public name on its left. It takes the same right side as a pair on the left. A mirrored arrow is written with its pair. Otherwise an arrow has a pair on one side of it, a name and a word joined by `=`, with the word next to the arrow and the name away from it. On the other side is a term.
 
 A pair on the left takes everything on the right of its arrow, up to a comma, a line break between items, or a closing bracket. So `x = b |> y = c |> ( b, c )` is `x = b |> ( y = c |> ( b, c ) )`.
 
@@ -36,7 +38,7 @@ x = b |> f      inside f, b means what x is met with
 x = w <| a      inside a, w means this closed name
 ```
 
-A word used alone must be bound by a pair whose arrow reaches it, the nearest one of that word. A word that nothing binds is refused. An arrow binds nothing without its pair, so every arrow has one, and a tag with nothing in it is written `Red = v <| ()`.
+A word used alone must be bound by a pair whose arrow reaches it, the nearest one of that word. A word that nothing binds is refused. A bare arrow introduces no word. Its body keeps the surrounding scope. A tag with nothing in it may be written `Red <| ()`.
 
 A word may be changed for another everywhere its pair reaches, so long as no word comes to mean something else. Two terms that differ only so are the same term.
 
@@ -105,7 +107,7 @@ What a meeting holds is run before the meeting is. The body of an opened name is
 
 `t ⇒ r` means `t` runs to what `r` runs to. Results are compared up to the order and the grouping of a sum, of a product and of a meeting.
 
-Each entry of a `core-defs` block is a closed name, `Name = word <| term`, and may refer to the entries before it, and by its word to itself. Every later `core-runs` line is read as met from outside with each entry so far, `( Name = Name |> line ) <|> ( Name = word <| term )`, so a bare `Name` there is what that entry holds.
+Each entry of a `core-defs` block is a closed name, `Name <| term` or `Name = word <| term`, and may refer to the entries before it, and by its word to itself. Every later `core-runs` line is read as met from outside with each entry so far, `( Name = Name |> line ) <|> ( Name = word <| term )`, so a bare `Name` there is what that entry holds.
 
 ```core-defs
 Ada = v <| Ada = v <| ()
@@ -313,4 +315,29 @@ x = n |> ( Double = go |> go <|> n ) <|> ( Double = self <| ( Succ = m |> self )
   x = n |> ( Double = go |> go <|> n ) <|> ( Double = self <| ( Succ = m |> self ) )
 ( x = n |> Double <|> n ) <|> ( x = w <| Two )  ⇒  Succ = s <| Succ = s <| Two
 ( x = n |> Double <|> ( Succ = s <| n ) ) <|> ( x = w <| Zero = z <| () )  ⇒  Two
+```
+
+## Booleans
+
+```core-defs
+True <| True <| ()
+False <| False <| ()
+Not <| (True |> False, False |> True)
+And <| left = a |> right = b |> (True |> b, False |> False) <|> a
+Nand <| left = a |> right = b |> Not <|> (And <|> (left <| a) <|> (right <| b))
+```
+
+```core-runs
+Not <|> True ⇒ False
+Not <|> False ⇒ True
+And <|> (left <| True) <|> (right <| True) ⇒ True
+And <|> (left <| True) <|> (right <| False) ⇒ False
+And <|> (left <| False) <|> (right <| True) ⇒ False
+And <|> (left <| False) <|> (right <| False) ⇒ False
+Nand <|> (left <| True) <|> (right <| True) ⇒ False
+Nand <|> (left <| True) <|> (right <| False) ⇒ True
+Nand <|> (left <| False) <|> (right <| True) ⇒ True
+Nand <|> (left <| False) <|> (right <| False) ⇒ True
+(outer = x |> (x |> x) <|> (x <| Bob)) <|> (outer <| Ada) ⇒ Ada
+(outer = x |> (x = y |> y) <|> (x <| x)) <|> (outer <| Ada) ⇒ Ada
 ```
