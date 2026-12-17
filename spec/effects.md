@@ -37,7 +37,7 @@ On the left of E1, `Op[u]` is a step that performs; on the right it is the opera
 
 E5 and E6 say that a chain of steps has one meaning: ending with "and give that back" changes nothing, and steps may be grouped either way.
 
-There are two slots and each arrow fills its own. `|>` leaves a value open and a meeting fills it; `|E>` leaves the answers to E open and `<E|` fills them. M2 is the central equation with a row: filling the value leaves the row open. H3 passes on a request the handler does not answer, with the handler still inside `k`. So a row cancels: for `c: () |E, F> B`, `h <E| c` is `() |F> C`. M1 follows from H1, since a run with no requests is finished.
+There are two slots and each arrow closes its own. `|>` leaves a value open and a meeting closes it; `|E>` leaves the answers to E open and `<E|` closes them. M2 is the central equation with a row: closing the value leaves the row open. H3 passes on a request the handler does not answer, with the handler still inside `k`. So a row cancels: for `c: () |E, F> B`, `h <E| c` is `() |F> C`. M1 follows from H1, since a run with no requests is finished.
 
 K1 keeps the shape of a request fixed, an operation and then `k`, so that the type in E3 is well-founded: it is the form of an inductive type.
 
@@ -49,7 +49,7 @@ A computation is a case: finished, or a request carrying the rest. So a handler 
 
 ## In the core
 
-In the core, a run is a filled name. `Done <| v` is a finished run that gives `v`, and `Ask <| (operation <| o, rest <| k)` is a request: the operation `o`, and `k`, the rest of the run, which is met with the reply as `reply <| w`. Every map takes what it is given under a name: `Perform` takes `asked`, `Sequence` takes `run` and then `next`, and `Handle` takes `run` and then `handler`.
+In the core, a run is a closed name. `Done <| v` is a finished run that gives `v`, and `Ask <| (operation <| o, rest <| k)` is a request: the operation `o`, and `k`, the rest of the run, which is met with the reply as `reply <| w`. Every map takes what it is given under a name: `Perform` takes `asked`, `Sequence` takes `run` and then `next`, and `Handle` takes `run` and then `handler`.
 
 A map that goes on step by step through a run is written with `Again`, and goes on with `self`. It chooses on the run, so it is unfolded each time it meets a finished run or a request.
 
@@ -141,7 +141,7 @@ A meeting is the same in either order, so a map may as well be met from the righ
   Pair <| (one <| Heard <| Ping, two <| Heard <| Pong)
 ```
 
-A run may be endless. `Chat` is a run without end, with a row of two effects: `Here <| Read` reads a line and `There <| line` prints it. The reply to a print is not used. The run stops at the first read, and inside it at the print; the `Chat` after the print is left as it is written, since its map is one opened name, `u`, and cannot choose at once. `ReadOnce` answers a read with `Hi` and stops at the first print, giving what was printed. `Later` answers a request with a map that waits for the reply; that map is the rest of the run as much as `rest` is, so after the read and the print the next `Chat` is left as it is inside it. `Ticks` goes on with itself in `rest` without meeting anything, and is left there in the same way. A `Chat` written inside an opened name is left as it is as well, though `ReadOnce` would end it, and runs when the name is filled.
+A run may be endless. `Chat` is a run without end, with a row of two effects: `Here <| Read` reads a line and `There <| line` prints it. The reply to a print is not used. The run stops at the first read, and inside it at the print; the `Chat` after the print is left as it is written, since its map is one opened name, `u`, and cannot choose at once. `ReadOnce` answers a read with `Hi` and stops at the first print, giving what was printed. `Later` answers a request with a map that waits for the reply; that map is the rest of the run as much as `rest` is, so after the read and the print the next `Chat` is left as it is inside it. `Ticks` goes on with itself in `rest` without meeting anything, and is left there in the same way. A `Chat` written inside an opened name is left as it is as well, though `ReadOnce` would end it, and runs when the name is closed.
 
 ```core-defs
 Read <| Read <| ()

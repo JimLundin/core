@@ -9,11 +9,11 @@ A pattern mirrors how a type is declared: a name, or a case's atom. Nothing that
 {x}                         ≡  x
 f[v]                        ≡  f <| v                 brackets apply
 f[u, v]                     ≡  f <| (u, v)
-x <| v                      ≡  x = v                  filling a slot from outside is giving it
+x <| v                      ≡  x = v                  closing a slot from outside is giving it
 { A: (x), B: (y) } |> body  ≡  { A: (x) |> body, B: (y) |> body }
 ```
 
-The atom's four endings are these spellings side by side: `x: T` a slot, `x: T |> body` left open, `x: T = v` given here, `x: T <| v` filled from outside.
+The atom's four endings are these spellings side by side: `x: T` a slot, `x: T |> body` left open, `x: T = v` given here, `x: T <| v` closed from outside.
 
 **Writing**
 
@@ -112,7 +112,7 @@ What is left when all of this is expanded, and elaboration and the effects are r
 - **`:` says what a slot holds.** `c: Text`. On a name already known it is a test, and on a union it narrows.
 - **`=` gives the value here.** `c: Text = TextFirst[cs]`, or `c = TextFirst[cs]` with the type inferred. In a call it names a column: `Same[A = Int, 1]`. Giving a value to a name that already has one is an error that points to `==`.
 - **`|>` leaves the slot open.** `c: Text |> body` is a function of `c`.
-- **`<|` fills a slot from outside.** `m: Int <| n + 1` is `m: Int = n + 1`.
+- **`<|` closes a slot from outside.** `m: Int <| n + 1` is `m: Int = n + 1`.
 - **`==` asks whether two values are the same.** It is a comparison, like `<`.
 
 The atom ends before any arrow. So `v: Nat |> v` is a function of a typed `v`, and a function type is grouped:
@@ -164,7 +164,7 @@ Eval = {
 - Since `(x)` is `x`, a case with one part is `Num: n`, and one with several is `Add: (a, b)`.
 - Cases nest: `{ Add: (Num: n, _) |> n } |> 0`.
 - Several columns are matched together by position: `(Zero: (), b) |> b`.
-- Filled, a case takes a value apart, and fails if it is another case: `Add: (a, b) = e |> a`.
+- Closed, a case takes a value apart, and fails if it is another case: `Add: (a, b) = e |> a`.
 - Lists and literals are matched as they are written: `[] |> 0`, `[x, ...rest] |> x`.
 - `{ arms } <| v` feeds a value in, and `{ … } |> { … }` means "otherwise".
 
@@ -240,7 +240,7 @@ The language has no Booleans. A test holds or fails.
 
 - A comparison: `(a == b)`, `(n < lo)`.
 - A colon on a known name: `x: Int |> x + 1`.
-- A filled case: `Add: (a, b) = e`.
+- A closed case: `Add: (a, b) = e`.
 - A function that fails, or gives back what it tested: `IsDigit: ((c: Text) |Fail> Text)`.
 - `!` turns a test around.
 

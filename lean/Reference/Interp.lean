@@ -4,27 +4,27 @@ namespace Core
 
 def Raw.isNamed : Raw → Bool
   | .opened _ _ => true
-  | .filled _ _ => true
+  | .closed _ _ => true
   | _ => false
 
 def Raw.isNames : Raw → Bool
   | .opened _ _ => true
-  | .filled _ _ => true
+  | .closed _ _ => true
   | .one => true
   | .product left right => left.isNames && right.isNames
   | _ => false
 
 def Raw.contracted (inOpened : Bool) : Raw → Raw → Option Raw
-  | .opened label body, .filled other content =>
+  | .opened label body, .closed other content =>
       if other = label then
         if inOpened && content.uses 0 then none else some (body.subst 0 (Raw.held other content))
       else some .one
-  | .filled other content, .opened label body =>
+  | .closed other content, .opened label body =>
       if other = label then
         if inOpened && content.uses 0 then none else some (body.subst 0 (Raw.held other content))
       else some .one
   | .opened _ _, .opened _ _ => some .one
-  | .filled _ _, .filled _ _ => some .one
+  | .closed _ _, .closed _ _ => some .one
   | _, _ => none
 
 def Raw.spreadOver (inOpened : Bool) (left right : Raw) : Option Raw :=
@@ -66,7 +66,7 @@ def Raw.stepIn (inOpened : Bool) : Raw → Option Raw
         | some left' => some (.meet left' right)
         | none => Raw.fire inOpened left right
   | .opened label body => (body.stepIn true).map (.opened label)
-  | .filled label content => (content.stepIn inOpened).map (.filled label)
+  | .closed label content => (content.stepIn inOpened).map (.closed label)
   | .sum left right =>
       match left.stepIn inOpened with
       | some left' => some (.sum left' right)

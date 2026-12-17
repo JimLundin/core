@@ -8,14 +8,14 @@ The language is defined in layers, and this is the first, the core. The others a
 { a, b }        a sum; {} is the sum of nothing
 ( a, b )        a product; () is the product of nothing
 x = b |> f      a name, opened
-x = w <| a      a name, filled
+x = w <| a      a name, closed
 f <| b = x      a name, opened, written the other way round
-a |> w = x      a name, filled, written the other way round
+a |> w = x      a name, closed, written the other way round
 m <|> e         a meeting
 b               what the word b stands for
 ```
 
-A name is a word, and so is what stands on the other side of `=`. The name is public: an opened name meets the filled name of the same spelling, and nothing else. The other word is private: it is only what the name is called on the far side of the arrow.
+A name is a word, and so is what stands on the other side of `=`. The name is public: an opened name meets the closed name of the same spelling, and nothing else. The other word is private: it is only what the name is called on the far side of the arrow.
 
 ## Reading
 
@@ -33,7 +33,7 @@ A bracket of either kind holds items separated by commas or by lines. Two or mor
 
 ```
 x = b |> f      inside f, b means what x is met with
-x = w <| a      inside a, w means this filled name
+x = w <| a      inside a, w means this closed name
 ```
 
 A word used alone must be bound by a pair whose arrow reaches it, the nearest one of that word. A word that nothing binds is refused. An arrow binds nothing without its pair, so every arrow has one, and a tag with nothing in it is written `Red = v <| ()`.
@@ -42,7 +42,7 @@ A word may be changed for another everywhere its pair reaches, so long as no wor
 
 ## Laws
 
-`a ≡ b` means the two sides are the same program. `x`, `y` and `z` are names, `y` other than `x`, and `z` any name. The words of a law are all different, and a word a law brings in is used nowhere else. `p` is an opened name, a filled name, `()`, or such things in a product.
+`a ≡ b` means the two sides are the same program. `x`, `y` and `z` are names, `y` other than `x`, and `z` any name. The words of a law are all different, and a word a law brings in is used nowhere else. `p` is an opened name, a closed name, `()`, or such things in a product.
 
 ```
 { a, {} }        ≡  a
@@ -93,19 +93,19 @@ The first block is the brackets alone. A sum and a product are each the same in 
 
 A meeting is the same in either order. It spreads over a sum on either side, whatever the other side is. It spreads over a product only where the other side is `p`, for that side is then written twice, and a sum written twice would choose twice. So a sum is taken apart first.
 
-An opened name met with the filled name of its spelling is carried into its body one form at a time by the last block. Where it reaches its own word it leaves what the filled name holds, in which the filled name's word stands for the filled name. Where it reaches any other word it leaves that word. Neither arrow is taken apart otherwise: a filled name holds what it is given whole, and so does an opened name.
+An opened name met with the closed name of its spelling is carried into its body one form at a time by the last block. Where it reaches its own word it leaves what the closed name holds, in which the closed name's word stands for the closed name. Where it reaches any other word it leaves that word. Neither arrow is taken apart otherwise: a closed name holds what it is given whole, and so does an opened name.
 
 ## Running
 
 A term is run by using the laws from left to right wherever one applies, until none does. The laws of order and grouping and the two laws of writing an arrow the other way round are not used, and results are compared up to them.
 
-What a meeting holds is run before the meeting is. The body of an opened name is run before the name is met, so everything that can be decided before the value arrives is decided. Inside the body of an opened name, a filled name that uses its own word is not met: the meeting is left as it is written, and runs when the opened name around it is met.
+What a meeting holds is run before the meeting is. The body of an opened name is run before the name is met, so everything that can be decided before the value arrives is decided. Inside the body of an opened name, a closed name that uses its own word is not met: the meeting is left as it is written, and runs when the opened name around it is met.
 
 ## Examples
 
 `t ⇒ r` means `t` runs to what `r` runs to. Results are compared up to the order and the grouping of a sum, of a product and of a meeting.
 
-Each entry of a `core-defs` block is a filled name, `Name = word <| term`, and may refer to the entries before it, and by its word to itself. Every later `core-runs` line is read as met from outside with each entry so far, `( Name = Name |> line ) <|> ( Name = word <| term )`, so a bare `Name` there is what that entry holds.
+Each entry of a `core-defs` block is a closed name, `Name = word <| term`, and may refer to the entries before it, and by its word to itself. Every later `core-runs` line is read as met from outside with each entry so far, `( Name = Name |> line ) <|> ( Name = word <| term )`, so a bare `Name` there is what that entry holds.
 
 ```core-defs
 Ada = v <| Ada = v <| ()
@@ -113,7 +113,7 @@ Bob = v <| Bob = v <| ()
 Cy = v <| Cy = v <| ()
 ```
 
-An opened name meets the filled name of its spelling, in either order, and inside it the word holds what was filled.
+An opened name meets the closed name of its spelling, in either order, and inside it the word stands for what the closed name holds.
 
 ```core-runs
 ( x = b |> b ) <|> ( x = w <| Ada )                 ⇒  Ada
@@ -124,6 +124,16 @@ An opened name meets the filled name of its spelling, in either order, and insid
   y = w <| Bob
 )  ⇒  Pair = p <| ( first = f <| Ada, second = s <| Bob )
 ( f = g |> g <|> ( x = w <| Ada ) ) <|> ( f = w <| x = b |> b )  ⇒  Ada
+```
+
+A greeting opens `who` and closes `Hello` around the person it receives.
+
+```core-defs
+Greet = g <| who = person |> Hello = h <| person
+```
+
+```core-runs
+Greet <|> (who = w <| Ada)  ⇒  Hello = h <| Ada
 ```
 
 The name is what is met and the word is what is used, so two openings of one name do not hide each other.
@@ -148,7 +158,7 @@ Either arrow may be written the other way round, with the word still next to the
 Ada |> w = x                                        ⇒  x = w <| Ada
 ```
 
-It misses another name, an opened name met with an opened name gives `()`, and so does a filled name met with a filled name.
+It misses another name, an opened name met with an opened name gives `()`, and so does a closed name met with a closed name.
 
 ```core-runs
 ( x = b |> b ) <|> ( y = w <| Ada )                 ⇒  ()
@@ -159,7 +169,7 @@ It misses another name, an opened name met with an opened name gives `()`, and s
 ( x = w <| Ada ) <|> ( y = v <| Bob )               ⇒  ()
 ```
 
-A product of opened names met with a filled name chooses, and an opened name met with a product of filled names selects, for a miss is `()` and `()` in a product is dropped.
+A product of opened names met with a closed name chooses, and an opened name met with a product of closed names selects, for a miss is `()` and `()` in a product is dropped.
 
 ```core-runs
 ( x = b |> b, y = c |> Seen = s <| () ) <|> ( x = w <| Ada )  ⇒  Ada
@@ -197,7 +207,7 @@ A sum is taken apart before a product is, so a sum met with a product chooses on
 ( x = w <| Ada, y = w <| Bob ) <|> { x = b |> b, y = c |> c }  ⇒  { Ada, Bob }
 ```
 
-A filled name holds a sum whole, so each use of its word chooses for itself.
+A closed name holds a sum whole, so each use of its word chooses for itself.
 
 ```core-runs
 ( x = b |> b ) <|> ( x = w <| { Ada, Bob } )        ⇒  { Ada, Bob }
@@ -240,9 +250,9 @@ The unit of each bracket beside a term is that term, and the order and the group
 { Ada, Ada }                ⇒  { Ada, Ada }
 ```
 
-## A filled name that holds itself
+## A closed name that holds itself
 
-Inside a filled name its word means the filled name, so a thing may hold itself, and goes on with itself by opening its own name. A number is `Zero = z <| ()`, or `Succ` holding a number, and `Down` counts down to nothing.
+Inside a closed name its word means the closed name, so a thing may hold itself, and goes on with itself by opening its own name. A number is `Zero = z <| ()`, or `Succ` holding a number, and `Down` counts down to nothing.
 
 ```core-defs
 Down = self <| (
@@ -282,7 +292,7 @@ Double <|> Ada                 ⇒  ()
 Two <|> Down                   ⇒  Zero = v <| ()
 ```
 
-A filled name that holds itself may hold what has no end. It is opened only as far as it is met.
+A closed name that holds itself may hold what has no end. It is opened only as far as it is met.
 
 ```core-defs
 One = v <| One = v <| ()
@@ -296,7 +306,7 @@ Ones = self <| ( Head = h <| One, Tail = t <| self )
 ( Tail = t |> t ) <|> Ones  ⇒  Ones = self <| ( Head = h <| One, Tail = t <| self )
 ```
 
-Inside the body of an opened name, a filled name that uses its own word is not met, and it runs when the opened name is.
+Inside the body of an opened name, a closed name that uses its own word is not met, and it runs when the opened name is.
 
 ```core-runs
 x = n |> ( Double = go |> go <|> n ) <|> ( Double = self <| ( Succ = m |> self ) )  ⇒

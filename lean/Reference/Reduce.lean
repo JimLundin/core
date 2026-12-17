@@ -3,20 +3,20 @@ import Reference.Interp
 namespace Core
 
 inductive Red : Raw → Raw → Prop where
-  | fill {label : String} {body content : Raw} :
-      Red (.meet (.opened label body) (.filled label content))
+  | close {label : String} {body content : Raw} :
+      Red (.meet (.opened label body) (.closed label content))
         (body.subst 0 (Raw.held label content))
-  | fillExchanged {label : String} {body content : Raw} :
-      Red (.meet (.filled label content) (.opened label body))
+  | closeExchanged {label : String} {body content : Raw} :
+      Red (.meet (.closed label content) (.opened label body))
         (body.subst 0 (Raw.held label content))
   | miss {label other : String} {body content : Raw} : other ≠ label →
-      Red (.meet (.opened label body) (.filled other content)) .one
+      Red (.meet (.opened label body) (.closed other content)) .one
   | missExchanged {label other : String} {body content : Raw} : other ≠ label →
-      Red (.meet (.filled other content) (.opened label body)) .one
+      Red (.meet (.closed other content) (.opened label body)) .one
   | openedOnOpened {label other : String} {body body' : Raw} :
       Red (.meet (.opened label body) (.opened other body')) .one
-  | filledOnFilled {label other : String} {content content' : Raw} :
-      Red (.meet (.filled label content) (.filled other content')) .one
+  | closedOnClosed {label other : String} {content content' : Raw} :
+      Red (.meet (.closed label content) (.closed other content')) .one
   | meetZeroLeft {right : Raw} : Red (.meet .zero right) .zero
   | meetZeroRight {left : Raw} : Red (.meet left .zero) .zero
   | meetSumLeft {first second right : Raw} :
@@ -43,8 +43,8 @@ inductive Red : Raw → Raw → Prop where
   | productSumRight {left first second : Raw} :
       Red (.product left (.sum first second))
         (.sum (.product left first) (.product left second))
-  | inFilled {label : String} {content content' : Raw} : Red content content' →
-      Red (.filled label content) (.filled label content')
+  | inClosed {label : String} {content content' : Raw} : Red content content' →
+      Red (.closed label content) (.closed label content')
   | inOpened {label : String} {body body' : Raw} : Red body body' →
       Red (.opened label body) (.opened label body')
   | inSumLeft {left left' right : Raw} : Red left left' →
@@ -70,7 +70,7 @@ theorem contracted_sound {inOpened : Bool} {left right result : Raw}
       split at h
       · cases h
       · cases h
-        exact .fill
+        exact .close
     · rename_i he
       cases h
       exact .miss he
@@ -80,14 +80,14 @@ theorem contracted_sound {inOpened : Bool} {left right result : Raw}
       split at h
       · cases h
       · cases h
-        exact .fillExchanged
+        exact .closeExchanged
     · rename_i he
       cases h
       exact .missExchanged he
   · cases h
     exact .openedOnOpened
   · cases h
-    exact .filledOnFilled
+    exact .closedOnClosed
   · cases h
 
 theorem spreadOver_sound {inOpened : Bool} {left right result : Raw}
@@ -149,7 +149,7 @@ theorem stepIn_sound (inOpened : Bool) (t : Raw) :
   case case2 => rename_i hs _ ih; subst h; exact .inMeetLeft (ih _ hs)
   case case3 => exact fire_sound h
   case case4 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact .inOpened (ih _ hy)
-  case case5 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact .inFilled (ih _ hy)
+  case case5 => rename_i ih; obtain ⟨y, hy, rfl⟩ := h; exact .inClosed (ih _ hy)
   case case6 => rename_i hs ih; subst h; exact .inSumLeft (ih _ hs)
   case case7 => rename_i hs _ ih; subst h; exact .inSumRight (ih _ hs)
   case case8 => subst h; exact .sumZeroLeft

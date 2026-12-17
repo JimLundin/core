@@ -61,7 +61,7 @@ partial def canonical : Raw → Raw
   | .sum left right => joined Raw.sum .zero (sorted ((addends (.sum left right)).map canonical))
   | .product left right =>
     joined Raw.product .one (sorted ((factors (.product left right)).map canonical))
-  | .filled label content => .filled label (canonical content)
+  | .closed label content => .closed label (canonical content)
   | .opened label body => .opened label (canonical body)
   | .meet left right =>
     match sorted [canonical left, canonical right] with

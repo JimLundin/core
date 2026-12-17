@@ -145,7 +145,7 @@ partial def expr (toks : Array Tok) (env : List String) (i : Nat) :
       return (.opened label body, j)
     | some (.ident label), some (.ident word), _ =>
       let (content, j) ← expr toks (word :: env) (i + 4)
-      return (.filled label content, j)
+      return (.closed label content, j)
     | _, _, _ => throw "expected a name, =, a word and an arrow"
   else
     let (left, j) ← operand toks env i
@@ -158,7 +158,7 @@ partial def operand (toks : Array Tok) (env : List String) (i : Nat) :
     let (inner, k) ← atom toks (word :: env) i
     if k != j then throw "expected an arrow"
     else if arrow == .sym "<|" then return (.opened label inner, j + 4)
-    else return (.filled label inner, j + 4)
+    else return (.closed label inner, j + 4)
   | none => atom toks env i
 
 partial def meetRest (toks : Array Tok) (env : List String) (left : Raw) (i : Nat) :
@@ -205,12 +205,12 @@ def term (env : List String) (toks : Array Tok) : Except String Raw := do
 def namedThing (env : List String) (toks : Array Tok) : Except String (String × Raw) := do
   let thing ← term env toks
   match toks[3]?, thing with
-  | some (Tok.sym "<|"), .filled label content =>
+  | some (Tok.sym "<|"), .closed label content =>
     if env.contains label then throw s!"{label} is defined twice" else return (label, content)
-  | _, _ => throw "expected a filled name, Name = word <| term"
+  | _, _ => throw "expected a closed name, Name = word <| term"
 
 def openedOver (named : List (String × Raw)) (t : Raw) : Raw :=
-  named.foldl (fun inner (label, content) ↦ .meet (.opened label inner) (.filled label content)) t
+  named.foldl (fun inner (label, content) ↦ .meet (.opened label inner) (.closed label content)) t
 
 end Parse
 

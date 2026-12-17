@@ -2,7 +2,7 @@ namespace Core
 
 inductive Raw where
   | name (index : Nat)
-  | filled (label : String) (content : Raw)
+  | closed (label : String) (content : Raw)
   | opened (label : String) (body : Raw)
   | zero
   | sum (left right : Raw)
@@ -13,7 +13,7 @@ inductive Raw where
 
 def Raw.lift (c : Nat) : Raw → Raw
   | .name n => if n < c then .name n else .name (n + 1)
-  | .filled label content => .filled label (content.lift (c + 1))
+  | .closed label content => .closed label (content.lift (c + 1))
   | .opened label body => .opened label (body.lift (c + 1))
   | .sum left right => .sum (left.lift c) (right.lift c)
   | .product left right => .product (left.lift c) (right.lift c)
@@ -23,7 +23,7 @@ def Raw.lift (c : Nat) : Raw → Raw
 
 def Raw.subst : Raw → Nat → Raw → Raw
   | .name n, j, s => if n = j then s else if n > j then .name (n - 1) else .name n
-  | .filled label content, j, s => .filled label (content.subst (j + 1) (s.lift 0))
+  | .closed label content, j, s => .closed label (content.subst (j + 1) (s.lift 0))
   | .opened label body, j, s => .opened label (body.subst (j + 1) (s.lift 0))
   | .sum left right, j, s => .sum (left.subst j s) (right.subst j s)
   | .product left right, j, s => .product (left.subst j s) (right.subst j s)
@@ -32,11 +32,11 @@ def Raw.subst : Raw → Nat → Raw → Raw
   | .one, _, _ => .one
 
 def Raw.held (label : String) (content : Raw) : Raw :=
-  content.subst 0 (.filled label content)
+  content.subst 0 (.closed label content)
 
 def Raw.uses (j : Nat) : Raw → Bool
   | .name n => n == j
-  | .filled _ content => content.uses (j + 1)
+  | .closed _ content => content.uses (j + 1)
   | .opened _ body => body.uses (j + 1)
   | .sum left right => left.uses j || right.uses j
   | .product left right => left.uses j || right.uses j
