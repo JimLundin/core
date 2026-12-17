@@ -21,6 +21,12 @@ def Raw.lift (c : Nat) : Raw → Raw
   | .zero => .zero
   | .one => .one
 
+def Raw.bareOpen (label : String) (body : Raw) : Raw :=
+  .opened label (body.lift 0)
+
+def Raw.bareClose (label : String) (content : Raw) : Raw :=
+  .closed label (content.lift 0)
+
 def Raw.subst : Raw → Nat → Raw → Raw
   | .name n, j, s => if n = j then s else if n > j then .name (n - 1) else .name n
   | .closed label content, j, s => .closed label (content.subst (j + 1) (s.lift 0))

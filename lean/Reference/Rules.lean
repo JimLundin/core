@@ -3,6 +3,36 @@ import Reference.Subst
 
 namespace Core
 
+inductive Same : Raw → Raw → Prop where
+  | refl (term : Raw) : Same term term
+  | symm {a b : Raw} : Same a b → Same b a
+  | trans {a b c : Raw} : Same a b → Same b c → Same a c
+  | reduce {a b : Raw} : Red a b → Same a b
+  | opened (label : String) {a b : Raw} : Same a b → Same (.opened label a) (.opened label b)
+  | closed (label : String) {a b : Raw} : Same a b → Same (.closed label a) (.closed label b)
+  | sum {a b c d : Raw} : Same a b → Same c d → Same (.sum a c) (.sum b d)
+  | product {a b c d : Raw} : Same a b → Same c d → Same (.product a c) (.product b d)
+  | meet {a b c d : Raw} : Same a b → Same c d → Same (.meet a c) (.meet b d)
+  | sumComm (a b : Raw) : Same (.sum a b) (.sum b a)
+  | sumAssoc (a b c : Raw) : Same (.sum a (.sum b c)) (.sum (.sum a b) c)
+  | productComm (a b : Raw) : Same (.product a b) (.product b a)
+  | productAssoc (a b c : Raw) : Same (.product a (.product b c)) (.product (.product a b) c)
+  | meetComm (a b : Raw) : Same (.meet a b) (.meet b a)
+
+theorem bare_open_meets (label : String) (body content : Raw) :
+    Red (.meet (.bareOpen label body) (.closed label content)) body := by
+  simpa only [Raw.bareOpen, lift_subst_self] using
+    (Red.close (label := label) (body := body.lift 0) (content := content))
+
+theorem bare_close_meets (label : String) (body content : Raw) :
+    Red (.meet (.opened label body) (.bareClose label content)) (body.subst 0 content) := by
+  simpa only [Raw.bareClose, Raw.held, lift_subst_self] using
+    (Red.close (label := label) (body := body) (content := content.lift 0))
+
+theorem self_close_meets (label : String) :
+    Red (.meet (.opened label (.name 0)) (.closed label (.name 0)))
+      (.closed label (.name 0)) := Red.close
+
 def Raw.carried (label : String) (body content : Raw) : Raw :=
   .meet (.opened label body) (.closed label content)
 
@@ -146,5 +176,10 @@ theorem run_reds (n : Nat) : ∀ t, Reds t (t.run n) := by
       cases hs : t.step with
       | none => simp only [Raw.run, hs]; exact .refl _
       | some t' => simp only [Raw.run, hs]; exact .step (step_sound t t' hs) (ih t')
+
+theorem run_same (n : Nat) (t : Raw) : Same t (t.run n) := by
+  induction run_reds n t with
+  | refl => exact .refl _
+  | step h _ ih => exact .trans (.reduce h) ih
 
 end Core

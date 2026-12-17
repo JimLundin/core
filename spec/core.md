@@ -91,11 +91,20 @@ m <|> e         ≡  e <|> m
 ( x = b |> z = c <| g ) <|> ( x = w <| a )  ≡  z = c <| ( x = b |> g ) <|> ( x = w <| a )
 ```
 
-The first block is the brackets alone. A sum and a product are each the same in any order and any grouping, a product spreads over a sum, and a product with `{}` in it is `{}`.
+On a matching meeting a bare open gives its body. A bare close supplies its content whole. The word of a close that names itself stands for the whole close.
+
+```
+( x |> f ) <|> ( x = w <| a )      ≡  f
+( x |> f ) <|> ( x <| a )          ≡  f
+( x = b |> b ) <|> ( x <| a )      ≡  a
+( x = b |> b ) <|> ( x = w <| w )  ≡  x = w <| w
+```
+
+A sum and a product are each the same in any order and any grouping, a product spreads over a sum, and a product with `{}` in it is `{}`.
 
 A meeting is the same in either order. It spreads over a sum on either side, whatever the other side is. It spreads over a product only where the other side is `p`, for that side is then written twice, and a sum written twice would choose twice. So a sum is taken apart first.
 
-An opened name met with the closed name of its spelling is carried into its body one form at a time by the last block. Where it reaches its own word it leaves what the closed name holds, in which the closed name's word stands for the closed name. Where it reaches any other word it leaves that word. Neither arrow is taken apart otherwise: a closed name holds what it is given whole, and so does an opened name.
+An opened name met with the closed name of its spelling is carried into its body one form at a time by the laws for its body. Where it reaches its own word it leaves what the closed name holds, in which the closed name's word stands for the closed name. Where it reaches any other word it leaves that word. Neither arrow is taken apart otherwise: a closed name holds what it is given whole, and so does an opened name.
 
 ## Running
 
@@ -298,14 +307,14 @@ A closed name that holds itself may hold what has no end. It is opened only as f
 
 ```core-defs
 One = v <| One = v <| ()
-Ones = self <| ( Head = h <| One, Tail = t <| self )
+Ones = self <| ( Head <| One, Tail <| self )
 ```
 
 ```core-runs
 ( Head = h |> h ) <|> Ones                                    ⇒  One
 ( Tail = t |> ( Ones = o |> ( Head = h |> h ) <|> o ) <|> t ) <|> Ones  ⇒  One
 ( Tail = t |> ( Ones = o |> o ) <|> t ) <|> Ones              ⇒  Ones
-( Tail = t |> t ) <|> Ones  ⇒  Ones = self <| ( Head = h <| One, Tail = t <| self )
+( Tail = t |> t ) <|> Ones  ⇒  Ones = self <| ( Head <| One, Tail <| self )
 ```
 
 Inside the body of an opened name, a closed name that uses its own word is not met, and it runs when the opened name is.

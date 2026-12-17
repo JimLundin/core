@@ -145,16 +145,15 @@ partial def expr (toks : Array Tok) (env : List String) (i : Nat) :
     Except String (Raw × Nat) := do
   if startsArrow toks i then
     let some (.ident label) := toks[i]? | throw "expected a name"
-    let (arrow, body, j) ← do
-      if isPair toks i then
-        let some (.ident word) := toks[i + 2]? | throw "expected a private word"
-        let (inner, j) ← expr toks (word :: env) (i + 4)
-        pure (toks[i + 3]?, inner, j)
-      else
-        let (inner, j) ← expr toks env (i + 2)
-        pure (toks[i + 1]?, inner.lift 0, j)
-    if arrow == some (.sym "|>") then return (.opened label body, j)
-    else return (.closed label body, j)
+    if isPair toks i then
+      let some (.ident word) := toks[i + 2]? | throw "expected a private word"
+      let (body, j) ← expr toks (word :: env) (i + 4)
+      if toks[i + 3]? == some (.sym "|>") then return (.opened label body, j)
+      else return (.closed label body, j)
+    else
+      let (body, j) ← expr toks env (i + 2)
+      if toks[i + 1]? == some (.sym "|>") then return (.bareOpen label body, j)
+      else return (.bareClose label body, j)
   else
     let (left, j) ← operand toks env i
     meetRest toks env left j
