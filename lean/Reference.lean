@@ -5,3 +5,4 @@ import Reference.Reduce
 import Reference.Rules
 import Reference.Subst
 import Reference.Confluence
+import Reference.Arithmetic
