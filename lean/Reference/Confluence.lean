@@ -21,7 +21,7 @@ inductive Rearranges : Raw → Raw → Prop where
 def ConfluentUpTo (equiv : Raw → Raw → Prop) : Prop :=
   ∀ {t a b}, Reds t a → Reds t b → ∃ c d, Reds a c ∧ Reds b d ∧ equiv c d
 
-private theorem names_lift (t : Raw) (j : Nat) (h : t.isNames = true) :
+theorem names_lift (t : Raw) (j : Nat) (h : t.isNames = true) :
     (t.lift j).isNames = true := by
   induction t generalizing j with
   | product a b ha hb =>
@@ -68,7 +68,7 @@ theorem Red.under_lift {a b : Raw} (r : Red a b) (j : Nat) :
   | inMeetLeft _ ih => exact .inMeetLeft (ih _)
   | inMeetRight _ ih => exact .inMeetRight (ih _)
 
-private theorem names_subst (t : Raw) (j : Nat) (s : Raw) (h : t.isNames = true) :
+theorem names_subst (t : Raw) (j : Nat) (s : Raw) (h : t.isNames = true) :
     (t.subst j s).isNames = true := by
   induction t generalizing j with
   | product a b ha hb =>

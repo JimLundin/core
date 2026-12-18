@@ -8,3 +8,4 @@ import Reference.Confluence
 import Reference.Arithmetic
 import Reference.Distribution
 import Reference.Matching
+import Reference.Commutation
