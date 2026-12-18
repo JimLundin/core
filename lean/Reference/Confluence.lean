@@ -227,6 +227,7 @@ theorem rearrangement_can_require_extra_steps :
     .step (.inProductLeft .productZeroLeft) (.single .productZeroLeft)⟩
   intro c step rearrangement
   obtain rfl := (rearranges_zero rearrangement).mpr rfl
+  dsimp [tag] at step
   cases step
 
 theorem red_has_cycle : ∃ t, Red t t := by
