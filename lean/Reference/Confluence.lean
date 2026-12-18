@@ -214,4 +214,18 @@ theorem red_not_confluent : ¬ ConfluentUpTo Eq := by
   rw [left, right] at e
   cases e
 
+theorem red_has_cycle : ∃ t, Red t t := by
+  let identity := Raw.opened "x" (.name 0)
+  let content := Raw.meet identity (.name 0)
+  exact ⟨.meet identity (.closed "x" content), Red.close⟩
+
+theorem red_not_terminating : ¬ WellFounded (fun (u t : Raw) ↦ Red t u) := by
+  intro wf
+  obtain ⟨t, loop⟩ := red_has_cycle
+  have impossible : ∀ a : Raw, Red a a → False := by
+    intro a
+    induction a using wf.induction with
+    | h a ih => exact fun step ↦ ih a step step
+  exact impossible t loop
+
 end Core
