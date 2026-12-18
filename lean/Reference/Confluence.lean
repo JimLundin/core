@@ -26,7 +26,7 @@ private theorem names_lift (t : Raw) (j : Nat) (h : t.isNames = true) :
   induction t generalizing j with
   | product a b ha hb =>
       simp only [Raw.isNames, Bool.and_eq_true] at h
-      exact Bool.and_eq_true.mpr ⟨ha _ h.1, hb _ h.2⟩
+      simp [Raw.lift, Raw.isNames, ha _ h.1, hb _ h.2]
   | name => simp [Raw.isNames] at h
   | _ => exact h
 
@@ -73,7 +73,7 @@ private theorem names_subst (t : Raw) (j : Nat) (s : Raw) (h : t.isNames = true)
   induction t generalizing j with
   | product a b ha hb =>
       simp only [Raw.isNames, Bool.and_eq_true] at h
-      exact Bool.and_eq_true.mpr ⟨ha _ h.1, hb _ h.2⟩
+      simp [Raw.subst, Raw.isNames, ha _ h.1, hb _ h.2]
   | name => simp [Raw.isNames] at h
   | _ => exact h
 
