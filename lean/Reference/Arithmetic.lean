@@ -54,7 +54,8 @@ theorem Arithmetic.step {a b n} (h : Arithmetic a n) (step : Red a b) : Arithmet
     first
       | simpa [Nat.mul_add] using Arithmetic.sum (.meet shared left) (.meet shared right)
       | simpa [Nat.mul_add] using Arithmetic.sum (.product shared left) (.product shared right)
-  all_goals simp <;>
+  all_goals
+    simp
     solve_by_elim [Arithmetic.sum, Arithmetic.product, Arithmetic.meet,
       Arithmetic.one, Arithmetic.zero]
 
