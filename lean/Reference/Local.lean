@@ -157,7 +157,7 @@ theorem root_join {t a b} (ha : RootDistribution t a) (hb : RootDistribution t b
     exact join_right ((dist_product (.single (.meetOneRight guard.1))
       (.single (.meetOneRight guard.2))).trans (.single .productOneLeft))
 
-private theorem DistJoin.map {a b} (h : DistJoin a b) (f : Raw → Raw)
+theorem DistJoin.map {a b} (h : DistJoin a b) (f : Raw → Raw)
     (df : ∀ {x y}, Distributes x y → Distributes (f x) (f y))
     (ef : ∀ {x y}, Rearranges x y → Rearranges (f x) (f y)) : DistJoin (f a) (f b) := by
   obtain ⟨c, d, l, r, e⟩ := h

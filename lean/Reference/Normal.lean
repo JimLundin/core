@@ -8,7 +8,8 @@ inductive Regroups : Raw → Raw → Prop where
   | meetComm (a b) : Regroups (.meet a b) (.meet b a)
   | sumAssoc (a b c) : Regroups (.sum a (.sum b c)) (.sum (.sum a b) c)
   | productAssoc (a b c) : Regroups (.product a (.product b c)) (.product (.product a b) c)
-  | reverse {a b} : Regroups a b → Regroups b a
+  | sumUnassoc (a b c) : Regroups (.sum (.sum a b) c) (.sum a (.sum b c))
+  | productUnassoc (a b c) : Regroups (.product (.product a b) c) (.product a (.product b c))
   | opened (l : String) {a b} : Regroups a b → Regroups (.opened l a) (.opened l b)
   | closed (l : String) {a b} : Regroups a b → Regroups (.closed l a) (.closed l b)
   | sumLeft {a b c} : Regroups a b → Regroups (.sum a c) (.sum b c)
@@ -18,9 +19,21 @@ inductive Regroups : Raw → Raw → Prop where
   | meetLeft {a b c} : Regroups a b → Regroups (.meet a c) (.meet b c)
   | meetRight {a b c} : Regroups a b → Regroups (.meet c a) (.meet c b)
 
+theorem Regroups.reverse {a b} (h : Regroups a b) : Regroups b a := by
+  induction h with
+  | sumComm _ _ => exact .sumComm _ _
+  | meetComm _ _ => exact .meetComm _ _
+  | productComm _ _ => exact .productComm _ _
+  | sumAssoc _ _ _ => exact .sumUnassoc _ _ _
+  | sumUnassoc _ _ _ => exact .sumAssoc _ _ _
+  | productAssoc _ _ _ => exact .productUnassoc _ _ _
+  | productUnassoc _ _ _ => exact .productAssoc _ _ _
+  | _ => constructor! ; assumption
+
 theorem Regroups.rearranges {a b} (h : Regroups a b) : Rearranges a b := by
   induction h with
-  | reverse _ ih => exact .symm ih
+  | sumUnassoc _ _ _ => exact .symm (.sumAssoc _ _ _)
+  | productUnassoc _ _ _ => exact .symm (.productAssoc _ _ _)
   | sumComm a b => exact .sumComm a b
   | sumAssoc a b c => exact .sumAssoc a b c
   | sumLeft _ ih => exact .sum ih (.refl _)
