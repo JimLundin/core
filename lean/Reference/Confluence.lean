@@ -21,6 +21,133 @@ inductive Rearranges : Raw → Raw → Prop where
 def ConfluentUpTo (equiv : Raw → Raw → Prop) : Prop :=
   ∀ {t a b}, Reds t a → Reds t b → ∃ c d, Reds a c ∧ Reds b d ∧ equiv c d
 
+private theorem names_lift (t : Raw) (j : Nat) (h : t.isNames = true) :
+    (t.lift j).isNames = true := by
+  induction t generalizing j with
+  | product a b ha hb =>
+      simp only [Raw.isNames, Bool.and_eq_true] at h
+      exact Bool.and_eq_true.mpr ⟨ha _ h.1, hb _ h.2⟩
+  | name => simp [Raw.isNames] at h
+  | _ => exact h
+
+theorem Red.under_lift {a b : Raw} (r : Red a b) (j : Nat) :
+    Red (a.lift j) (b.lift j) := by
+  induction r generalizing j with
+  | close =>
+      simp only [Raw.lift, Raw.held, lift_subst_hi _ 0 j _ (Nat.zero_le _)]
+      exact .close
+  | closeExchanged =>
+      simp only [Raw.lift, Raw.held, lift_subst_hi _ 0 j _ (Nat.zero_le _)]
+      exact .closeExchanged
+  | miss h => exact .miss h
+  | missExchanged h => exact .missExchanged h
+  | openedOnOpened => exact .openedOnOpened
+  | closedOnClosed => exact .closedOnClosed
+  | meetZeroLeft => exact .meetZeroLeft
+  | meetZeroRight => exact .meetZeroRight
+  | meetSumLeft => exact .meetSumLeft
+  | meetSumRight => exact .meetSumRight
+  | meetOneLeft h => exact .meetOneLeft (names_lift _ j h)
+  | meetOneRight h => exact .meetOneRight (names_lift _ j h)
+  | meetProductLeft h => exact .meetProductLeft (names_lift _ j h)
+  | meetProductRight h => exact .meetProductRight (names_lift _ j h)
+  | sumZeroLeft => exact .sumZeroLeft
+  | sumZeroRight => exact .sumZeroRight
+  | productZeroLeft => exact .productZeroLeft
+  | productZeroRight => exact .productZeroRight
+  | productOneLeft => exact .productOneLeft
+  | productOneRight => exact .productOneRight
+  | productSumLeft => exact .productSumLeft
+  | productSumRight => exact .productSumRight
+  | inClosed _ ih => exact .inClosed (ih _)
+  | inOpened _ ih => exact .inOpened (ih _)
+  | inSumLeft _ ih => exact .inSumLeft (ih _)
+  | inSumRight _ ih => exact .inSumRight (ih _)
+  | inProductLeft _ ih => exact .inProductLeft (ih _)
+  | inProductRight _ ih => exact .inProductRight (ih _)
+  | inMeetLeft _ ih => exact .inMeetLeft (ih _)
+  | inMeetRight _ ih => exact .inMeetRight (ih _)
+
+private theorem names_subst (t : Raw) (j : Nat) (s : Raw) (h : t.isNames = true) :
+    (t.subst j s).isNames = true := by
+  induction t generalizing j with
+  | product a b ha hb =>
+      simp only [Raw.isNames, Bool.and_eq_true] at h
+      exact Bool.and_eq_true.mpr ⟨ha _ h.1, hb _ h.2⟩
+  | name => simp [Raw.isNames] at h
+  | _ => exact h
+
+theorem Red.under_subst {a b : Raw} (r : Red a b) (j : Nat) (s : Raw) :
+    Red (a.subst j s) (b.subst j s) := by
+  induction r generalizing j s with
+  | close =>
+      simp only [Raw.subst, Raw.held, subst_subst _ 0 j _ _ (Nat.zero_le _)]
+      exact .close
+  | closeExchanged =>
+      simp only [Raw.subst, Raw.held, subst_subst _ 0 j _ _ (Nat.zero_le _)]
+      exact .closeExchanged
+  | miss h => exact .miss h
+  | missExchanged h => exact .missExchanged h
+  | openedOnOpened => exact .openedOnOpened
+  | closedOnClosed => exact .closedOnClosed
+  | meetZeroLeft => exact .meetZeroLeft
+  | meetZeroRight => exact .meetZeroRight
+  | meetSumLeft => exact .meetSumLeft
+  | meetSumRight => exact .meetSumRight
+  | meetOneLeft h => exact .meetOneLeft (names_subst _ j s h)
+  | meetOneRight h => exact .meetOneRight (names_subst _ j s h)
+  | meetProductLeft h => exact .meetProductLeft (names_subst _ j s h)
+  | meetProductRight h => exact .meetProductRight (names_subst _ j s h)
+  | sumZeroLeft => exact .sumZeroLeft
+  | sumZeroRight => exact .sumZeroRight
+  | productZeroLeft => exact .productZeroLeft
+  | productZeroRight => exact .productZeroRight
+  | productOneLeft => exact .productOneLeft
+  | productOneRight => exact .productOneRight
+  | productSumLeft => exact .productSumLeft
+  | productSumRight => exact .productSumRight
+  | inClosed _ ih => exact .inClosed (ih _ _)
+  | inOpened _ ih => exact .inOpened (ih _ _)
+  | inSumLeft _ ih => exact .inSumLeft (ih _ _)
+  | inSumRight _ ih => exact .inSumRight (ih _ _)
+  | inProductLeft _ ih => exact .inProductLeft (ih _ _)
+  | inProductRight _ ih => exact .inProductRight (ih _ _)
+  | inMeetLeft _ ih => exact .inMeetLeft (ih _ _)
+  | inMeetRight _ ih => exact .inMeetRight (ih _ _)
+
+
+theorem Reds.subst_value (body : Raw) {a b : Raw} (steps : Reds a b) (j : Nat) :
+    Reds (body.subst j a) (body.subst j b) := by
+  induction body generalizing j a b with
+  | name n =>
+      simp only [Raw.subst]
+      split
+      · exact steps
+      · exact .refl _
+  | closed label _ ih =>
+      exact Reds.map (Raw.closed label) Red.inClosed
+        (ih (Reds.map (Raw.lift 0) (fun r ↦ r.under_lift 0) steps) (j + 1))
+  | opened label _ ih =>
+      exact Reds.map (Raw.opened label) Red.inOpened
+        (ih (Reds.map (Raw.lift 0) (fun r ↦ r.under_lift 0) steps) (j + 1))
+  | sum _ _ hl hr => exact Reds.sum (hl steps j) (hr steps j)
+  | product _ _ hl hr => exact Reds.product (hl steps j) (hr steps j)
+  | meet _ _ hl hr => exact Reds.meet (hl steps j) (hr steps j)
+  | zero => exact .refl _
+  | one => exact .refl _
+
+theorem Reds.substitute {a b u v : Raw} (body : Reds a b) (value : Reds u v) (j : Nat) :
+    Reds (a.subst j u) (b.subst j v) :=
+  (Reds.map (fun t ↦ t.subst j u) (fun r ↦ r.under_subst j u) body).trans
+    (value.subst_value b j)
+
+theorem matching_meeting_joins (label : String) {f g a b : Raw}
+    (body : Reds f g) (payload : Reds a b) :
+    ∃ result, Reds (f.subst 0 (Raw.held label a)) result ∧
+      Reds (Raw.carried label g b) result :=
+  ⟨_, body.substitute (payload.substitute (Reds.map (Raw.closed label) Red.inClosed payload) 0) 0,
+    carried_reds label g b⟩
+
 private theorem sum_normal {a b : Raw} (ha : ∀ t, ¬ Red a t) (hb : ∀ t, ¬ Red b t)
     (az : a ≠ .zero) (bz : b ≠ .zero) : ∀ t, ¬ Red (.sum a b) t := by
   intro t step
