@@ -170,6 +170,8 @@ theorem arithmetic_confluence {t a b n} (h : Arithmetic t n) (l : Reds t a) (r :
 
 private inductive MatchingPath (label : String) (f a : Raw) : Raw → Prop where
   | waiting {g b} : Reds f g → Reds a b → MatchingPath label f a (Raw.carried label g b)
+  | exchanged {g b} : Reds f g → Reds a b →
+      MatchingPath label f a (.meet (.closed label b) (.opened label g))
   | contracted {t} : Reds (f.subst 0 (Raw.held label a)) t → MatchingPath label f a t
 
 private theorem MatchingPath.advance {label f a t u} (path : MatchingPath label f a t)
@@ -190,6 +192,19 @@ private theorem MatchingPath.advance {label f a t u} (path : MatchingPath label 
           cases h with
           | inClosed h => exact .waiting hf (ha.trans (.single h))
 
+  | exchanged hf ha =>
+      cases step with
+      | closeExchanged =>
+          exact .contracted (hf.substitute
+            (ha.substitute (Reds.map (Raw.closed label) Red.inClosed ha) 0) 0)
+      | missExchanged h => exact False.elim (h rfl)
+      | inMeetLeft h =>
+          cases h with
+          | inClosed h => exact .exchanged hf (ha.trans (.single h))
+      | inMeetRight h =>
+          cases h with
+          | inOpened h => exact .exchanged (hf.trans (.single h)) ha
+
 private theorem MatchingPath.project {label f a t} (path : MatchingPath label f a t) :
     ∃ u, Reds t u ∧ Reds (f.subst 0 (Raw.held label a)) u := by
   cases path with
@@ -198,22 +213,36 @@ private theorem MatchingPath.project {label f a t} (path : MatchingPath label f 
       exact ⟨_, carried_reds _ _ _, hf.substitute
         (ha.substitute (Reds.map (Raw.closed label) Red.inClosed ha) 0) 0⟩
 
+  | exchanged hf ha =>
+      exact ⟨_, .single .closeExchanged, hf.substitute
+        (ha.substitute (Reds.map (Raw.closed label) Red.inClosed ha) 0) 0⟩
+
 def ConfluentFrom (t : Raw) : Prop :=
   ∀ {a b}, Reds t a → Reds t b → ∃ c d, Reds a c ∧ Reds b d ∧ Rearranges c d
 
-theorem matching_confluence {label f a}
+private theorem MatchingPath.confluent {label f a t} (start : MatchingPath label f a t)
     (result : ConfluentFrom (f.subst 0 (Raw.held label a))) :
-    ConfluentFrom (Raw.carried label f a) := by
+    ConfluentFrom t := by
   have follow {t u} (steps : Reds t u) (p : MatchingPath label f a t) :
       MatchingPath label f a u := by
     induction steps with
     | refl => exact p
     | step h _ ih => exact ih (p.advance h)
   intro l r left right
-  obtain ⟨_, sl, hl⟩ := (follow left (.waiting (.refl _) (.refl _))).project
-  obtain ⟨_, sr, hr⟩ := (follow right (.waiting (.refl _) (.refl _))).project
+  obtain ⟨_, sl, hl⟩ := (follow left start).project
+  obtain ⟨_, sr, hr⟩ := (follow right start).project
   obtain ⟨_, _, cl, cr, e⟩ := result hl hr
   exact ⟨_, _, sl.trans cl, sr.trans cr, e⟩
+
+theorem matching_confluence {label f a}
+    (result : ConfluentFrom (f.subst 0 (Raw.held label a))) :
+    ConfluentFrom (Raw.carried label f a) :=
+  (MatchingPath.waiting (.refl _) (.refl _)).confluent result
+
+theorem exchanged_matching_confluence {label f a}
+    (result : ConfluentFrom (f.subst 0 (Raw.held label a))) :
+    ConfluentFrom (.meet (.closed label a) (.opened label f)) :=
+  (MatchingPath.exchanged (.refl _) (.refl _)).confluent result
 
 theorem arithmetic_matching_confluence {label f a n}
     (h : Arithmetic (f.subst 0 (Raw.held label a)) n) : ConfluentFrom (Raw.carried label f a) :=
