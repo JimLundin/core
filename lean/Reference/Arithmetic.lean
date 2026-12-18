@@ -168,4 +168,55 @@ theorem arithmetic_confluence {t a b n} (h : Arithmetic t n) (l : Reds t a) (r :
     obtain rfl : m = n := by omega
     exact .trans l (.symm r)
 
+private inductive MatchingPath (label : String) (f a : Raw) : Raw → Prop where
+  | waiting {g b} : Reds f g → Reds a b → MatchingPath label f a (Raw.carried label g b)
+  | contracted {t} : Reds (f.subst 0 (Raw.held label a)) t → MatchingPath label f a t
+
+private theorem MatchingPath.advance {label f a t u} (path : MatchingPath label f a t)
+    (step : Red t u) : MatchingPath label f a u := by
+  cases path with
+  | contracted h => exact .contracted (h.trans (.single step))
+  | waiting hf ha =>
+      unfold Raw.carried at step
+      cases step with
+      | close =>
+          exact .contracted (hf.substitute
+            (ha.substitute (Reds.map (Raw.closed label) Red.inClosed ha) 0) 0)
+      | miss h => exact False.elim (h rfl)
+      | inMeetLeft h =>
+          cases h with
+          | inOpened h => exact .waiting (hf.trans (.single h)) ha
+      | inMeetRight h =>
+          cases h with
+          | inClosed h => exact .waiting hf (ha.trans (.single h))
+
+private theorem MatchingPath.project {label f a t} (path : MatchingPath label f a t) :
+    ∃ u, Reds t u ∧ Reds (f.subst 0 (Raw.held label a)) u := by
+  cases path with
+  | contracted h => exact ⟨_, .refl _, h⟩
+  | waiting hf ha =>
+      exact ⟨_, carried_reds _ _ _, hf.substitute
+        (ha.substitute (Reds.map (Raw.closed label) Red.inClosed ha) 0) 0⟩
+
+def ConfluentFrom (t : Raw) : Prop :=
+  ∀ {a b}, Reds t a → Reds t b → ∃ c d, Reds a c ∧ Reds b d ∧ Rearranges c d
+
+theorem matching_confluence {label f a}
+    (result : ConfluentFrom (f.subst 0 (Raw.held label a))) :
+    ConfluentFrom (Raw.carried label f a) := by
+  have follow {t u} (steps : Reds t u) (p : MatchingPath label f a t) :
+      MatchingPath label f a u := by
+    induction steps with
+    | refl => exact p
+    | step h _ ih => exact ih (p.advance h)
+  intro l r left right
+  obtain ⟨_, sl, hl⟩ := (follow left (.waiting (.refl _) (.refl _))).project
+  obtain ⟨_, sr, hr⟩ := (follow right (.waiting (.refl _) (.refl _))).project
+  obtain ⟨_, _, cl, cr, e⟩ := result hl hr
+  exact ⟨_, _, sl.trans cl, sr.trans cr, e⟩
+
+theorem arithmetic_matching_confluence {label f a n}
+    (h : Arithmetic (f.subst 0 (Raw.held label a)) n) : ConfluentFrom (Raw.carried label f a) :=
+  matching_confluence (fun l r ↦ arithmetic_confluence h l r)
+
 end Core
