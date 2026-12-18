@@ -66,12 +66,12 @@ theorem Distributes.under_subst {a b : Raw} (r : Distributes a b) (j : Nat) (s :
   | inMeetLeft _ ih => exact .inMeetLeft (ih _ _)
   | inMeetRight _ ih => exact .inMeetRight (ih _ _)
 
-private theorem dist_sum {a b c d} (ab : Steps Distributes a b) (cd : Steps Distributes c d) :
+theorem dist_sum {a b c d} (ab : Steps Distributes a b) (cd : Steps Distributes c d) :
     Steps Distributes (.sum a c) (.sum b d) :=
   (ab.map (Raw.sum · _) Distributes.inSumLeft).trans
     (cd.map (Raw.sum _) Distributes.inSumRight)
 
-private theorem dist_product {a b c d} (ab : Steps Distributes a b) (cd : Steps Distributes c d) :
+theorem dist_product {a b c d} (ab : Steps Distributes a b) (cd : Steps Distributes c d) :
     Steps Distributes (.product a c) (.product b d) :=
   (ab.map (Raw.product · _) Distributes.inProductLeft).trans
     (cd.map (Raw.product _) Distributes.inProductRight)

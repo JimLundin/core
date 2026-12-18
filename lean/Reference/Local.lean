@@ -1,0 +1,160 @@
+import Reference.Commutation
+
+namespace Core
+
+inductive RootDistribution : Raw → Raw → Prop where
+  | miss {label other : String} {body content : Raw} : other ≠ label →
+      RootDistribution (.meet (.opened label body) (.closed other content)) .one
+  | missExchanged {label other : String} {body content : Raw} : other ≠ label →
+      RootDistribution (.meet (.closed other content) (.opened label body)) .one
+  | openedOnOpened {label other : String} {body body' : Raw} :
+      RootDistribution (.meet (.opened label body) (.opened other body')) .one
+  | closedOnClosed {label other : String} {content content' : Raw} :
+      RootDistribution (.meet (.closed label content) (.closed other content')) .one
+  | meetZeroLeft {right : Raw} : RootDistribution (.meet .zero right) .zero
+  | meetZeroRight {left : Raw} : RootDistribution (.meet left .zero) .zero
+  | meetSumLeft {first second right : Raw} :
+      RootDistribution (.meet (.sum first second) right)
+        (.sum (.meet first right) (.meet second right))
+  | meetSumRight {left first second : Raw} :
+      RootDistribution (.meet left (.sum first second))
+        (.sum (.meet left first) (.meet left second))
+  | meetOneLeft {right : Raw} : right.isNames = true → RootDistribution (.meet .one right) .one
+  | meetOneRight {left : Raw} : left.isNames = true → RootDistribution (.meet left .one) .one
+  | meetProductLeft {first second right : Raw} : right.isNames = true →
+      RootDistribution (.meet (.product first second) right)
+        (.product (.meet first right) (.meet second right))
+  | meetProductRight {left first second : Raw} : left.isNames = true →
+      RootDistribution (.meet left (.product first second))
+        (.product (.meet left first) (.meet left second))
+  | sumZeroLeft {right : Raw} : RootDistribution (.sum .zero right) right
+  | sumZeroRight {left : Raw} : RootDistribution (.sum left .zero) left
+  | productZeroLeft {right : Raw} : RootDistribution (.product .zero right) .zero
+  | productZeroRight {left : Raw} : RootDistribution (.product left .zero) .zero
+  | productOneLeft {right : Raw} : RootDistribution (.product .one right) right
+  | productOneRight {left : Raw} : RootDistribution (.product left .one) left
+  | productSumLeft {first second right : Raw} :
+      RootDistribution (.product (.sum first second) right)
+        (.sum (.product first right) (.product second right))
+  | productSumRight {left first second : Raw} :
+      RootDistribution (.product left (.sum first second))
+        (.sum (.product left first) (.product left second))
+
+def DistJoin (a b : Raw) : Prop :=
+  ∃ c d, Steps Distributes a c ∧ Steps Distributes b d ∧ Rearranges c d
+
+private theorem DistJoin.refl (a : Raw) : DistJoin a a := ⟨_, _, .refl _, .refl _, .refl _⟩
+
+private theorem DistJoin.symm {a b} (h : DistJoin a b) : DistJoin b a := by
+  obtain ⟨c, d, l, r, e⟩ := h
+  exact ⟨d, c, r, l, .symm e⟩
+
+private theorem product_interchange (a b c d : Raw) :
+    Rearranges (.product (.product a b) (.product c d))
+      (.product (.product a c) (.product b d)) := by
+  apply Rearranges.trans (.symm (.productAssoc _ _ _))
+  apply Rearranges.trans (.product (.refl _) (.productAssoc _ _ _))
+  apply Rearranges.trans (.product (.refl _) (.product (.productComm _ _) (.refl _)))
+  apply Rearranges.trans (.product (.refl _) (.symm (.productAssoc _ _ _)))
+  exact .productAssoc _ _ _
+
+private theorem join_right {a b} (h : Steps Distributes b a) : DistJoin a b :=
+  ⟨_, _, .refl _, h, .refl _⟩
+
+private theorem sum_grid {a b c d : Raw} {op : Raw → Raw → Raw}
+    (l : ∀ x y z, Distributes (op (.sum x y) z) (.sum (op x z) (op y z)))
+    (r : ∀ x y z, Distributes (op x (.sum y z)) (.sum (op x y) (op x z))) :
+    DistJoin (.sum (op a (.sum c d)) (op b (.sum c d)))
+      (.sum (op (.sum a b) c) (op (.sum a b) d)) :=
+  ⟨_, _, dist_sum (.single (r _ _ _)) (.single (r _ _ _)),
+    dist_sum (.single (l _ _ _)) (.single (l _ _ _)), sum_interchange _ _ _ _⟩
+
+private theorem product_grid {a b c d : Raw}
+    (ab : (Raw.product a b).isNames = true) (cd : (Raw.product c d).isNames = true) :
+    DistJoin (.product (.meet a (.product c d)) (.meet b (.product c d)))
+      (.product (.meet (.product a b) c) (.meet (.product a b) d)) := by
+  simp only [Raw.isNames, Bool.and_eq_true] at ab cd
+  exact ⟨_, _, dist_product (.single (.meetProductRight ab.1)) (.single (.meetProductRight ab.2)),
+    dist_product (.single (.meetProductLeft cd.1)) (.single (.meetProductLeft cd.2)),
+    product_interchange _ _ _ _⟩
+
+theorem root_join {t a b} (ha : RootDistribution t a) (hb : RootDistribution t b) :
+    DistJoin a b := by
+  cases ha <;> cases hb <;> try exact .refl _
+  all_goals try contradiction
+  all_goals try exact ⟨_, _, .refl _, .single (by constructor), .refl _⟩
+  all_goals try exact ⟨_, _, .single (by constructor), .refl _, .refl _⟩
+  all_goals first
+    | exact sum_grid (op := Raw.product) (fun _ _ _ ↦ .productSumLeft)
+        (fun _ _ _ ↦ .productSumRight)
+    | exact DistJoin.symm (sum_grid (op := Raw.product)
+        (fun _ _ _ ↦ .productSumLeft) (fun _ _ _ ↦ .productSumRight))
+    | exact sum_grid (op := Raw.meet) (fun _ _ _ ↦ .meetSumLeft) (fun _ _ _ ↦ .meetSumRight)
+    | exact DistJoin.symm (sum_grid (op := Raw.meet)
+        (fun _ _ _ ↦ .meetSumLeft) (fun _ _ _ ↦ .meetSumRight))
+    | solve
+      | apply product_grid <;> assumption
+      | apply DistJoin.symm; apply product_grid <;> assumption
+    | skip
+  case meetZeroLeft.meetSumRight =>
+    exact join_right ((dist_sum (.single .meetZeroLeft) (.single .meetZeroLeft)).trans
+      (.single .sumZeroLeft))
+  case meetSumRight.meetZeroLeft =>
+    apply DistJoin.symm
+    exact join_right ((dist_sum (.single .meetZeroLeft) (.single .meetZeroLeft)).trans
+      (.single .sumZeroLeft))
+  case meetZeroRight.meetSumLeft =>
+    exact join_right ((dist_sum (.single .meetZeroRight) (.single .meetZeroRight)).trans
+      (.single .sumZeroLeft))
+  case meetSumLeft.meetZeroRight =>
+    apply DistJoin.symm
+    exact join_right ((dist_sum (.single .meetZeroRight) (.single .meetZeroRight)).trans
+      (.single .sumZeroLeft))
+  case productZeroLeft.productSumRight =>
+    exact join_right ((dist_sum (.single .productZeroLeft) (.single .productZeroLeft)).trans
+      (.single .sumZeroLeft))
+  case productSumRight.productZeroLeft =>
+    apply DistJoin.symm
+    exact join_right ((dist_sum (.single .productZeroLeft) (.single .productZeroLeft)).trans
+      (.single .sumZeroLeft))
+  case productZeroRight.productSumLeft =>
+    exact join_right ((dist_sum (.single .productZeroRight) (.single .productZeroRight)).trans
+      (.single .sumZeroLeft))
+  case productSumLeft.productZeroRight =>
+    apply DistJoin.symm
+    exact join_right ((dist_sum (.single .productZeroRight) (.single .productZeroRight)).trans
+      (.single .sumZeroLeft))
+  case productOneLeft.productSumRight =>
+    exact join_right (dist_sum (.single .productOneLeft) (.single .productOneLeft))
+  case productSumRight.productOneLeft =>
+    apply DistJoin.symm
+    exact join_right (dist_sum (.single .productOneLeft) (.single .productOneLeft))
+  case productOneRight.productSumLeft =>
+    exact join_right (dist_sum (.single .productOneRight) (.single .productOneRight))
+  case productSumLeft.productOneRight =>
+    apply DistJoin.symm
+    exact join_right (dist_sum (.single .productOneRight) (.single .productOneRight))
+  case meetOneLeft.meetProductRight =>
+    rename_i guard
+    simp only [Raw.isNames, Bool.and_eq_true] at guard
+    exact join_right ((dist_product (.single (.meetOneLeft guard.1))
+      (.single (.meetOneLeft guard.2))).trans (.single .productOneLeft))
+  case meetProductRight.meetOneLeft =>
+    apply DistJoin.symm
+    rename_i guard
+    simp only [Raw.isNames, Bool.and_eq_true] at guard
+    exact join_right ((dist_product (.single (.meetOneLeft guard.1))
+      (.single (.meetOneLeft guard.2))).trans (.single .productOneLeft))
+  case meetOneRight.meetProductLeft =>
+    rename_i guard _
+    simp only [Raw.isNames, Bool.and_eq_true] at guard
+    exact join_right ((dist_product (.single (.meetOneRight guard.1))
+      (.single (.meetOneRight guard.2))).trans (.single .productOneLeft))
+  case meetProductLeft.meetOneRight =>
+    apply DistJoin.symm
+    rename_i guard _
+    simp only [Raw.isNames, Bool.and_eq_true] at guard
+    exact join_right ((dist_product (.single (.meetOneRight guard.1))
+      (.single (.meetOneRight guard.2))).trans (.single .productOneLeft))
+
+end Core

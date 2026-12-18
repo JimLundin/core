@@ -9,3 +9,4 @@ import Reference.Arithmetic
 import Reference.Distribution
 import Reference.Matching
 import Reference.Commutation
+import Reference.Local
