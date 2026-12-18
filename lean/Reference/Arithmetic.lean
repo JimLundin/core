@@ -44,7 +44,17 @@ theorem Arithmetic.step {a b n} (h : Arithmetic a n) (step : Red a b) : Arithmet
     rename_i guard _ left
     rw [named_one left guard]
     exact .one
-  all_goals simp [Nat.add_mul, Nat.mul_add] <;>
+  case meetSumLeft | productSumLeft =>
+    rename_i _ shared _ _ left right
+    first
+      | simpa [Nat.add_mul] using Arithmetic.sum (.meet left shared) (.meet right shared)
+      | simpa [Nat.add_mul] using Arithmetic.sum (.product left shared) (.product right shared)
+  case meetSumRight | productSumRight =>
+    rename_i _ shared _ _ left right
+    first
+      | simpa [Nat.mul_add] using Arithmetic.sum (.meet shared left) (.meet shared right)
+      | simpa [Nat.mul_add] using Arithmetic.sum (.product shared left) (.product shared right)
+  all_goals simp <;>
     solve_by_elim [Arithmetic.sum, Arithmetic.product, Arithmetic.meet,
       Arithmetic.one, Arithmetic.zero]
 
