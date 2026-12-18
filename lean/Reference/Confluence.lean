@@ -264,6 +264,26 @@ theorem rearrangement_can_require_extra_steps :
   dsimp [tag] at step
   cases step
 
+private theorem parallel_zero {t : Raw} (h : Parallel .zero t) : t = .zero := by
+  cases h with
+  | refl => rfl
+  | step h => cases h
+
+theorem parallel_distribution_needs_multiple_rounds :
+    ∃ t b, Parallel t .zero ∧ Parallel t b ∧
+      (¬ ∃ l r, Parallel .zero l ∧ Parallel b r ∧ Rearranges l r) ∧ Reds b .zero := by
+  let item := Raw.product .zero .one
+  refine ⟨.product .zero (.sum .one .one), .sum item item,
+    .step .productZeroLeft, .step .productSumRight, ?_, ?_⟩
+  · rintro ⟨l, r, hl, hr, eqv⟩
+    obtain rfl := parallel_zero hl
+    obtain rfl := (rearranges_zero eqv).mp rfl
+    dsimp [item] at hr
+    cases hr with
+    | step h => cases h
+  · exact (Reds.sum (.single Red.productZeroLeft) (.single Red.productZeroLeft)).trans
+      (.single .sumZeroLeft)
+
 theorem red_has_cycle : ∃ t, Red t t := by
   let identity := Raw.opened "x" (.name 0)
   let content := Raw.meet identity (.name 0)
