@@ -7,8 +7,8 @@ A pattern mirrors how a type is declared: a name, or a case's atom. Nothing that
 ```
 (x)                         ≡  x                      parentheses around one thing group
 {x}                         ≡  x
-f[v]                        ≡  f <| v                 brackets apply
-f[u, v]                     ≡  f <| (u, v)
+f[x = v]                    ≡  f <|> (x <| v)
+f[x = u][y = v]             ≡  (f <|> (x <| u)) <|> (y <| v)
 x <| v                      ≡  x = v                  closing a slot from outside is giving it
 { A: (x), B: (y) } |> body  ≡  { A: (x) |> body, B: (y) |> body }
 ```
@@ -22,7 +22,7 @@ a newline between items     ≡  a comma
 x |> body                   ≡  (x) |> body
 t |> rest     t a test       ≡  (t) |> rest
 x: T |> body                ≡  (x: T) |> body
-f[u, v]                     ≡  f <| (u, v)
+f[x = u][y = v]             ≡  (f <|> (x <| u)) <|> (y <| v)
 f[u, v]                     ≡  f[a = u, b = v]        for a header (a, b)
 F[1]                        ≡  F[A = Int, 1]          a generic is inferred
 ```
@@ -278,3 +278,17 @@ A file is a module: a product of definitions, `Name = value`. Its leading names 
 - **A signature describes; it never changes what a body means.**
 
 - **No compatibility with earlier syntax, under any circumstances.** When a form changes, the old one stops being read. Nothing is kept to ease a transition.
+
+## Named application
+
+A named argument closes its public label around the whole argument. Successive brackets meet in order.
+
+```surface-translates
+Greet[who = Ada] ⇒ Greet <|> (who <| Ada)
+And[left = True][right = False] ⇒ (And <|> (left <| True)) <|> (right <| False)
+```
+
+```surface-runs
+Greet[who = Ada] ⇒ Hello <| Ada
+And[left = True][right = False] ⇒ False
+```

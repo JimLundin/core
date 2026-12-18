@@ -19,7 +19,9 @@ inductive Mode where
   | other
   | collecting (tag : List Char) (lines : List (List Char))
 
-def isBlockTag (tag : List Char) : Bool := tag == "core-defs".toList || tag == "core-runs".toList
+def isBlockTag (tag : List Char) : Bool :=
+  ["core-defs", "core-runs", "surface-defs", "surface-runs", "surface-refuses",
+    "surface-translates"].contains (chars tag)
 
 def blocksFrom :
     List (List Char) → Mode → List (List Char × List (List Char)) →
@@ -74,13 +76,21 @@ def splitArrow (toks : Array Tok) : Option (Array Tok × Array Tok) :=
   | some i => some (toks.extract 0 i, toks.extract (i + 1) toks.size)
   | none => none
 
-def readTerm (named : List (String × Raw)) (toks : Array Tok) : Except String Raw := do
-  return openedOver named (← term (named.map (·.1)) toks)
+def readTerm (named : Definitions) (toks : Array Tok) (surface : Bool) : Except String Raw := do
+  return openedOver named (← term (named.map (·.1)) toks (if surface then some named else none))
 
-def checkLine (named : List (String × Raw)) (toks : Array Tok) : Except String Unit := do
+def checkLine (named : Definitions) (toks : Array Tok) (tag : String) : Except String Unit := do
+  if tag == "surface-refuses" then
+    if (readTerm named toks true).isOk then throw "expected elaboration to refuse the term"
+    return ()
   let some (lhs, rhs) := splitArrow toks | throw "a check is written: term ⇒ result"
-  let want ← runTerm (← readTerm named rhs)
-  let actual ← runTerm (← readTerm named lhs)
+  let expected ← readTerm named rhs (tag == "surface-runs")
+  let program ← readTerm named lhs (tag.startsWith "surface-")
+  if tag == "surface-translates" then
+    if program != expected then throw "unexpected Core translation"
+    return ()
+  let want ← runTerm expected
+  let actual ← runTerm program
   if canonical actual != canonical want then throw s!"runs to {repr actual}, expected {repr want}"
 
 def refused : List String :=
@@ -92,7 +102,7 @@ def refusedCorrectly (text : String) : Bool :=
   | .error _ => true
 
 def sources : List String :=
-  ["spec/core.md"]
+  ["spec/core.md", "spec/sugar.md", "spec/elaboration.md"]
 
 def readSources (args : List String) : IO String := do
   let root := if ← System.FilePath.pathExists "../spec" then "../" else ""
@@ -111,12 +121,13 @@ def main (args : List String) : IO UInt32 := do
       failed := failed + 1
   for (tag, b) in blocks lines do
     for entry in entries b do
-      if tag == "core-defs".toList then
-        match entry.toks >>= namedThing (named.map (·.1)) with
+      if (chars tag).endsWith "-defs" then
+        let surface := if chars tag == "surface-defs" then some named else none
+        match entry.toks >>= (fun ts ↦ namedThing (named.map (·.1)) ts surface) with
         | .ok thing => named := thing :: named
         | .error e => throw (IO.userError s!"named thing: {e}: {entry.text}")
       else
-        match entry.toks >>= checkLine named with
+        match entry.toks >>= (fun ts ↦ checkLine named ts (chars tag)) with
         | .ok () => passed := passed + 1
         | .error e =>
           IO.eprintln s!"FAIL {entry.text}\n  {e}"

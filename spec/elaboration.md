@@ -83,3 +83,28 @@ Plus <| 1             an error: expected (Int, Int)
 (A × B) → C  ≅  A → (B → C)
 (A + B) → C  ≅  (A → C) × (B → C)
 ```
+
+## Opening labels
+
+For an untyped call with one unnamed argument, a directly visible opening supplies the label.
+A named definition whose body starts with an opening also supplies it. A word bound by an enclosing
+arrow takes precedence over a definition of the same spelling.
+
+```surface-defs
+Welcome <| who = p |> Greet[p]
+```
+
+```surface-translates
+Greet[Ada] ⇒ Greet <|> (who <| Ada)
+```
+
+```surface-runs
+Welcome[Ada] ⇒ Hello <| Ada
+Greet[Greet[Ada]] ⇒ Hello <| Hello <| Ada
+```
+
+```surface-refuses
+Not[True]
+who = Greet |> Greet[Ada]
+Greet[]
+```
