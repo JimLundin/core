@@ -57,6 +57,26 @@ private theorem groups_of_two : Reds (.product three two) (.sum two (.sum two tw
 private theorem groups_of_three : Reds (.product three two) (.sum three three) := by
   exact .step .productSumRight (Reds.sum (.single .productOneRight) (.single .productOneRight))
 
+theorem sum_interchange (a b c d : Raw) :
+    Rearranges (.sum (.sum a b) (.sum c d)) (.sum (.sum a c) (.sum b d)) := by
+  apply Rearranges.trans (.symm (.sumAssoc _ _ _))
+  apply Rearranges.trans (.sum (.refl _) (.sumAssoc _ _ _))
+  apply Rearranges.trans (.sum (.refl _) (.sum (.sumComm _ _) (.refl _)))
+  apply Rearranges.trans (.sum (.refl _) (.symm (.sumAssoc _ _ _)))
+  exact .sumAssoc _ _ _
+
+theorem product_of_sums_joins (a b c d : Raw) :
+    ∃ l r, Reds (.sum (.product a (.sum c d)) (.product b (.sum c d))) l ∧
+      Reds (.sum (.product (.sum a b) c) (.product (.sum a b) d)) r ∧ Rearranges l r :=
+  ⟨_, _, Reds.sum (.single .productSumRight) (.single .productSumRight),
+    Reds.sum (.single .productSumLeft) (.single .productSumLeft), sum_interchange _ _ _ _⟩
+
+theorem meeting_of_sums_joins (a b c d : Raw) :
+    ∃ l r, Reds (.sum (.meet a (.sum c d)) (.meet b (.sum c d))) l ∧
+      Reds (.sum (.meet (.sum a b) c) (.meet (.sum a b) d)) r ∧ Rearranges l r :=
+  ⟨_, _, Reds.sum (.single .meetSumRight) (.single .meetSumRight),
+    Reds.sum (.single .meetSumLeft) (.single .meetSumLeft), sum_interchange _ _ _ _⟩
+
 theorem red_not_confluent : ¬ ConfluentUpTo Eq := by
   intro confluent
   obtain ⟨a, b, ha, hb, e⟩ := confluent groups_of_two groups_of_three
