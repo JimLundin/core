@@ -28,14 +28,25 @@ theorem Arithmetic.step {a b n} (h : Arithmetic a n) (step : Red a b) : Arithmet
     | cases ‹Arithmetic .one _›
     | cases ‹Arithmetic (.sum _ _) _›
     | cases ‹Arithmetic (.product _ _) _›
-  all_goals try obtain rfl := named_one (by assumption) (by assumption)
-  all_goals simp only [Nat.add_mul, Nat.mul_add, Nat.one_mul, Nat.mul_one, Nat.zero_mul,
-    Nat.mul_zero, Nat.zero_add, Nat.add_zero] at *
-  all_goals first
-    | exact .product (by simpa using Arithmetic.meet (by assumption) (by assumption))
-        (by simpa using Arithmetic.meet (by assumption) (by assumption))
-    | solve_by_elim [Arithmetic.sum, Arithmetic.product, Arithmetic.meet,
-        Arithmetic.one, Arithmetic.zero]
+  case meetProductLeft =>
+    rename_i guard _ right _ _ left other
+    obtain rfl := named_one right guard
+    simpa using Arithmetic.product (Arithmetic.meet left right) (Arithmetic.meet other right)
+  case meetProductRight =>
+    rename_i guard _ left _ _ right other
+    obtain rfl := named_one left guard
+    simpa using Arithmetic.product (Arithmetic.meet left right) (Arithmetic.meet left other)
+  case meetOneLeft =>
+    rename_i guard _ right
+    rw [named_one right guard]
+    exact .one
+  case meetOneRight =>
+    rename_i guard _ left
+    rw [named_one left guard]
+    exact .one
+  all_goals simp [Nat.add_mul, Nat.mul_add] <;>
+    solve_by_elim [Arithmetic.sum, Arithmetic.product, Arithmetic.meet,
+      Arithmetic.one, Arithmetic.zero]
 
 inductive Ones : Raw → Nat → Prop where
   | one : Ones .one 1
