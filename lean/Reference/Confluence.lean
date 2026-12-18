@@ -214,6 +214,21 @@ theorem red_not_confluent : ¬ ConfluentUpTo Eq := by
   rw [left, right] at e
   cases e
 
+private theorem rearranges_zero {a b : Raw} (h : Rearranges a b) :
+    a = .zero ↔ b = .zero := by
+  induction h <;> simp_all
+
+theorem rearrangement_can_require_extra_steps :
+    ∃ a b, Rearranges a b ∧ Red a .zero ∧
+      (∀ c, Red b c → ¬ Rearranges c .zero) ∧ Reds b .zero := by
+  let tag := Raw.closed "tag" .one
+  refine ⟨.product .zero (.product tag tag), .product (.product .zero tag) tag,
+    .productAssoc _ _ _, .productZeroLeft, ?_,
+    .step (.inProductLeft .productZeroLeft) (.single .productZeroLeft)⟩
+  intro c step rearrangement
+  obtain rfl := (rearranges_zero rearrangement).mpr rfl
+  cases step
+
 theorem red_has_cycle : ∃ t, Red t t := by
   let identity := Raw.opened "x" (.name 0)
   let content := Raw.meet identity (.name 0)
