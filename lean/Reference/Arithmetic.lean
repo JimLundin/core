@@ -18,24 +18,24 @@ private theorem named_one {a n} (h : Arithmetic a n) (p : a.isNames = true) : n 
 
 theorem Arithmetic.step {a b n} (h : Arithmetic a n) (step : Red a b) : Arithmetic b n := by
   induction step generalizing n <;> cases h
+  all_goals try solve
+    | assumption
+    | constructor <;> solve | assumption | apply_assumption <;> assumption
+  all_goals repeat first
+    | cases ‹Arithmetic (.opened _ _) _›
+    | cases ‹Arithmetic (.closed _ _) _›
+    | cases ‹Arithmetic .zero _›
+    | cases ‹Arithmetic .one _›
+    | cases ‹Arithmetic (.sum _ _) _›
+    | cases ‹Arithmetic (.product _ _) _›
+  all_goals try obtain rfl := named_one (by assumption) (by assumption)
+  all_goals simp only [Nat.add_mul, Nat.mul_add, Nat.one_mul, Nat.mul_one, Nat.zero_mul,
+    Nat.mul_zero, Nat.zero_add, Nat.add_zero] at *
   all_goals first
-    | solve | assumption
-    | solve | constructor <;> solve | assumption | apply_assumption <;> assumption
-    | solve
-      | repeat first
-        | cases ‹Arithmetic (.opened _ _) _›
-        | cases ‹Arithmetic (.closed _ _) _›
-        | cases ‹Arithmetic .zero _›
-        | cases ‹Arithmetic .one _›
-        | cases ‹Arithmetic (.sum _ _) _›
-        | cases ‹Arithmetic (.product _ _) _›
-      first
-        | solve
-          | simp_all [Nat.add_mul, Nat.mul_add]
-          | repeat first | assumption | constructor
-        | obtain rfl := named_one (by assumption) (by assumption)
-          simp_all [Nat.mul_assoc]
-          repeat first | assumption | constructor
+    | exact .product (by simpa using Arithmetic.meet (by assumption) (by assumption))
+        (by simpa using Arithmetic.meet (by assumption) (by assumption))
+    | solve_by_elim [Arithmetic.sum, Arithmetic.product, Arithmetic.meet,
+        Arithmetic.one, Arithmetic.zero]
 
 inductive Ones : Raw → Nat → Prop where
   | one : Ones .one 1
