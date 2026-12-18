@@ -277,4 +277,134 @@ theorem distribution_local_of_root
       | productSumLeft => exact (overlap .productSumLeft (.inProductRight step)).symm
       | productSumRight => exact (overlap .productSumRight (.inProductRight step)).symm
 
+private theorem Distributes.names {a b} (h : Distributes a b) (p : a.isNames = true) :
+    b.isNames = true := by
+  induction h <;> simp_all [Raw.isNames]
+
+private theorem nested {t a b} (root : RootDistribution t a) (step : Distributes t b) :
+    DistJoin a b := by
+  cases step <;> try solve | apply root_join root; constructor <;> assumption
+  all_goals rename_i inner
+  all_goals cases root
+  all_goals try solve | cases inner
+  all_goals try exact .refl _
+  all_goals try solve | exact dist_square inner (by constructor!)
+  all_goals try solve
+    | exact join_right (.single (by first
+        | exact .productZeroLeft | exact .productZeroRight | exact .meetZeroLeft
+        | exact .meetZeroRight))
+  all_goals try solve | exact join_right (.single (.meetOneLeft (inner.names (by assumption))))
+  all_goals try solve | exact join_right (.single (.meetOneRight (inner.names (by assumption))))
+  case inProductRight.productSumLeft =>
+    exact ⟨_, _, dist_sum (.single (.inProductRight inner)) (.single (.inProductRight inner)),
+      .single (.productSumLeft), .refl _⟩
+  case inProductLeft.productSumRight =>
+    exact ⟨_, _, dist_sum (.single (.inProductLeft inner)) (.single (.inProductLeft inner)),
+      .single (.productSumRight), .refl _⟩
+  case inMeetRight.meetSumLeft =>
+    exact ⟨_, _, dist_sum (.single (.inMeetRight inner)) (.single (.inMeetRight inner)),
+      .single (.meetSumLeft), .refl _⟩
+  case inMeetLeft.meetSumRight =>
+    exact ⟨_, _, dist_sum (.single (.inMeetLeft inner)) (.single (.inMeetLeft inner)),
+      .single (.meetSumRight), .refl _⟩
+  case inMeetRight.meetProductLeft =>
+    exact ⟨_, _, dist_product (.single (.inMeetRight inner)) (.single (.inMeetRight inner)),
+      .single (.meetProductLeft (inner.names (by assumption))), .refl _⟩
+  case inMeetLeft.meetProductRight =>
+    exact ⟨_, _, dist_product (.single (.inMeetLeft inner)) (.single (.inMeetLeft inner)),
+      .single (.meetProductRight (inner.names (by assumption))), .refl _⟩
+  all_goals cases inner
+  all_goals try solve | exact join_right (.single (by constructor! <;> assumption))
+  case inProductLeft.productSumLeft.inSumLeft =>
+    exact dist_square (.inSumLeft (.inProductLeft (by assumption))) (.productSumLeft)
+  case inProductLeft.productSumLeft.sumZeroLeft =>
+    exact DistJoin.symm (join_right (.step (.inSumLeft .productZeroLeft) (.single .sumZeroLeft)))
+  case inProductLeft.productSumLeft.inSumRight =>
+    exact dist_square (.inSumRight (.inProductLeft (by assumption))) (.productSumLeft)
+  case inProductLeft.productSumLeft.sumZeroRight =>
+    exact DistJoin.symm (join_right (.step (.inSumRight .productZeroLeft) (.single .sumZeroRight)))
+  case inProductRight.productSumRight.inSumLeft =>
+    exact dist_square (.inSumLeft (.inProductRight (by assumption))) (.productSumRight)
+  case inProductRight.productSumRight.sumZeroLeft =>
+    exact DistJoin.symm (join_right (.step (.inSumLeft .productZeroRight) (.single .sumZeroLeft)))
+  case inProductRight.productSumRight.inSumRight =>
+    exact dist_square (.inSumRight (.inProductRight (by assumption))) (.productSumRight)
+  case inProductRight.productSumRight.sumZeroRight =>
+    exact DistJoin.symm (join_right (.step (.inSumRight .productZeroRight) (.single .sumZeroRight)))
+  case inMeetLeft.meetSumLeft.inSumLeft =>
+    exact dist_square (.inSumLeft (.inMeetLeft (by assumption))) (.meetSumLeft)
+  case inMeetLeft.meetSumLeft.sumZeroLeft =>
+    exact DistJoin.symm (join_right (.step (.inSumLeft .meetZeroLeft) (.single .sumZeroLeft)))
+  case inMeetLeft.meetSumLeft.inSumRight =>
+    exact dist_square (.inSumRight (.inMeetLeft (by assumption))) (.meetSumLeft)
+  case inMeetLeft.meetSumLeft.sumZeroRight =>
+    exact DistJoin.symm (join_right (.step (.inSumRight .meetZeroLeft) (.single .sumZeroRight)))
+  case inMeetRight.meetSumRight.inSumLeft =>
+    exact dist_square (.inSumLeft (.inMeetRight (by assumption))) (.meetSumRight)
+  case inMeetRight.meetSumRight.sumZeroLeft =>
+    exact DistJoin.symm (join_right (.step (.inSumLeft .meetZeroRight) (.single .sumZeroLeft)))
+  case inMeetRight.meetSumRight.inSumRight =>
+    exact dist_square (.inSumRight (.inMeetRight (by assumption))) (.meetSumRight)
+  case inMeetRight.meetSumRight.sumZeroRight =>
+    exact DistJoin.symm (join_right (.step (.inSumRight .meetZeroRight) (.single .sumZeroRight)))
+  case inMeetLeft.meetProductLeft.inProductLeft =>
+    exact dist_square (.inProductLeft (.inMeetLeft (by assumption)))
+      (.meetProductLeft (by assumption))
+  case inMeetLeft.meetProductLeft.productZeroLeft =>
+    exact ⟨_, _, .step (.inProductLeft .meetZeroLeft) (.single .productZeroLeft),
+      .single .meetZeroLeft, .refl _⟩
+  case inMeetLeft.meetProductLeft.productOneLeft =>
+    exact DistJoin.symm (join_right (.step (.inProductLeft (.meetOneLeft (by assumption)))
+      (.single .productOneLeft)))
+  case inMeetLeft.meetProductLeft.productSumLeft =>
+    rename_i g _ _
+    exact ⟨_, _, .step (.inProductLeft .meetSumLeft) (.single .productSumLeft),
+      .step .meetSumLeft (dist_sum (.single (.meetProductLeft g))
+        (.single (.meetProductLeft g))), .refl _⟩
+  case inMeetLeft.meetProductLeft.inProductRight =>
+    exact dist_square (.inProductRight (.inMeetLeft (by assumption)))
+      (.meetProductLeft (by assumption))
+  case inMeetLeft.meetProductLeft.productZeroRight =>
+    exact ⟨_, _, .step (.inProductRight .meetZeroLeft) (.single .productZeroRight),
+      .single .meetZeroLeft, .refl _⟩
+  case inMeetLeft.meetProductLeft.productOneRight =>
+    exact DistJoin.symm (join_right (.step (.inProductRight (.meetOneLeft (by assumption)))
+      (.single .productOneRight)))
+  case inMeetLeft.meetProductLeft.productSumRight =>
+    rename_i g _ _
+    exact ⟨_, _, .step (.inProductRight .meetSumLeft) (.single .productSumRight),
+      .step .meetSumLeft (dist_sum (.single (.meetProductLeft g))
+        (.single (.meetProductLeft g))), .refl _⟩
+  case inMeetRight.meetProductRight.inProductLeft =>
+    exact dist_square (.inProductLeft (.inMeetRight (by assumption)))
+      (.meetProductRight (by assumption))
+  case inMeetRight.meetProductRight.productZeroLeft =>
+    exact ⟨_, _, .step (.inProductLeft .meetZeroRight) (.single .productZeroLeft),
+      .single .meetZeroRight, .refl _⟩
+  case inMeetRight.meetProductRight.productOneLeft =>
+    exact DistJoin.symm (join_right (.step (.inProductLeft (.meetOneRight (by assumption)))
+      (.single .productOneLeft)))
+  case inMeetRight.meetProductRight.productSumLeft =>
+    rename_i g _ _
+    exact ⟨_, _, .step (.inProductLeft .meetSumRight) (.single .productSumLeft),
+      .step .meetSumRight (dist_sum (.single (.meetProductRight g))
+        (.single (.meetProductRight g))), .refl _⟩
+  case inMeetRight.meetProductRight.inProductRight =>
+    exact dist_square (.inProductRight (.inMeetRight (by assumption)))
+      (.meetProductRight (by assumption))
+  case inMeetRight.meetProductRight.productZeroRight =>
+    exact ⟨_, _, .step (.inProductRight .meetZeroRight) (.single .productZeroRight),
+      .single .meetZeroRight, .refl _⟩
+  case inMeetRight.meetProductRight.productOneRight =>
+    exact DistJoin.symm (join_right (.step (.inProductRight (.meetOneRight (by assumption)))
+      (.single .productOneRight)))
+  case inMeetRight.meetProductRight.productSumRight =>
+    rename_i g _ _
+    exact ⟨_, _, .step (.inProductRight .meetSumRight) (.single .productSumRight),
+      .step .meetSumRight (dist_sum (.single (.meetProductRight g))
+        (.single (.meetProductRight g))), .refl _⟩
+
+theorem distribution_local {t a b} (l : Distributes t a) (r : Distributes t b) : DistJoin a b :=
+  distribution_local_of_root nested l r
+
 end Core
