@@ -204,6 +204,40 @@ theorem meeting_of_sums_joins (a b c d : Raw) :
   ⟨_, _, Reds.sum (.single .meetSumRight) (.single .meetSumRight),
     Reds.sum (.single .meetSumLeft) (.single .meetSumLeft), sum_interchange _ _ _ _⟩
 
+inductive Parallel : Raw → Raw → Prop where
+  | refl (t : Raw) : Parallel t t
+  | step {a b} : Red a b → Parallel a b
+  | opened (label : String) {a b} : Parallel a b → Parallel (.opened label a) (.opened label b)
+  | closed (label : String) {a b} : Parallel a b → Parallel (.closed label a) (.closed label b)
+  | sum {a b c d} : Parallel a b → Parallel c d → Parallel (.sum a c) (.sum b d)
+  | product {a b c d} : Parallel a b → Parallel c d → Parallel (.product a c) (.product b d)
+  | meet {a b c d} : Parallel a b → Parallel c d → Parallel (.meet a c) (.meet b d)
+  | matching (label : String) {f g a b} : Parallel f g → Parallel a b →
+      Parallel (Raw.carried label f a) (g.subst 0 (Raw.held label b))
+
+theorem Parallel.reds {a b : Raw} (h : Parallel a b) : Reds a b := by
+  induction h with
+  | refl => exact .refl _
+  | step h => exact .single h
+  | opened label _ ih => exact Reds.map (Raw.opened label) Red.inOpened ih
+  | closed label _ ih => exact Reds.map (Raw.closed label) Red.inClosed ih
+  | sum _ _ hl hr => exact Reds.sum hl hr
+  | product _ _ hl hr => exact Reds.product hl hr
+  | meet _ _ hl hr => exact Reds.meet hl hr
+  | matching label _ _ hf ha =>
+      exact (Reds.meet (Reds.map (Raw.opened label) Red.inOpened hf)
+        (Reds.map (Raw.closed label) Red.inClosed ha)).trans (carried_reds _ _ _)
+
+theorem Parallel.copy_across_product {a b c d : Raw} (ab : Parallel a b) (cd : Parallel c d)
+    {u v : Raw} (uv : Parallel u v) :
+    Parallel (.sum (.product a u) (.product c u)) (.sum (.product b v) (.product d v)) :=
+  .sum (.product ab uv) (.product cd uv)
+
+theorem Parallel.copy_across_meeting {a b c d : Raw} (ab : Parallel a b) (cd : Parallel c d)
+    {u v : Raw} (uv : Parallel u v) :
+    Parallel (.sum (.meet a u) (.meet c u)) (.sum (.meet b v) (.meet d v)) :=
+  .sum (.meet ab uv) (.meet cd uv)
+
 theorem red_not_confluent : ¬ ConfluentUpTo Eq := by
   intro confluent
   obtain ⟨a, b, ha, hb, e⟩ := confluent groups_of_two groups_of_three
