@@ -10,3 +10,4 @@ import Reference.Distribution
 import Reference.Matching
 import Reference.Commutation
 import Reference.Local
+import Reference.Normal

@@ -2,7 +2,7 @@ import Reference.Confluence
 
 namespace Core
 
-private def Raw.weight : Raw → Nat
+def Raw.weight : Raw → Nat
   | .name _ | .zero | .one => 3
   | .opened _ t | .closed _ t => t.weight + 1
   | .sum a b => a.weight + b.weight + 1
