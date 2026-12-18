@@ -157,4 +157,124 @@ theorem root_join {t a b} (ha : RootDistribution t a) (hb : RootDistribution t b
     exact join_right ((dist_product (.single (.meetOneRight guard.1))
       (.single (.meetOneRight guard.2))).trans (.single .productOneLeft))
 
+private theorem DistJoin.map {a b} (h : DistJoin a b) (f : Raw → Raw)
+    (df : ∀ {x y}, Distributes x y → Distributes (f x) (f y))
+    (ef : ∀ {x y}, Rearranges x y → Rearranges (f x) (f y)) : DistJoin (f a) (f b) := by
+  obtain ⟨c, d, l, r, e⟩ := h
+  exact ⟨_, _, l.map f df, r.map f df, ef e⟩
+
+private theorem dist_square {a b c} (ac : Distributes a c) (bc : Distributes b c) :
+    DistJoin a b := ⟨_, _, .single ac, .single bc, .refl _⟩
+
+theorem distribution_local_of_root
+    (overlap : ∀ {t a b}, RootDistribution t a → Distributes t b → DistJoin a b)
+    {t a b} (l : Distributes t a) (r : Distributes t b) : DistJoin a b := by
+  induction l generalizing b with
+  | miss h => exact overlap (.miss h) r
+  | missExchanged h => exact overlap (.missExchanged h) r
+  | openedOnOpened => exact overlap .openedOnOpened r
+  | closedOnClosed => exact overlap .closedOnClosed r
+  | meetZeroLeft => exact overlap .meetZeroLeft r
+  | meetZeroRight => exact overlap .meetZeroRight r
+  | meetSumLeft => exact overlap .meetSumLeft r
+  | meetSumRight => exact overlap .meetSumRight r
+  | meetOneLeft h => exact overlap (.meetOneLeft h) r
+  | meetOneRight h => exact overlap (.meetOneRight h) r
+  | meetProductLeft h => exact overlap (.meetProductLeft h) r
+  | meetProductRight h => exact overlap (.meetProductRight h) r
+  | sumZeroLeft => exact overlap .sumZeroLeft r
+  | sumZeroRight => exact overlap .sumZeroRight r
+  | productZeroLeft => exact overlap .productZeroLeft r
+  | productZeroRight => exact overlap .productZeroRight r
+  | productOneLeft => exact overlap .productOneLeft r
+  | productOneRight => exact overlap .productOneRight r
+  | productSumLeft => exact overlap .productSumLeft r
+  | productSumRight => exact overlap .productSumRight r
+  | inClosed step ih =>
+      cases r with
+      | inClosed r =>
+          exact (ih r).map (Raw.closed _) Distributes.inClosed
+            (Rearranges.closed _)
+  | inOpened step ih =>
+      cases r with
+      | inOpened r =>
+          exact (ih r).map (Raw.opened _) Distributes.inOpened
+            (Rearranges.opened _)
+  | inSumLeft step ih =>
+      cases r with
+      | inSumLeft r =>
+          exact (ih r).map (Raw.sum · _) Distributes.inSumLeft
+            (fun h ↦ Rearranges.sum h (.refl _))
+      | inSumRight r => exact dist_square (.inSumRight r) (.inSumLeft step)
+      | sumZeroLeft => exact (overlap .sumZeroLeft (.inSumLeft step)).symm
+      | sumZeroRight => exact (overlap .sumZeroRight (.inSumLeft step)).symm
+  | inSumRight step ih =>
+      cases r with
+      | inSumRight r =>
+          exact (ih r).map (Raw.sum _) Distributes.inSumRight
+            (fun h ↦ Rearranges.sum (.refl _) h)
+      | inSumLeft r => exact dist_square (.inSumLeft r) (.inSumRight step)
+      | sumZeroLeft => exact (overlap .sumZeroLeft (.inSumRight step)).symm
+      | sumZeroRight => exact (overlap .sumZeroRight (.inSumRight step)).symm
+  | inMeetLeft step ih =>
+      cases r with
+      | inMeetLeft r =>
+          exact (ih r).map (Raw.meet · _) Distributes.inMeetLeft
+            (fun h ↦ Rearranges.meet h (.refl _))
+      | inMeetRight r => exact dist_square (.inMeetRight r) (.inMeetLeft step)
+      | miss h => exact (overlap (.miss h) (.inMeetLeft step)).symm
+      | missExchanged h => exact (overlap (.missExchanged h) (.inMeetLeft step)).symm
+      | openedOnOpened => exact (overlap .openedOnOpened (.inMeetLeft step)).symm
+      | closedOnClosed => exact (overlap .closedOnClosed (.inMeetLeft step)).symm
+      | meetZeroLeft => exact (overlap .meetZeroLeft (.inMeetLeft step)).symm
+      | meetZeroRight => exact (overlap .meetZeroRight (.inMeetLeft step)).symm
+      | meetSumLeft => exact (overlap .meetSumLeft (.inMeetLeft step)).symm
+      | meetSumRight => exact (overlap .meetSumRight (.inMeetLeft step)).symm
+      | meetOneLeft h => exact (overlap (.meetOneLeft h) (.inMeetLeft step)).symm
+      | meetOneRight h => exact (overlap (.meetOneRight h) (.inMeetLeft step)).symm
+      | meetProductLeft h => exact (overlap (.meetProductLeft h) (.inMeetLeft step)).symm
+      | meetProductRight h => exact (overlap (.meetProductRight h) (.inMeetLeft step)).symm
+  | inMeetRight step ih =>
+      cases r with
+      | inMeetRight r =>
+          exact (ih r).map (Raw.meet _) Distributes.inMeetRight
+            (fun h ↦ Rearranges.meet (.refl _) h)
+      | inMeetLeft r => exact dist_square (.inMeetLeft r) (.inMeetRight step)
+      | miss h => exact (overlap (.miss h) (.inMeetRight step)).symm
+      | missExchanged h => exact (overlap (.missExchanged h) (.inMeetRight step)).symm
+      | openedOnOpened => exact (overlap .openedOnOpened (.inMeetRight step)).symm
+      | closedOnClosed => exact (overlap .closedOnClosed (.inMeetRight step)).symm
+      | meetZeroLeft => exact (overlap .meetZeroLeft (.inMeetRight step)).symm
+      | meetZeroRight => exact (overlap .meetZeroRight (.inMeetRight step)).symm
+      | meetSumLeft => exact (overlap .meetSumLeft (.inMeetRight step)).symm
+      | meetSumRight => exact (overlap .meetSumRight (.inMeetRight step)).symm
+      | meetOneLeft h => exact (overlap (.meetOneLeft h) (.inMeetRight step)).symm
+      | meetOneRight h => exact (overlap (.meetOneRight h) (.inMeetRight step)).symm
+      | meetProductLeft h => exact (overlap (.meetProductLeft h) (.inMeetRight step)).symm
+      | meetProductRight h => exact (overlap (.meetProductRight h) (.inMeetRight step)).symm
+  | inProductLeft step ih =>
+      cases r with
+      | inProductLeft r =>
+          exact (ih r).map (Raw.product · _) Distributes.inProductLeft
+            (fun h ↦ Rearranges.product h (.refl _))
+      | inProductRight r => exact dist_square (.inProductRight r) (.inProductLeft step)
+      | productZeroLeft => exact (overlap .productZeroLeft (.inProductLeft step)).symm
+      | productZeroRight => exact (overlap .productZeroRight (.inProductLeft step)).symm
+      | productOneLeft => exact (overlap .productOneLeft (.inProductLeft step)).symm
+      | productOneRight => exact (overlap .productOneRight (.inProductLeft step)).symm
+      | productSumLeft => exact (overlap .productSumLeft (.inProductLeft step)).symm
+      | productSumRight => exact (overlap .productSumRight (.inProductLeft step)).symm
+  | inProductRight step ih =>
+      cases r with
+      | inProductRight r =>
+          exact (ih r).map (Raw.product _) Distributes.inProductRight
+            (fun h ↦ Rearranges.product (.refl _) h)
+      | inProductLeft r => exact dist_square (.inProductLeft r) (.inProductRight step)
+      | productZeroLeft => exact (overlap .productZeroLeft (.inProductRight step)).symm
+      | productZeroRight => exact (overlap .productZeroRight (.inProductRight step)).symm
+      | productOneLeft => exact (overlap .productOneLeft (.inProductRight step)).symm
+      | productOneRight => exact (overlap .productOneRight (.inProductRight step)).symm
+      | productSumLeft => exact (overlap .productSumLeft (.inProductRight step)).symm
+      | productSumRight => exact (overlap .productSumRight (.inProductRight step)).symm
+
 end Core
